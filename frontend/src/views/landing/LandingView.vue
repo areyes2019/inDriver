@@ -586,6 +586,23 @@ const preguntas = [
             <p class="mt-2 text-tinta/60">{{ paso.texto }}</p>
           </li>
         </ol>
+        <div
+          v-aparecer
+          class="mx-auto mt-16 max-w-4xl overflow-hidden rounded-3xl bg-tinta shadow-2xl shadow-panda-900/20 ring-1 ring-black/5"
+        >
+          <video
+            class="aspect-video w-full"
+            src="/landing/como-funciona-720.mp4"
+            poster="/landing/como-funciona-poster.webp"
+            controls
+            playsinline
+            preload="none"
+            width="1280"
+            height="720"
+          >
+            Tu navegador no puede reproducir este video.
+          </video>
+        </div>
       </div>
     </section>
 
