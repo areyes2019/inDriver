@@ -25,7 +25,7 @@ async function onLogout() {
 
 <template>
   <div class="min-h-screen bg-black/[0.03]">
-    <UiNavbar logo-text="inDriver" :items="items">
+    <UiNavbar logo-text="Motopanda" :items="items">
       <template #actions>
         <span v-if="auth.admin" class="text-sm text-body">
           {{ auth.admin.nombre }} {{ auth.admin.apellido_paterno }}

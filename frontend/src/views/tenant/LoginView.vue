@@ -44,7 +44,7 @@ async function onSubmit() {
       <div class="w-full max-w-sm">
         <div class="mb-8 flex items-center gap-2">
           <img :src="logo" alt="" class="h-8 w-8" />
-          <span class="text-lg font-bold text-heading">inDriver</span>
+          <span class="text-lg font-bold text-heading">Motopanda</span>
         </div>
 
         <!-- spec tenant/001 (enmienda "el slug va inmediatamente después del dominio", RN-S7):

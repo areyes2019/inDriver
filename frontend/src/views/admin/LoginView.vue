@@ -44,7 +44,7 @@ async function onSubmit() {
       <div class="w-full max-w-sm">
         <div class="mb-8 flex items-center gap-2">
           <img :src="logo" alt="" class="h-8 w-8" />
-          <span class="text-lg font-bold text-heading">inDriver</span>
+          <span class="text-lg font-bold text-heading">Motopanda</span>
         </div>
 
         <h1 class="text-2xl font-semibold text-heading">Bienvenido de nuevo</h1>

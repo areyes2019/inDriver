@@ -330,7 +330,7 @@ function onClickConfiguracion() {
     <!-- Menú lateral en lugar de la barra superior: tenant/032-menu-lateral.md -->
     <UiSidebar
       ref="sidebarRef"
-      logo-text="inDriver"
+      logo-text="Motopanda"
       :items="items"
       :acciones="accionesPanel"
       :usuario="usuarioMenu"
