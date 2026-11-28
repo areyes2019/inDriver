@@ -96,7 +96,7 @@ it('creates a conductor with its user and vehicle, emails the credentials and lo
         ->postJson("/api/v1/admin/tenants/{$tenant->id_tenant}/conductores", datosConductorCentral())
         ->assertCreated()
         ->assertJsonPath('email', 'pedro@cafeluna.com')
-        ->assertJsonPath('vehiculo.placa', 'ABC-123');
+        ->assertJsonPath('vehiculo.placa', 'ABC123');
 
     tenancy()->initialize($tenant);
     $usuario = Usuario::where('email', 'pedro@cafeluna.com')->firstOrFail();

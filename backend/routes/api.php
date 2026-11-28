@@ -16,8 +16,10 @@ use App\Http\Controllers\Cliente\MarcaController as ClienteMarcaController;
 use App\Http\Controllers\Cliente\PedidoController as ClientePedidoController;
 use App\Http\Controllers\Cliente\PerfilController as ClientePerfilController;
 use App\Http\Controllers\ContactoController;
+use App\Http\Controllers\FlotillaCodigoController;
 use App\Http\Controllers\Tenant\AuthController as TenantAuthController;
 use App\Http\Controllers\Tenant\ClienteController;
+use App\Http\Controllers\Tenant\CodigoRegistroController;
 use App\Http\Controllers\Tenant\ComisionController;
 use App\Http\Controllers\Tenant\ConciliacionClienteController;
 use App\Http\Controllers\Tenant\Conductor\AuthController as ConductorAuthController;
@@ -25,6 +27,7 @@ use App\Http\Controllers\Tenant\Conductor\DispositivoController as ConductorDisp
 use App\Http\Controllers\Tenant\Conductor\EstadoController as ConductorEstadoController;
 use App\Http\Controllers\Tenant\Conductor\GpsTokenController as ConductorGpsTokenController;
 use App\Http\Controllers\Tenant\Conductor\PedidoController as ConductorPedidoController;
+use App\Http\Controllers\Tenant\Conductor\RegistroController as ConductorRegistroController;
 use App\Http\Controllers\Tenant\Conductor\SaldoController as ConductorSaldoController;
 use App\Http\Controllers\Tenant\Conductor\SyncController as ConductorSyncController;
 use App\Http\Controllers\Tenant\Conductor\UbicacionController as ConductorUbicacionController;
@@ -35,6 +38,7 @@ use App\Http\Controllers\Tenant\DireccionClienteController;
 use App\Http\Controllers\Tenant\MarcaAppController;
 use App\Http\Controllers\Tenant\PedidoController;
 use App\Http\Controllers\Tenant\SaldoConductorController;
+use App\Http\Controllers\Tenant\SolicitudRegistroController;
 use App\Http\Controllers\Tenant\UsuarioController;
 use App\Http\Controllers\Tenant\VentaViajeConductorController;
 use App\Http\Controllers\Tenant\WhatsappBandejaController;
@@ -47,6 +51,11 @@ use Illuminate\Support\Facades\Route;
 // ni sesión: lo que la protege es la firma de Meta.
 Route::get('/webhooks/whatsapp', [WhatsappWebhookController::class, 'verificar']);
 Route::post('/webhooks/whatsapp', [WhatsappWebhookController::class, 'recibir']);
+
+// spec tenant/037, RN-04: el repartidor encuentra su flotilla con el código de registro. Central:
+// el código no dice todavía a qué base ir.
+Route::post('/flotillas/validar-codigo', [FlotillaCodigoController::class, 'validar'])
+    ->middleware('throttle:codigo-flotilla');
 
 // Formulario de contacto de la página pública (motopanda.mx).
 Route::post('/contacto', [ContactoController::class, 'store'])->middleware('throttle:contacto');
@@ -127,6 +136,10 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
                 // socket, igual que el Panel, así que va en el mismo bucket de lectura.
                 Route::get('/whatsapp/conversaciones', [WhatsappBandejaController::class, 'index']);
                 Route::get('/whatsapp/conversaciones/esperando', [WhatsappBandejaController::class, 'esperando']);
+
+                // spec tenant/037, RN-13 y RN-14: el contador se relee con cada aviso del socket.
+                Route::get('/solicitudes-registro/pendientes', [SolicitudRegistroController::class, 'pendientes']);
+                Route::get('/solicitudes-registro', [SolicitudRegistroController::class, 'index']);
                 Route::get('/whatsapp/conversaciones/{conversacion}', [WhatsappBandejaController::class, 'show']);
             });
 
@@ -138,6 +151,12 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
             Route::delete('/usuarios/{id}', [UsuarioController::class, 'destroy']);
 
             Route::get('/despachadores/activos', [DespachadorController::class, 'activos']);
+
+            // spec tenant/037: autorizar y rechazar solicitudes, y el código de registro.
+            Route::post('/solicitudes-registro/{id}/autorizar', [SolicitudRegistroController::class, 'autorizar'])->whereNumber('id');
+            Route::post('/solicitudes-registro/{id}/rechazar', [SolicitudRegistroController::class, 'rechazar'])->whereNumber('id');
+            Route::get('/codigo-registro', [CodigoRegistroController::class, 'show']);
+            Route::post('/codigo-registro/regenerar', [CodigoRegistroController::class, 'regenerar']);
             Route::get('/despachadores', [DespachadorController::class, 'index']);
             Route::patch('/despachadores/{despachador}/estado', [DespachadorController::class, 'cambiarEstado']);
 
@@ -148,6 +167,7 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
             Route::put('/conductores/{conductor}', [ConductorController::class, 'update']);
             Route::get('/conductores/{conductor}/saldo-viajes', [ConductorController::class, 'saldoViajes']);
             Route::post('/conductores/{conductor}/reenviar-credenciales', [ConductorController::class, 'reenviarCredenciales']);
+            Route::delete('/conductores/{conductor}', [ConductorController::class, 'destroy']);
             Route::post('/conductores/{conductor}/vender-viajes', [VentaViajeConductorController::class, 'store']);
             Route::get('/conductores/{conductor}/historial-pagos', [VentaViajeConductorController::class, 'historialConductor']);
             Route::get('/reportes/pagos-conductores', [VentaViajeConductorController::class, 'reportePagos']);
@@ -247,9 +267,23 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
         });
     });
 
+    // spec tenant/037, RN-10: autorregistro desde la app. Público; el código se vuelve a validar
+    // contra la flotilla de la ruta.
+    Route::post('/conductor/registro', [ConductorRegistroController::class, 'store'])
+        ->middleware('throttle:registro-conductor');
+    // spec tenant/037 v1.1, RN-30: con el límite del código, para no servir de buscador de correos.
+    Route::post('/conductor/registro/revisar-correo', [ConductorRegistroController::class, 'revisarCorreo'])
+        ->middleware('throttle:codigo-flotilla');
+
     Route::prefix('conductor')->middleware('auth:conductor-token')->group(function () {
+        // Sin `conductor.activo` (spec tenant/037, D5): un pendiente o rechazado también los usa.
         Route::post('/logout', [ConductorAuthController::class, 'logout']);
         Route::get('/me', [ConductorAuthController::class, 'me']);
+        Route::get('/solicitud', [ConductorRegistroController::class, 'show']);
+    });
+
+    // spec tenant/037, D4 y RN-20: todo lo operativo exige cuenta y perfil activos, en cada petición.
+    Route::prefix('conductor')->middleware(['auth:conductor-token', 'conductor.activo'])->group(function () {
 
         Route::post('/estado', [ConductorEstadoController::class, 'actualizar']);
         // spec tenant/028: permiso para mandar la posición al microservicio GPS. `/ubicacion` se

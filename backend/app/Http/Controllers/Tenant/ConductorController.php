@@ -10,15 +10,17 @@ use App\Http\Resources\Tenant\ConductorResource;
 use App\Models\Tenant\Auditoria;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\Usuario;
-use App\Models\Tenant\Vehiculo;
 use App\Notifications\CredencialesConductor;
+use App\Services\AltaPerfilConductor;
 use App\Support\DespachadorDeConductor;
 use App\Support\MarcaFlotilla;
 use App\Support\PasswordGenerada;
+use App\Support\Placa;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -40,6 +42,7 @@ class ConductorController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = Conductor::query()
+            ->deUsuariosAutorizados()
             ->with(['usuario', 'despachador.usuario', 'vehiculo'])
             ->withSum('ventasViajes as viajes_vendidos', 'cantidad_viajes')
             ->withCount(['pedidosParaSaldo as viajes_consumidos' => fn ($q) => $q->where('prepago_descontado', true)])
@@ -74,6 +77,7 @@ class ConductorController extends Controller
         // recargar, y las dos tienen que salir idénticas. Va al final de la cadena porque su
         // `select('conductores.*')` borraría los agregados si se encadenara antes.
         $conductores = Conductor::query()
+            ->deUsuariosAutorizados()
             ->whereHas('estadoActual', fn ($q) => $q->where('estado', 'ONLINE'))
             ->join('usuarios', 'usuarios.id_usuario', '=', 'conductores.id_usuario')
             ->orderBy('usuarios.nombre')
@@ -102,10 +106,7 @@ class ConductorController extends Controller
     {
         $data = $request->validate([
             'id_usuario' => ['required', 'integer'],
-            'numero_licencia' => ['required', 'string', 'max:255'],
-            'fecha_vencimiento_licencia' => ['nullable', 'date'],
-            'id_despachador' => ['nullable', 'integer', 'exists:despachadores,id_despachador'],
-            ...$this->reglasVehiculo(),
+            ...AltaPerfilConductor::reglas(),
         ]);
 
         $usuario = Usuario::find($data['id_usuario']);
@@ -122,24 +123,7 @@ class ConductorController extends Controller
             ]);
         }
 
-        $data['id_despachador'] = DespachadorDeConductor::resolver(DespachadorDeConductor::normalizar($data), 'ACTIVO');
-        $datosVehiculo = $this->extraerDatosVehiculo($data);
-        $data = array_diff_key($data, $datosVehiculo);
-
-        $conductor = DB::transaction(function () use ($data, $datosVehiculo) {
-            $conductor = Conductor::create([
-                ...$data,
-                'estado' => 'ACTIVO',
-                'disponibilidad' => 'FUERA_DE_SERVICIO',
-            ]);
-
-            Vehiculo::create([
-                ...$datosVehiculo,
-                'id_conductor' => $conductor->id_conductor,
-            ]);
-
-            return $conductor;
-        });
+        $conductor = DB::transaction(fn () => AltaPerfilConductor::crear($usuario, $data));
         $conductor->load(['usuario', 'despachador.usuario', 'vehiculo']);
 
         Auditoria::create([
@@ -161,8 +145,7 @@ class ConductorController extends Controller
     public function update(Request $request, Conductor $conductor): JsonResponse
     {
         $data = $request->validate([
-            'numero_licencia' => ['required', 'string', 'max:255'],
-            'fecha_vencimiento_licencia' => ['nullable', 'date'],
+            ...AltaPerfilConductor::reglasLicencia(),
             'estado' => ['required', Rule::in(['ACTIVO', 'INACTIVO', 'BLOQUEADO'])],
             'id_despachador' => ['nullable', 'integer', 'exists:despachadores,id_despachador'],
             ...$this->reglasVehiculo($conductor->vehiculo?->id_vehiculo),
@@ -170,7 +153,9 @@ class ConductorController extends Controller
 
         $data['id_despachador'] = DespachadorDeConductor::resolver(DespachadorDeConductor::normalizar($data), $data['estado']);
         $datosVehiculo = $this->extraerDatosVehiculo($data);
-        unset($data['placa'], $data['marca']);
+        unset($data['placa'], $data['marca'], $data['numero_licencia'], $data['fecha_vencimiento_licencia']);
+        // spec tenant/037 v1.1, RN-32: con la licencia suspendida no se sobrescribe la guardada.
+        $data = [...$data, ...AltaPerfilConductor::datosLicencia($request->all())];
 
         DB::transaction(function () use ($conductor, $data, $datosVehiculo) {
             $conductor->update($data);
@@ -189,6 +174,53 @@ class ConductorController extends Controller
     }
 
     /**
+     * Elimina al conductor por completo: su cuenta, su perfil y su moto. Solo si no tiene historial
+     * (viajes, compras de viajes, movimientos de saldo, comisiones ni liquidaciones): borrar la
+     * cuenta borra en cascada ese historial y cambiaría los reportes de pagos. Con historial se
+     * responde 409 y el Panel le pide darlo de baja (Inactivo). Pide la contraseña de quien lo
+     * borra, igual que Usuarios → Eliminar.
+     */
+    public function destroy(Request $request, Conductor $conductor): JsonResponse
+    {
+        $data = $request->validate([
+            'password' => ['required', 'string'],
+        ]);
+
+        if (! Hash::check($data['password'], $request->user('usuario')->password)) {
+            throw ValidationException::withMessages([
+                'password' => 'La contraseña no es correcta.',
+            ]);
+        }
+
+        $historial = $conductor->historial();
+
+        if (array_sum($historial) > 0) {
+            return response()->json([
+                'message' => Conductor::SIN_BORRAR_CON_HISTORIAL,
+                'historial' => $historial,
+            ], 409);
+        }
+
+        $usuario = $conductor->usuario;
+        $nombre = "{$usuario->nombre} {$usuario->apellido_paterno}";
+
+        DB::transaction(function () use ($usuario) {
+            $usuario->tokens()->delete();
+            // El perfil, la moto, el estado y el registro de push se van en cascada con la cuenta.
+            $usuario->delete();
+        });
+
+        Auditoria::create([
+            'id_usuario' => $request->user('usuario')->id_usuario,
+            'tabla_afectada' => 'conductores',
+            'accion' => 'BAJA',
+            'descripcion' => "Eliminó al conductor {$nombre}",
+        ]);
+
+        return response()->json(['message' => "Se eliminó a {$nombre}."]);
+    }
+
+    /**
      * Vuelve a mandar el correo de bienvenida con una contraseña nueva. La original solo existe
      * hasheada, así que no hay forma de reenviarla: se genera otra con `PasswordGenerada` (la misma
      * del alta) y la anterior deja de servir.
@@ -202,7 +234,7 @@ class ConductorController extends Controller
 
         Notification::route('mail', $usuario->email)->notify(new CredencialesConductor(
             tenant('nombre_comercial'),
-            tenant('slug'),
+            (string) tenant('codigo_registro'),
             $usuario->email,
             $password,
             $usuario->nombre,
@@ -222,17 +254,11 @@ class ConductorController extends Controller
     }
 
     /**
-     * Reglas del vehículo propio del conductor (spec tenant/004): siempre 1 a 1 y obligatorio, se
-     * captura en el mismo formulario de alta/edición del conductor, nunca en una pantalla propia.
-     *
      * @return array<string, mixed>
      */
     private function reglasVehiculo(?int $ignorarVehiculoId = null): array
     {
-        return [
-            'placa' => ['required', 'string', 'max:255', Rule::unique('vehiculos', 'placa')->ignore($ignorarVehiculoId, 'id_vehiculo')],
-            'marca' => ['required', 'string', 'max:255'],
-        ];
+        return AltaPerfilConductor::reglasVehiculo($ignorarVehiculoId);
     }
 
     /**
@@ -242,8 +268,8 @@ class ConductorController extends Controller
     private function extraerDatosVehiculo(array $data): array
     {
         return [
-            'placa' => $data['placa'],
-            'marca' => $data['marca'],
+            'placa' => Placa::normalizar($data['placa']),
+            'marca' => trim($data['marca']),
         ];
     }
 }

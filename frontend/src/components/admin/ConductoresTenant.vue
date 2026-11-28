@@ -27,6 +27,7 @@ interface Meta {
   costo_viaje_prepago: number
   saldo_viajes_tenant: number | null
   despachadores: { id_despachador: number; nombre: string }[]
+  pedir_licencia?: boolean
 }
 
 const base = `/admin/tenants/${props.idTenant}/conductores`
@@ -191,11 +192,24 @@ const campoClase =
       </label>
       <label class="block">
         <span class="mb-1 block text-sm font-medium text-heading">Número de licencia</span>
-        <input v-model="form.numero_licencia" required :class="campoClase" />
+        <input
+          v-model="form.numero_licencia"
+          :required="meta?.pedir_licencia === true"
+          :disabled="meta?.pedir_licencia !== true"
+          :class="[campoClase, 'disabled:bg-gray-100 disabled:text-gray-400']"
+        />
       </label>
       <label class="block">
         <span class="mb-1 block text-sm font-medium text-heading">Vencimiento de licencia</span>
-        <input v-model="form.fecha_vencimiento_licencia" type="date" :class="campoClase" />
+        <input
+          v-model="form.fecha_vencimiento_licencia"
+          type="date"
+          :disabled="meta?.pedir_licencia !== true"
+          :class="[campoClase, 'disabled:bg-gray-100 disabled:text-gray-400']"
+        />
+        <span v-if="meta?.pedir_licencia !== true" class="mt-1 block text-xs text-black/50">
+          Por ahora no es obligatorio.
+        </span>
       </label>
       <label class="block">
         <span class="mb-1 block text-sm font-medium text-heading">Placa</span>

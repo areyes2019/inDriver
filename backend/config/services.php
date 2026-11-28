@@ -81,4 +81,10 @@ return [
         'play_store_url' => env('PANDA_EXPRESS_PLAY_STORE_URL'),
     ],
 
+    // spec tenant/037 v1.1, D16: la licencia del conductor está suspendida "por ahora". Apagado,
+    // ningún formulario la exige y el Panel la muestra deshabilitada; encendido, se vuelve a pedir.
+    'conductores' => [
+        'pedir_licencia' => (bool) env('CONDUCTORES_PEDIR_LICENCIA', false),
+    ],
+
 ];

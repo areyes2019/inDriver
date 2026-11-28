@@ -32,11 +32,14 @@ const error = ref('')
 const usuarioToDelete = ref<Usuario | null>(null)
 const deleting = ref(false)
 const deleteError = ref('')
+const avisoEliminar = ref('')
 
-const estadoColor: Record<string, 'green' | 'orange' | 'blue'> = {
+const estadoColor: Record<string, 'green' | 'orange' | 'blue' | 'red' | 'purple'> = {
   Activo: 'green',
   Suspendido: 'orange',
   Inactivo: 'blue',
+  Pendiente: 'purple',
+  Rechazado: 'red',
 }
 
 async function fetchUsuarios() {
@@ -58,6 +61,7 @@ async function fetchUsuarios() {
 
 function requestDelete(usuario: Usuario) {
   deleteError.value = ''
+  avisoEliminar.value = ''
   usuarioToDelete.value = usuario
 }
 
@@ -77,6 +81,12 @@ async function confirmDelete(password?: string) {
     usuarios.value = usuarios.value.filter((u) => u.id_usuario !== usuario.id_usuario)
     usuarioToDelete.value = null
   } catch (err) {
+    // Un conductor con historial no se borra: hay que darlo de baja (Inactivo).
+    if (axios.isAxiosError(err) && err.response?.status === 409) {
+      avisoEliminar.value = `${usuario.nombre} ${usuario.apellido_paterno}: ${err.response.data?.message}`
+      usuarioToDelete.value = null
+      return
+    }
     deleteError.value =
       (axios.isAxiosError(err) && err.response?.data?.errors?.password?.[0]) ??
       'No se pudo eliminar el usuario.'
@@ -119,6 +129,13 @@ onMounted(fetchUsuarios)
       </div>
 
       <p v-if="error" role="alert" class="mb-4 text-sm text-red-600">{{ error }}</p>
+      <p
+        v-if="avisoEliminar"
+        role="alert"
+        class="mb-4 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning-text"
+      >
+        {{ avisoEliminar }}
+      </p>
 
       <div class="overflow-x-auto">
         <table class="w-full min-w-[720px] text-left text-sm">

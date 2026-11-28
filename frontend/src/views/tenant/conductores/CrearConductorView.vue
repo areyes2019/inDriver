@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import http from '@/lib/http'
 import TenantLayout from '@/layouts/TenantLayout.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import { useTenantAuthStore } from '@/stores/tenantAuth'
+import PerfilConductorCampos from '@/components/tenant/PerfilConductorCampos.vue'
+import { perfilConductorVacio, type PerfilConductor } from '@/lib/perfilConductor'
 
 interface UsuarioDisponible {
   id_usuario: number
@@ -14,33 +15,15 @@ interface UsuarioDisponible {
   email: string
 }
 
-interface DespachadorActivo {
-  id_despachador: number
-  nombre: string
-}
-
 const route = useRoute()
 const router = useRouter()
 const slug = route.params.slug as string
-const auth = useTenantAuthStore()
-const usaDespachadores = computed(() => auth.usuario?.usar_despachadores === 'Sí')
 
 const usuariosDisponibles = ref<UsuarioDisponible[]>([])
 const loadingUsuarios = ref(true)
 
-const despachadoresActivos = ref<DespachadorActivo[]>([])
-// Con 0 o 1 despachador activo no se pide el campo: sin ninguno no hay nada que elegir, y con uno
-// solo se asigna automático en el backend (spec tenant/011).
-const requiereElegirDespachador = computed(() => despachadoresActivos.value.length >= 2)
-
-const form = reactive({
-  id_usuario: '',
-  numero_licencia: '',
-  fecha_vencimiento_licencia: '',
-  id_despachador: '',
-  placa: '',
-  marca: '',
-})
+const idUsuario = ref<string | number>('')
+const perfil = ref<PerfilConductor>(perfilConductorVacio())
 
 const fieldErrors = reactive<Record<string, string>>({})
 const error = ref('')
@@ -56,15 +39,6 @@ onMounted(async () => {
   } finally {
     loadingUsuarios.value = false
   }
-
-  if (usaDespachadores.value) {
-    try {
-      const { data } = await http.get(`/t/${slug}/despachadores/activos`)
-      despachadoresActivos.value = data.data
-    } catch {
-      despachadoresActivos.value = []
-    }
-  }
 })
 
 async function onSubmit() {
@@ -74,7 +48,7 @@ async function onSubmit() {
   loading.value = true
 
   try {
-    await http.post(`/t/${slug}/conductores`, form)
+    await http.post(`/t/${slug}/conductores`, { id_usuario: idUsuario.value, ...perfil.value })
     success.value = 'Conductor creado correctamente.'
     setTimeout(() => router.push({ name: 'tenant-conductores-lista', params: { slug } }), 1200)
   } catch (err) {
@@ -106,7 +80,7 @@ async function onSubmit() {
         <label class="block">
           <span class="mb-1 block text-sm font-medium text-heading">Usuario</span>
           <select
-            v-model="form.id_usuario"
+            v-model="idUsuario"
             required
             class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
           >
@@ -124,88 +98,7 @@ async function onSubmit() {
           </span>
         </label>
 
-        <label v-if="requiereElegirDespachador" class="block">
-          <span class="mb-1 block text-sm font-medium text-heading">Despachador responsable</span>
-          <select
-            v-model="form.id_despachador"
-            required
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
-          >
-            <option value="" disabled>Selecciona un despachador</option>
-            <option
-              v-for="despachador in despachadoresActivos"
-              :key="despachador.id_despachador"
-              :value="despachador.id_despachador"
-            >
-              {{ despachador.nombre }}
-            </option>
-          </select>
-          <span v-if="fieldErrors.id_despachador" class="mt-1 block text-sm text-red-600">
-            {{ fieldErrors.id_despachador }}
-          </span>
-        </label>
-
-        <label class="block">
-          <span class="mb-1 block text-sm font-medium text-heading">Número de licencia</span>
-          <input
-            v-model="form.numero_licencia"
-            type="text"
-            required
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading placeholder:text-gray-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
-          />
-          <span v-if="fieldErrors.numero_licencia" class="mt-1 block text-sm text-red-600">
-            {{ fieldErrors.numero_licencia }}
-          </span>
-        </label>
-
-        <label class="block">
-          <span class="mb-1 block text-sm font-medium text-heading">
-            Fecha de vencimiento de licencia
-          </span>
-          <input
-            v-model="form.fecha_vencimiento_licencia"
-            type="date"
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
-          />
-          <span
-            v-if="fieldErrors.fecha_vencimiento_licencia"
-            class="mt-1 block text-sm text-red-600"
-          >
-            {{ fieldErrors.fecha_vencimiento_licencia }}
-          </span>
-        </label>
-
-        <div class="border-t border-gray-100 pt-4">
-          <h3 class="mb-3 text-sm font-semibold text-heading">Datos del vehículo</h3>
-
-          <div class="space-y-5">
-            <label class="block">
-              <span class="mb-1 block text-sm font-medium text-heading">Placa</span>
-              <input
-                v-model="form.placa"
-                type="text"
-                required
-                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading placeholder:text-gray-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
-              />
-              <span v-if="fieldErrors.placa" class="mt-1 block text-sm text-red-600">
-                {{ fieldErrors.placa }}
-              </span>
-            </label>
-
-            <label class="block">
-              <span class="mb-1 block text-sm font-medium text-heading">Marca</span>
-              <input
-                v-model="form.marca"
-                type="text"
-                required
-                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading placeholder:text-gray-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
-              />
-              <span v-if="fieldErrors.marca" class="mt-1 block text-sm text-red-600">
-                {{ fieldErrors.marca }}
-              </span>
-            </label>
-          </div>
-        </div>
+        <PerfilConductorCampos v-model="perfil" :slug="slug" :errores="fieldErrors" />
 
         <p v-if="error" role="alert" class="text-sm text-red-600">{{ error }}</p>
         <p v-if="success" class="text-sm text-green-600">{{ success }}</p>

@@ -4,6 +4,7 @@ use App\Models\Tenant;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\Despachador;
 use App\Models\Tenant\Usuario;
+use App\Models\Tenant\VentaViajeConductor;
 use App\Notifications\CredencialesConductor;
 use App\Notifications\CredencialesUsuarioTenant;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -157,11 +158,12 @@ it('emails a password that still matches the stored hash after the markdown rend
 });
 
 // spec tenant/036, RN-11: el conductor no entra al Panel sino a la app, que es una sola para todas
-// las flotillas, así que su correo le dice el código de flotilla y dónde descargarla.
+// las flotillas, así que su correo le dice el código de flotilla y dónde descargarla. Desde la
+// spec tenant/037 (RN-23), el código es el de registro y no el slug.
 it('emails a conductor the fleet code and the Google Play link instead of the panel link', function () {
     Notification::fake();
     config(['services.panda_express.play_store_url' => 'https://play.google.com/store/apps/details?id=com.pandaconnect.delivery']);
-    $tenant = usuarioTenant();
+    $tenant = usuarioTenant(['codigo_registro' => 'CAF482']);
     $admin = usuarioEnTenant($tenant);
 
     $this->actingAs($admin, 'usuario')
@@ -180,7 +182,7 @@ it('emails a conductor the fleet code and the Google Play link instead of the pa
             $html = (string) $notification->toMail($notifiable)->render();
 
             return $notifiable->routes['mail'] === 'pedro@cafeluna.com'
-                && preg_match('/data-campo="slug"[^>]*>cafe-luna</', $html) === 1
+                && preg_match('/data-campo="codigo"[^>]*>CAF482</', $html) === 1
                 && str_contains($html, '¡Bienvenido, Pedro!')
                 && str_contains($html, 'https://play.google.com/store/apps/details?id=com.pandaconnect.delivery')
                 && ! str_contains($html, 'Ir al panel');
@@ -219,7 +221,7 @@ it('emails a conductor without the Google Play button while the listing is not c
  */
 function correoConductor(string $password = 'Abc123!', ?string $logoUrl = null): array
 {
-    $correo = (new CredencialesConductor('Moto Celaya', 'moto-celaya', 'pedro@motocelaya.mx', $password, 'Pedro', $logoUrl))
+    $correo = (new CredencialesConductor('Moto Celaya', 'MOT482', 'pedro@motocelaya.mx', $password, 'Pedro', $logoUrl))
         ->toMail(Notification::route('mail', 'pedro@motocelaya.mx'));
 
     return [
@@ -474,5 +476,49 @@ it('removes the conductor profile when a usuario rol changes away from Conductor
 
     tenancy()->initialize($tenant);
     expect(Conductor::where('id_usuario', $otro->id_usuario)->exists())->toBeFalse();
+    tenancy()->end();
+});
+
+// Misma regla que Conductores → Eliminar: borrar la cuenta de un conductor con historial borraría en
+// cascada sus compras, saldo y comisiones.
+it('does not delete the account of a conductor with history from Usuarios', function () {
+    $tenant = usuarioTenant();
+    $admin = usuarioEnTenant($tenant);
+    $usuario = usuarioEnTenant($tenant, ['email' => 'pedro@cafeluna.com', 'rol' => 'Conductor']);
+
+    tenancy()->initialize($tenant);
+    $conductor = Conductor::create(['id_usuario' => $usuario->id_usuario, 'estado' => 'ACTIVO', 'disponibilidad' => 'FUERA_DE_SERVICIO']);
+    VentaViajeConductor::create([
+        'id_conductor' => $conductor->id_conductor, 'cantidad_viajes' => 3, 'monto_pagado' => 300,
+        'id_usuario' => $admin->id_usuario, 'fecha_venta' => now(),
+    ]);
+    tenancy()->end();
+
+    $this->actingAs($admin, 'usuario')
+        ->deleteJson("/api/v1/t/cafe-luna/usuarios/{$usuario->id_usuario}", ['password' => 'Password123!'])
+        ->assertStatus(409)
+        ->assertJsonPath('historial.compras', 1);
+
+    tenancy()->initialize($tenant);
+    expect(Usuario::find($usuario->id_usuario))->not->toBeNull()
+        ->and(VentaViajeConductor::count())->toBe(1);
+    tenancy()->end();
+});
+
+it('deletes the account of a conductor without history from Usuarios', function () {
+    $tenant = usuarioTenant();
+    $admin = usuarioEnTenant($tenant);
+    $usuario = usuarioEnTenant($tenant, ['email' => 'pedro@cafeluna.com', 'rol' => 'Conductor']);
+
+    tenancy()->initialize($tenant);
+    Conductor::create(['id_usuario' => $usuario->id_usuario, 'estado' => 'ACTIVO', 'disponibilidad' => 'FUERA_DE_SERVICIO']);
+    tenancy()->end();
+
+    $this->actingAs($admin, 'usuario')
+        ->deleteJson("/api/v1/t/cafe-luna/usuarios/{$usuario->id_usuario}", ['password' => 'Password123!'])
+        ->assertOk();
+
+    tenancy()->initialize($tenant);
+    expect(Usuario::find($usuario->id_usuario))->toBeNull()->and(Conductor::count())->toBe(0);
     tenancy()->end();
 });

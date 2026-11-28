@@ -18,6 +18,8 @@ const slug = route.params.slug as string
 const conductorId = route.params.id
 const auth = useTenantAuthStore()
 const usaDespachadores = computed(() => auth.usuario?.usar_despachadores === 'Sí')
+// spec tenant/037 v1.1, RN-32: la licencia está suspendida; se ve, pero no se captura.
+const pideLicencia = computed(() => auth.usuario?.pedir_licencia === true)
 
 const despachadoresActivos = ref<DespachadorActivo[]>([])
 // Con 0 o 1 despachador activo no se pide el campo: sin ninguno no hay nada que elegir, y con uno
@@ -102,8 +104,9 @@ async function onSubmit() {
           <input
             v-model="form.numero_licencia"
             type="text"
-            required
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading placeholder:text-gray-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+            :required="pideLicencia"
+            :disabled="!pideLicencia"
+            class="disabled:bg-gray-100 disabled:text-gray-400 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading placeholder:text-gray-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
           />
           <span v-if="fieldErrors.numero_licencia" class="mt-1 block text-sm text-red-600">
             {{ fieldErrors.numero_licencia }}
@@ -117,13 +120,17 @@ async function onSubmit() {
           <input
             v-model="form.fecha_vencimiento_licencia"
             type="date"
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+            :disabled="!pideLicencia"
+            class="disabled:bg-gray-100 disabled:text-gray-400 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
           />
           <span
             v-if="fieldErrors.fecha_vencimiento_licencia"
             class="mt-1 block text-sm text-red-600"
           >
             {{ fieldErrors.fecha_vencimiento_licencia }}
+          </span>
+          <span v-if="!pideLicencia" class="mt-1 block text-xs text-black/50">
+            La licencia y su vencimiento: Por ahora no es obligatorio.
           </span>
         </label>
 

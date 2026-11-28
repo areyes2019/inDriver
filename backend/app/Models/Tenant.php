@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\CodigoRegistro;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDatabase;
 use Stancl\Tenancy\Database\Models\Tenant as BaseTenant;
@@ -13,6 +14,19 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     use HasDatabase;
 
     protected $primaryKey = 'id_tenant';
+
+    /**
+     * Toda flotilla nace con su código de registro (spec tenant/037, RN-01), venga del Admin
+     * central, de un seeder o de una prueba.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (Tenant $tenant) {
+            if (blank($tenant->codigo_registro)) {
+                $tenant->codigo_registro = CodigoRegistro::generarUnico((string) $tenant->nombre_comercial);
+            }
+        });
+    }
 
     public function getTenantKeyName(): string
     {
@@ -29,6 +43,7 @@ class Tenant extends BaseTenant implements TenantWithDatabase
             'id_tenant',
             'nombre_comercial',
             'slug',
+            'codigo_registro',
             'razon_social',
             'rfc',
             'telefono',

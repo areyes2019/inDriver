@@ -77,6 +77,22 @@ class AppServiceProvider extends ServiceProvider
         // `CodigoAccesoService`. Las rutas con sesión, por cliente.
         // Formulario de contacto de la página pública: suficiente para quien escribe de verdad, poco
         // para quien quiera llenar el buzón.
+        // spec tenant/037, RN-05: adivinar un código o llenar una flotilla de solicitudes falsas
+        // tiene que costar tiempo.
+        RateLimiter::for('codigo-flotilla', function (Request $request) {
+            return [
+                Limit::perMinute(10)->by('codigo-flotilla:'.$request->ip()),
+                Limit::perHour(50)->by('codigo-flotilla-hora:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('registro-conductor', function (Request $request) {
+            return [
+                Limit::perMinute(5)->by('registro-conductor:'.$request->ip()),
+                Limit::perDay(20)->by('registro-conductor-dia:'.$request->ip()),
+            ];
+        });
+
         RateLimiter::for('contacto', function (Request $request) {
             return [Limit::perMinute(3)->by($request->ip()), Limit::perDay(20)->by($request->ip())];
         });

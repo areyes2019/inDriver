@@ -38,6 +38,31 @@ class Conductor extends Model
         return $this->belongsTo(Despachador::class, 'id_despachador', 'id_despachador');
     }
 
+    /**
+     * Lo que se perdería al borrar al conductor: borrar su cuenta borra en cascada compras de
+     * viajes, saldo, comisiones y liquidaciones, y deja sus viajes sin conductor. Con cualquiera
+     * de estos no se elimina; se da de baja (Inactivo).
+     *
+     * @return array{viajes: int, compras: int, movimientos: int, comisiones: int, liquidaciones: int}
+     */
+    public function historial(): array
+    {
+        return [
+            'viajes' => $this->pedidos()->count(),
+            'compras' => $this->ventasViajes()->count(),
+            'movimientos' => $this->movimientosSaldo()->count(),
+            'comisiones' => $this->comisiones()->count(),
+            'liquidaciones' => $this->liquidacionesComision()->count(),
+        ];
+    }
+
+    public function tieneHistorial(): bool
+    {
+        return array_sum($this->historial()) > 0;
+    }
+
+    public const SIN_BORRAR_CON_HISTORIAL = 'Este conductor ya tiene historial. Para no perder tus reportes, dalo de baja (Inactivo) en lugar de eliminarlo.';
+
     public function pedidos(): HasMany
     {
         return $this->hasMany(Pedido::class, 'id_conductor', 'id_conductor');
@@ -117,6 +142,15 @@ class Conductor extends Model
      * Aplícalo **al final** de la cadena: el `select('conductores.*')` de aquí borraría las columnas
      * que agregan `withSum`/`withCount` si estas se hubieran encadenado antes.
      */
+    /**
+     * Sin los perfiles de solicitudes de registro pendientes o rechazadas (spec tenant/037 v1.1,
+     * RN-34): esos solo se ven en "Solicitudes de registro".
+     */
+    public function scopeDeUsuariosAutorizados(Builder $query): void
+    {
+        $query->whereHas('usuario', fn (Builder $q) => $q->whereNotIn('estado', ['Pendiente', 'Rechazado']));
+    }
+
     public function scopeConDatosDePanel(Builder $query): void
     {
         $query

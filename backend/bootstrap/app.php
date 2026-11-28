@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AsegurarClienteApp;
+use App\Http\Middleware\AsegurarConductorActivo;
 use App\Http\Middleware\AsegurarRolTenant;
 use App\Http\Middleware\IdentificarTenantPorSlug;
 use App\Http\Middleware\SoloLecturaEspectador;
@@ -36,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.slug' => IdentificarTenantPorSlug::class,
             'rol.tenant' => AsegurarRolTenant::class,
             'cliente.app' => AsegurarClienteApp::class,
+            'conductor.activo' => AsegurarConductorActivo::class,
             'espectador' => SoloLecturaEspectador::class,
         ]);
 

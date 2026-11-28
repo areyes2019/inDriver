@@ -10,6 +10,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiConfirmDialog from '@/components/ui/UiConfirmDialog.vue'
 import AppClientesConfig from '@/components/tenant/AppClientesConfig.vue'
+import CodigoRegistroConfig from '@/components/tenant/CodigoRegistroConfig.vue'
 import CambiarPasswordForm from '@/components/tenant/CambiarPasswordForm.vue'
 import mapService from '@/services/maps/MapService'
 import type { LatLngLike } from '@/services/maps/types'
@@ -34,13 +35,14 @@ function puntosCiudadesTenant() {
   }))
 }
 
-type Pestana = 'tarifas' | 'comision' | 'zonas' | 'app' | 'cuenta'
+type Pestana = 'tarifas' | 'comision' | 'zonas' | 'app' | 'repartidores' | 'cuenta'
 const pestanaActiva = ref<Pestana>('tarifas')
 const pestanas: Array<{ id: Pestana; label: string }> = [
   { id: 'tarifas', label: 'Tarifas' },
   { id: 'comision', label: 'Comisión / Prepago' },
   { id: 'zonas', label: 'Zonas de cobertura' },
   { id: 'app', label: 'App de clientes' },
+  { id: 'repartidores', label: 'Registro de repartidores' },
   { id: 'cuenta', label: 'Mi cuenta' },
 ]
 
@@ -739,6 +741,8 @@ onBeforeUnmount(() => {
           v-model:banner-url="appBannerUrl"
           :slug="slug"
         />
+
+        <CodigoRegistroConfig v-else-if="pestanaActiva === 'repartidores'" :slug="slug" />
 
         <div v-else>
           <CambiarPasswordForm :slug="slug" />

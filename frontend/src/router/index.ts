@@ -218,6 +218,12 @@ const router = createRouter({
       meta: { requiresTenantAuth: true },
     },
     {
+      path: '/:slug/panel/solicitudes-registro',
+      name: 'tenant-solicitudes-registro',
+      component: () => import('../views/tenant/solicitudes/SolicitudesRegistroView.vue'),
+      meta: { requiresTenantAuth: true },
+    },
+    {
       path: '/:slug/panel/configuracion',
       name: 'tenant-configuracion',
       component: () => import('../views/tenant/configuracion/ConfiguracionView.vue'),

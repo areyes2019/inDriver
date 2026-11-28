@@ -12,8 +12,8 @@ use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Despachador;
 use App\Models\Tenant\Usuario;
-use App\Models\Tenant\Vehiculo;
 use App\Notifications\CredencialesConductor;
+use App\Services\AltaPerfilConductor;
 use App\Services\VentaViajesConductorService;
 use App\Support\AdminClienteDelTenant;
 use App\Support\DespachadorDeConductor;
@@ -42,6 +42,7 @@ class ConductorTenantController extends Controller
     {
         return response()->json($this->enTenant($tenant, function () {
             $conductores = Conductor::query()
+                ->deUsuariosAutorizados()
                 ->with(['usuario', 'vehiculo'])
                 ->withSum('ventasViajes as viajes_vendidos', 'cantidad_viajes')
                 ->withCount(['pedidosParaSaldo as viajes_consumidos' => fn ($q) => $q->where('prepago_descontado', true)])
@@ -53,6 +54,8 @@ class ConductorTenantController extends Controller
             return [
                 'data' => ConductorResource::collection($conductores)->resolve(),
                 'meta' => [
+                    // spec tenant/037 v1.1, D16: el formulario de alta muestra la licencia deshabilitada.
+                    'pedir_licencia' => AltaPerfilConductor::pideLicencia(),
                     'costo_viaje_prepago' => (float) (ConfiguracionTenant::obtener(ConfiguracionTenant::COSTO_VIAJE_PREPAGO) ?? 0),
                     'saldo_viajes_tenant' => SaldoViajesTenant::actualONull(),
                     'despachadores' => $usaDespachadores
@@ -77,11 +80,9 @@ class ConductorTenantController extends Controller
                 'apellido_materno' => ['nullable', 'string', 'max:255'],
                 'telefono' => ['nullable', 'string', 'max:255'],
                 'email' => ['required', 'email', 'max:255', Rule::unique('usuarios', 'email')],
-                'numero_licencia' => ['required', 'string', 'max:255'],
-                'fecha_vencimiento_licencia' => ['nullable', 'date'],
+                ...AltaPerfilConductor::reglasLicencia(),
                 'id_despachador' => ['nullable', 'integer'],
-                'placa' => ['required', 'string', 'max:255', Rule::unique('vehiculos', 'placa')],
-                'marca' => ['required', 'string', 'max:255'],
+                ...AltaPerfilConductor::reglasVehiculo(),
             ]);
 
             $idDespachador = DespachadorDeConductor::resolver(DespachadorDeConductor::normalizar($data), 'ACTIVO');
@@ -99,27 +100,12 @@ class ConductorTenantController extends Controller
                     'estado' => 'Activo',
                 ]);
 
-                $conductor = Conductor::create([
-                    'id_usuario' => $usuario->id_usuario,
-                    'numero_licencia' => $data['numero_licencia'],
-                    'fecha_vencimiento_licencia' => $data['fecha_vencimiento_licencia'] ?? null,
-                    'id_despachador' => $idDespachador,
-                    'estado' => 'ACTIVO',
-                    'disponibilidad' => 'FUERA_DE_SERVICIO',
-                ]);
-
-                Vehiculo::create([
-                    'id_conductor' => $conductor->id_conductor,
-                    'placa' => $data['placa'],
-                    'marca' => $data['marca'],
-                ]);
-
-                return $conductor;
+                return AltaPerfilConductor::crear($usuario, [...$data, 'id_despachador' => $idDespachador]);
             });
 
             Notification::route('mail', $data['email'])->notify(new CredencialesConductor(
                 $tenant->nombre_comercial,
-                $tenant->slug,
+                (string) $tenant->codigo_registro,
                 $data['email'],
                 $password,
                 $data['nombre'],

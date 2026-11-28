@@ -147,6 +147,9 @@ siempre arma `/admin/reset-password/{token}`. Se cambia para que distinga por ti
   `CredencialesAdminCliente`, que ya está en producción para el flujo automático de alta de tenant y
   cuyo nombre de clase asume ese caso específico) — incluye el slug del tenant en la URL de acceso
   del correo.
+  **Reemplazado por spec tenant/036 v1.3 (2026-11-28):** el alta ya no manda correo, salvo a un
+  usuario con rol `Conductor`, que recibe `CredencialesConductor`. Los demás roles entran con
+  "¿Olvidaste tu contraseña?".
 - **Editar**: cualquier campo excepto `password` (no hay pantalla de "resetear contraseña de otro
   usuario" en esta historia — para eso ya existe "olvidé mi contraseña").
 - **Eliminar**: borrado físico (`delete`), igual que `TenantController@destroy` en spec 007 — exige

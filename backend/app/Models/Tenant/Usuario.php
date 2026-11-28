@@ -12,7 +12,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['nombre', 'apellido_paterno', 'apellido_materno', 'telefono', 'email', 'password', 'rol', 'estado'])]
+#[Fillable(['nombre', 'apellido_paterno', 'apellido_materno', 'telefono', 'email', 'password', 'rol', 'estado', 'origen'])]
 #[Hidden(['password'])]
 class Usuario extends Authenticatable
 {
@@ -22,12 +22,30 @@ class Usuario extends Authenticatable
 
     protected $primaryKey = 'id_usuario';
 
+    /**
+     * Igual que el default de la columna, para que un usuario recién creado ya lo traiga sin
+     * volver a leerlo (spec tenant/037).
+     *
+     * @var array<string, string>
+     */
+    protected $attributes = ['origen' => 'Panel'];
+
     protected function casts(): array
     {
         return [
             'password' => 'hashed',
             'ultimo_acceso' => 'datetime',
+            'autorizado_en' => 'datetime',
+            'bienvenida_enviada_en' => 'datetime',
         ];
+    }
+
+    /**
+     * Solicitudes de registro desde la app que nadie ha atendido (spec tenant/037, RN-13).
+     */
+    public static function solicitudesPendientes(): int
+    {
+        return self::where('origen', 'App')->where('estado', 'Pendiente')->count();
     }
 
     public function ciudades(): BelongsToMany

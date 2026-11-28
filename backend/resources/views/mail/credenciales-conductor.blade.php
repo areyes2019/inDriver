@@ -1,10 +1,10 @@
-{{-- Correo de bienvenida del conductor (spec tenant/036, RN-11 a RN-15). Tablas y estilos en línea: Gmail y Outlook ignoran <style>. --}}
+{{-- Correo de bienvenida del conductor (spec tenant/036, RN-11 a RN-15). Sin $password es la bienvenida al autorizar un autorregistro (spec tenant/037, RN-21). Tablas y estilos en línea: Gmail y Outlook ignoran <style>. --}}
 <!DOCTYPE html>
 <html lang="es-MX">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tu acceso como repartidor de {{ $flotilla }}</title>
+    <title>{{ $asunto }}</title>
 </head>
 <body style="margin:0;padding:0;background:#f7f6fb;font-family:Arial,Helvetica,sans-serif;color:#1b1530;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f6fb;padding:32px 16px;">
@@ -30,7 +30,11 @@
                     <tr>
                         <td style="padding:28px;">
                             <p style="margin:0 0 12px;font-size:20px;font-weight:bold;color:#1b1530;">{{ $nombre ? "¡Bienvenido, {$nombre}!" : '¡Bienvenido!' }}</p>
-                            <p style="margin:0 0 20px;font-size:15px;line-height:22px;color:#4a4560;">Ya se creó tu acceso como repartidor de <strong>{{ $flotilla }}</strong>.</p>
+                            @if ($password === null)
+                                <p style="margin:0 0 20px;font-size:15px;line-height:22px;color:#4a4560;">Tu cuenta de repartidor en <strong>{{ $flotilla }}</strong> ya fue autorizada.</p>
+                            @else
+                                <p style="margin:0 0 20px;font-size:15px;line-height:22px;color:#4a4560;">Ya se creó tu acceso como repartidor de <strong>{{ $flotilla }}</strong>.</p>
+                            @endif
 
                             @if ($urlPlayStore)
                                 <p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#4a4560;">Descarga la app <strong>Panda Express</strong> en Google Play:</p>
@@ -50,16 +54,22 @@
                                 <tr>
                                     <td style="padding:16px 18px;font-size:15px;line-height:24px;color:#1b1530;">
                                         <span style="color:#6b6780;">Código de flotilla:</span>
-                                        <span data-campo="slug" style="font-family:'Courier New',Courier,monospace;font-weight:bold;color:#5b21b6;">{{ $slug }}</span><br>
+                                        <span data-campo="codigo" style="font-family:'Courier New',Courier,monospace;font-weight:bold;color:#5b21b6;">{{ $codigo }}</span><br>
                                         <span style="color:#6b6780;">Correo:</span>
-                                        <span data-campo="email" style="color:#1b1530;text-decoration:none;">{{ $email }}</span><br>
-                                        <span style="color:#6b6780;">Contraseña:</span>
-                                        <span data-campo="password" style="font-family:'Courier New',Courier,monospace;font-weight:bold;color:#1b1530;">{{ $password }}</span>
+                                        <span data-campo="email" style="color:#1b1530;text-decoration:none;">{{ $email }}</span>
+                                        @if ($password !== null)
+                                            <br><span style="color:#6b6780;">Contraseña:</span>
+                                            <span data-campo="password" style="font-family:'Courier New',Courier,monospace;font-weight:bold;color:#1b1530;">{{ $password }}</span>
+                                        @endif
                                     </td>
                                 </tr>
                             </table>
 
-                            <p style="margin:0 0 24px;font-size:14px;line-height:20px;color:#6b6780;">Te recomendamos cambiar tu contraseña después de entrar.</p>
+                            @if ($password === null)
+                                <p style="margin:0 0 24px;font-size:14px;line-height:20px;color:#6b6780;">Entra con el correo y la contraseña que creaste al registrarte. Si no la recuerdas, usa «¿Olvidaste tu contraseña?» en la app.</p>
+                            @else
+                                <p style="margin:0 0 24px;font-size:14px;line-height:20px;color:#6b6780;">Te recomendamos cambiar tu contraseña después de entrar.</p>
+                            @endif
 
                             <p style="margin:0;font-size:15px;line-height:22px;color:#4a4560;">Saludos,<br><strong style="color:#1b1530;">El equipo de {{ $flotilla }}</strong></p>
                         </td>

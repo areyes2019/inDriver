@@ -12,6 +12,7 @@ use App\Models\Tenant\Ciudad;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Usuario;
 use App\Models\Tenant\ZonaServicio;
+use App\Services\AltaPerfilConductor;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -151,6 +152,8 @@ class AuthController extends Controller
         $data['ciudades_tenant'] = CiudadResource::collection($ciudadesTenant)->resolve();
         $data['cobertura_bounds'] = ZonaServicio::boundsDeZonasActivas();
         $data['usar_despachadores'] = ConfiguracionTenant::obtener(ConfiguracionTenant::USAR_DESPACHADORES, 'No');
+        // spec tenant/037 v1.1, D16: los formularios del Panel muestran la licencia deshabilitada.
+        $data['pedir_licencia'] = AltaPerfilConductor::pideLicencia();
 
         return $data;
     }

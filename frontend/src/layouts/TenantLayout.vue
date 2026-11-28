@@ -6,6 +6,7 @@ import UiSidebar, { type AccionSidebar, type ItemSidebar } from '@/components/ui
 import { type EstadoConexion } from '@/services/realtime'
 import { useBandejaWhatsappStore } from '@/stores/bandejaWhatsapp'
 import { useModoAutomaticoStore } from '@/stores/modoAutomatico'
+import { useSolicitudesRegistroStore } from '@/stores/solicitudesRegistro'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import { EVENTO_ESPECTADOR_BLOQUEADO } from '@/lib/http'
 
@@ -113,8 +114,28 @@ watch(
   { immediate: true },
 )
 
+// spec tenant/037, RN-13: cuántas solicitudes de registro de repartidores esperan respuesta. Las
+// ven AdminCliente y Despachador; solo AdminCliente las atiende.
+const solicitudes = useSolicitudesRegistroStore()
+let usaSolicitudes = false
+
+watch(
+  [slug, puedeVerBandeja],
+  ([slugActual, puede]) => {
+    if (usaSolicitudes) {
+      solicitudes.detener()
+      usaSolicitudes = false
+    }
+    if (!slugActual || !puede) return
+    solicitudes.iniciar(slugActual)
+    usaSolicitudes = true
+  },
+  { immediate: true },
+)
+
 onUnmounted(() => {
   if (usaBandeja) bandeja.detener()
+  if (usaSolicitudes) solicitudes.detener()
 })
 
 onMounted(() => {
@@ -186,8 +207,17 @@ const items = computed<ItemSidebar[]>(() => {
     badge: bandeja.esperando,
   }
 
+  const solicitudesRegistro: ItemSidebar = {
+    label: 'Solicitudes de registro',
+    to: `/${slug.value}/panel/solicitudes-registro`,
+    icon: 'tabler:user-plus',
+    badge: solicitudes.pendientes,
+  }
+
   if (esDespachador.value) {
-    return esOperativo.value ? [panel, conversaciones] : [conversaciones]
+    return esOperativo.value
+      ? [panel, conversaciones, solicitudesRegistro]
+      : [conversaciones, solicitudesRegistro]
   }
 
   const lista: ItemSidebar[] = []
@@ -216,6 +246,7 @@ const items = computed<ItemSidebar[]>(() => {
     to: `/${slug.value}/panel/conductores`,
     icon: 'tabler:steering-wheel',
   })
+  lista.push(solicitudesRegistro)
 
   return lista
 })

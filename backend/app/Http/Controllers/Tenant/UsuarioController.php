@@ -73,7 +73,7 @@ class UsuarioController extends Controller
         $credenciales = $usuario->rol === 'Conductor'
             ? new CredencialesConductor(
                 tenant('nombre_comercial'),
-                tenant('slug'),
+                (string) tenant('codigo_registro'),
                 $usuario->email,
                 $password,
                 $usuario->nombre,
@@ -109,8 +109,22 @@ class UsuarioController extends Controller
             'telefono' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('usuarios', 'email')->ignore($usuario->id_usuario, 'id_usuario')],
             'rol' => ['required', Rule::in(['AdminCliente', 'Despachador', 'Conductor'])],
-            'estado' => ['required', Rule::in(['Activo', 'Suspendido', 'Inactivo'])],
+            'estado' => ['required', Rule::in(['Activo', 'Suspendido', 'Inactivo', 'Pendiente', 'Rechazado'])],
         ]);
+
+        // spec tenant/037, RN-19: una solicitud de registro se autoriza o se rechaza en su propia
+        // pantalla, que además crea el perfil y manda la bienvenida. Aquí no se puede saltar.
+        $esSolicitud = in_array($usuario->estado, ['Pendiente', 'Rechazado'], true);
+        if ($esSolicitud && ($data['estado'] !== $usuario->estado || $data['rol'] !== $usuario->rol)) {
+            throw ValidationException::withMessages([
+                'estado' => 'El estado y el rol de una solicitud de registro se atienden en «Solicitudes de registro».',
+            ]);
+        }
+        if (! $esSolicitud && in_array($data['estado'], ['Pendiente', 'Rechazado'], true)) {
+            throw ValidationException::withMessages([
+                'estado' => 'El estado seleccionado no es válido.',
+            ]);
+        }
 
         if ($usuario->id_usuario === $request->user('usuario')->id_usuario && $data['rol'] !== $usuario->rol) {
             throw ValidationException::withMessages([
@@ -164,6 +178,16 @@ class UsuarioController extends Controller
             ]);
         }
 
+        // Misma regla que Conductores → Eliminar: borrar la cuenta de un conductor con historial
+        // borraría en cascada sus compras, saldo y comisiones.
+        $conductor = $usuario->conductor;
+        if ($conductor && $conductor->tieneHistorial()) {
+            return response()->json([
+                'message' => Conductor::SIN_BORRAR_CON_HISTORIAL,
+                'historial' => $conductor->historial(),
+            ], 409);
+        }
+
         Auditoria::create([
             'id_usuario' => $request->user('usuario')->id_usuario,
             'tabla_afectada' => 'usuarios',
@@ -171,6 +195,7 @@ class UsuarioController extends Controller
             'descripcion' => "Baja del usuario {$usuario->nombre} {$usuario->apellido_paterno}",
         ]);
 
+        $usuario->tokens()->delete();
         $usuario->delete();
 
         return response()->json([

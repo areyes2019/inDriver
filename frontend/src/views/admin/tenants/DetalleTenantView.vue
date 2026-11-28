@@ -23,6 +23,7 @@ interface Tenant {
   saldo_viajes: number | null
   url_panel: string
   url_app_clientes: string
+  codigo_registro: string | null
   app_clientes_prendida: boolean | null
 }
 
@@ -248,6 +249,14 @@ async function onAcreditarPaquete() {
             Nombre comercial
           </dt>
           <dd class="text-sm text-heading">{{ tenant.nombre_comercial }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs font-semibold tracking-wide text-black/50 uppercase">
+            Código de registro
+          </dt>
+          <dd class="font-mono text-sm font-semibold text-heading">
+            {{ tenant.codigo_registro ?? '—' }}
+          </dd>
         </div>
         <div>
           <dt class="text-xs font-semibold tracking-wide text-black/50 uppercase">Razón social</dt>

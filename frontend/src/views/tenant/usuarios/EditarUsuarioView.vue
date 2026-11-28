@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import http from '@/lib/http'
@@ -26,6 +26,9 @@ const error = ref('')
 const success = ref('')
 const loading = ref(false)
 const loadingUsuario = ref(true)
+
+// spec tenant/037, RN-19: una solicitud de registro se autoriza o rechaza en su propia pantalla.
+const esSolicitud = computed(() => form.estado === 'Pendiente' || form.estado === 'Rechazado')
 
 onMounted(async () => {
   try {
@@ -143,6 +146,7 @@ async function onSubmit() {
           <span class="mb-1 block text-sm font-medium text-heading">Rol</span>
           <select
             v-model="form.rol"
+            :disabled="esSolicitud"
             class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
           >
             <option value="AdminCliente">AdminCliente</option>
@@ -158,12 +162,22 @@ async function onSubmit() {
           <span class="mb-1 block text-sm font-medium text-heading">Estado</span>
           <select
             v-model="form.estado"
+            :disabled="esSolicitud"
             class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
           >
             <option value="Activo">Activo</option>
             <option value="Suspendido">Suspendido</option>
             <option value="Inactivo">Inactivo</option>
+            <option v-if="esSolicitud" :value="form.estado">{{ form.estado }}</option>
           </select>
+          <span v-if="esSolicitud" class="mt-1 block text-sm text-black/60">
+            Se atiende en
+            <RouterLink
+              :to="{ name: 'tenant-solicitudes-registro', params: { slug } }"
+              class="font-medium text-accent underline"
+              >Solicitudes de registro</RouterLink
+            >.
+          </span>
           <span v-if="fieldErrors.estado" class="mt-1 block text-sm text-red-600">
             {{ fieldErrors.estado }}
           </span>

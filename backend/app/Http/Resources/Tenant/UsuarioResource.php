@@ -27,6 +27,7 @@ class UsuarioResource extends JsonResource
             'email' => $this->email,
             'rol' => $this->rol,
             'estado' => $this->estado,
+            'origen' => $this->origen,
             'ultimo_acceso' => $this->ultimo_acceso,
             'created_at' => $this->created_at,
             'ciudades' => CiudadResource::collection($this->whenLoaded('ciudades')),

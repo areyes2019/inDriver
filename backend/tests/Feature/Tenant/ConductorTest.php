@@ -171,8 +171,8 @@ it('creates a conductor profile for an eligible usuario', function () {
         ->assertCreated()
         ->assertJsonPath('estado', 'ACTIVO')
         ->assertJsonPath('disponibilidad', 'FUERA_DE_SERVICIO')
-        ->assertJsonPath('numero_licencia', 'ABC123')
-        ->assertJsonPath('vehiculo.placa', 'ABC-123');
+        ->assertJsonPath('numero_licencia', null) // spec tenant/037 v1.1, RN-32: licencia suspendida
+        ->assertJsonPath('vehiculo.placa', 'ABC123');
 
     tenancy()->initialize($tenant);
     expect(Auditoria::where('tabla_afectada', 'conductores')->where('accion', 'ALTA')->exists())->toBeTrue();
@@ -424,11 +424,11 @@ it('updates a conductor profile including estado, and logs it', function () {
         ])
         ->assertOk()
         ->assertJsonPath('estado', 'BLOQUEADO')
-        ->assertJsonPath('vehiculo.placa', 'ABC-123');
+        ->assertJsonPath('vehiculo.placa', 'ABC123');
 
     tenancy()->initialize($tenant);
     expect(Auditoria::where('tabla_afectada', 'conductores')->where('accion', 'EDICION')->exists())->toBeTrue();
-    expect(Vehiculo::where('id_conductor', $conductor->id_conductor)->where('placa', 'ABC-123')->exists())->toBeTrue();
+    expect(Vehiculo::where('id_conductor', $conductor->id_conductor)->where('placa', 'ABC123')->exists())->toBeTrue();
     tenancy()->end();
 });
 
@@ -478,7 +478,7 @@ it('changes the vehicle of a conductor that did not have one yet', function () {
             ...conductorDatosVehiculo(['placa' => 'NEW-001']),
         ])
         ->assertOk()
-        ->assertJsonPath('vehiculo.placa', 'NEW-001');
+        ->assertJsonPath('vehiculo.placa', 'NEW001');
 
     tenancy()->initialize($tenant);
     expect(Vehiculo::where('id_conductor', $conductor->id_conductor)->count())->toBe(1);
@@ -683,4 +683,77 @@ it('rejects resending credentials for a non-AdminCliente role', function () {
         ->assertForbidden();
 
     Notification::assertNothingSent();
+});
+
+// --- Eliminar conductor: solo sin historial ------------------------------------------------------
+
+/**
+ * @return array{usuario: Usuario, conductor: Conductor}
+ */
+function conductorParaEliminar(Tenant $tenant): array
+{
+    tenancy()->initialize($tenant);
+    $usuario = Usuario::create([
+        'nombre' => 'Pedro', 'apellido_paterno' => 'Ruiz', 'email' => 'pedro@cafeluna.com',
+        'password' => bcrypt('Password123!'), 'rol' => 'Conductor', 'estado' => 'Activo',
+    ]);
+    $conductor = Conductor::create(['id_usuario' => $usuario->id_usuario, 'estado' => 'ACTIVO', 'disponibilidad' => 'FUERA_DE_SERVICIO']);
+    Vehiculo::create(['id_conductor' => $conductor->id_conductor, 'placa' => 'ABC123', 'marca' => 'Italika']);
+    $usuario->createToken('panda-express');
+    tenancy()->end();
+
+    return ['usuario' => $usuario, 'conductor' => $conductor];
+}
+
+it('deletes a conductor without history: account, profile, bike and tokens', function () {
+    $tenant = conductorTenant();
+    $admin = conductorAdminUsuario($tenant);
+    ['usuario' => $usuario, 'conductor' => $conductor] = conductorParaEliminar($tenant);
+
+    $this->actingAs($admin, 'usuario')
+        ->deleteJson("/api/v1/t/cafe-luna/conductores/{$conductor->id_conductor}", ['password' => 'Password123!'])
+        ->assertOk();
+
+    tenancy()->initialize($tenant);
+    expect(Usuario::find($usuario->id_usuario))->toBeNull()
+        ->and(Conductor::find($conductor->id_conductor))->toBeNull()
+        ->and(Vehiculo::count())->toBe(0)
+        ->and(DB::table('personal_access_tokens')->where('tokenable_id', $usuario->id_usuario)->count())->toBe(0)
+        ->and(Auditoria::where('accion', 'BAJA')->where('tabla_afectada', 'conductores')->exists())->toBeTrue();
+    tenancy()->end();
+});
+
+it('does not delete a conductor with history and keeps everything', function () {
+    $tenant = conductorTenant();
+    $admin = conductorAdminUsuario($tenant);
+    ['usuario' => $usuario, 'conductor' => $conductor] = conductorParaEliminar($tenant);
+
+    tenancy()->initialize($tenant);
+    VentaViajeConductor::create([
+        'id_conductor' => $conductor->id_conductor, 'cantidad_viajes' => 5, 'monto_pagado' => 500,
+        'id_usuario' => $admin->id_usuario, 'fecha_venta' => now(),
+    ]);
+    tenancy()->end();
+
+    $this->actingAs($admin, 'usuario')
+        ->deleteJson("/api/v1/t/cafe-luna/conductores/{$conductor->id_conductor}", ['password' => 'Password123!'])
+        ->assertStatus(409)
+        ->assertJsonPath('historial.compras', 1);
+
+    tenancy()->initialize($tenant);
+    expect(Usuario::find($usuario->id_usuario))->not->toBeNull()
+        ->and(VentaViajeConductor::count())->toBe(1);
+    tenancy()->end();
+});
+
+it('asks for the password to delete a conductor and only lets the AdminCliente do it', function () {
+    $tenant = conductorTenant();
+    $admin = conductorAdminUsuario($tenant);
+    $despachador = conductorAdminUsuario($tenant, ['email' => 'des@cafeluna.com', 'rol' => 'Despachador']);
+    ['conductor' => $conductor] = conductorParaEliminar($tenant);
+    $ruta = "/api/v1/t/cafe-luna/conductores/{$conductor->id_conductor}";
+
+    $this->actingAs($admin, 'usuario')->deleteJson($ruta, ['password' => 'otra'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['password']);
+    $this->actingAs($despachador, 'usuario')->deleteJson($ruta, ['password' => 'Password123!'])->assertForbidden();
 });

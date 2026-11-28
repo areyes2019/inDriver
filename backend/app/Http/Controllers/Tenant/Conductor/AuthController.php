@@ -16,11 +16,17 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    /** @var list<string> */
+    public const ESTADOS_CON_SESION = ['Activo', 'Pendiente', 'Rechazado'];
+
     public function __construct(private readonly DisponibilidadService $disponibilidad) {}
 
     /**
      * Login de la app de conductor (panda_express), por token de Sanctum en vez de sesión (spec
      * tenant/013) — solo emite token a un `Usuario` con `rol = 'Conductor'`.
+     *
+     * Un autorregistrado `Pendiente` o `Rechazado` también entra (spec tenant/037, D5), para ver
+     * el estado de su solicitud; lo que no puede es operar (`conductor.activo`, RN-20).
      */
     public function login(Request $request): JsonResponse
     {
@@ -33,7 +39,7 @@ class AuthController extends Controller
             ->where('rol', 'Conductor')
             ->first();
 
-        if (! $usuario || ! Hash::check($credentials['password'], $usuario->password) || $usuario->estado !== 'Activo') {
+        if (! $usuario || ! Hash::check($credentials['password'], $usuario->password) || ! in_array($usuario->estado, self::ESTADOS_CON_SESION, true)) {
             throw ValidationException::withMessages([
                 'email' => __('auth.failed'),
             ]);
@@ -43,7 +49,7 @@ class AuthController extends Controller
 
         return response()->json([
             'token' => $usuario->createToken('panda-express')->plainTextToken,
-            'usuario' => $this->usuarioConConductor($usuario),
+            'usuario' => self::usuarioConConductor($usuario),
         ]);
     }
 
@@ -51,14 +57,18 @@ class AuthController extends Controller
     {
         $conductor = $request->user('conductor-token')->conductor;
 
-        // Al cerrar sesión se desconecta siempre (spec tenant/019, RN-05), aunque tenga un pedido
-        // en curso: a diferencia de `PUT /estado`, aquí no hay a quién devolverle un error.
-        $this->disponibilidad->desconectar($conductor, forzar: true);
+        // Un autorregistrado pendiente todavía no tiene perfil (spec tenant/037, D7): no hay nada
+        // que desconectar ni token de push que borrar.
+        if ($conductor) {
+            // Al cerrar sesión se desconecta siempre (spec tenant/019, RN-05), aunque tenga un
+            // pedido en curso: a diferencia de `PUT /estado`, aquí no hay a quién devolverle un error.
+            $this->disponibilidad->desconectar($conductor, forzar: true);
 
-        // spec tenant/036, RN-09: con una sola app para todas las flotillas, el mismo teléfono
-        // puede entrar después a otra flotilla. Si su token de push se quedara aquí, esta flotilla
-        // le seguiría mandando avisos. Al volver a entrar, la app lo registra otra vez.
-        ConductorDispositivo::where('id_conductor', $conductor->id_conductor)->delete();
+            // spec tenant/036, RN-09: con una sola app para todas las flotillas, el mismo teléfono
+            // puede entrar después a otra flotilla. Si su token de push se quedara aquí, esta
+            // flotilla le seguiría mandando avisos. Al volver a entrar, la app lo registra otra vez.
+            ConductorDispositivo::where('id_conductor', $conductor->id_conductor)->delete();
+        }
 
         $request->user('conductor-token')->currentAccessToken()->delete();
 
@@ -67,7 +77,7 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json($this->usuarioConConductor($request->user('conductor-token')));
+        return response()->json(self::usuarioConConductor($request->user('conductor-token')));
     }
 
     /**
@@ -79,7 +89,7 @@ class AuthController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function usuarioConConductor(Usuario $usuario): array
+    public static function usuarioConConductor(Usuario $usuario): array
     {
         return (new UsuarioResource($usuario))->resolve() + [
             'id_conductor' => $usuario->conductor?->id_conductor,

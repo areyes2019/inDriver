@@ -7,6 +7,7 @@ import realtimeService from '@/services/realtime'
 import TenantLayout from '@/layouts/TenantLayout.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
+import UiConfirmDialog from '@/components/ui/UiConfirmDialog.vue'
 import LiquidarComisionModal, {
   type ConductorLiquidable,
 } from '@/components/comisiones/LiquidarComisionModal.vue'
@@ -266,6 +267,49 @@ async function confirmarReenviarCredenciales() {
   }
 }
 
+// --- Eliminar conductor ---
+// Solo se borra si no tiene historial (viajes, compras, saldo ni comisiones): borrar su cuenta
+// borraría ese historial en cascada y cambiaría los reportes de pagos. Con historial, el backend
+// responde 409 y aquí se explica que hay que darlo de baja (Inactivo). Pide la contraseña, igual
+// que Usuarios → Eliminar.
+
+const conductorEliminar = ref<Conductor | null>(null)
+const errorEliminar = ref('')
+const avisoEliminar = ref('')
+const exitoEliminar = ref('')
+
+function abrirEliminar(conductor: Conductor) {
+  conductorEliminar.value = conductor
+  errorEliminar.value = ''
+  avisoEliminar.value = ''
+  exitoEliminar.value = ''
+}
+
+async function confirmarEliminar(password?: string) {
+  const conductor = conductorEliminar.value
+  if (!conductor) return
+
+  errorEliminar.value = ''
+  try {
+    const { data } = await http.delete(`/t/${slug.value}/conductores/${conductor.id_conductor}`, {
+      data: { password },
+    })
+    conductorEliminar.value = null
+    exitoEliminar.value = data.message
+    await fetchConductores()
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 422) {
+      errorEliminar.value =
+        err.response.data?.errors?.password?.[0] ?? 'No se pudo eliminar, revisa los datos.'
+    } else if (axios.isAxiosError(err) && err.response?.status === 409) {
+      conductorEliminar.value = null
+      avisoEliminar.value = `${conductor.nombre} ${conductor.apellido_paterno}: ${err.response.data?.message}`
+    } else {
+      errorEliminar.value = 'No se pudo eliminar, intenta de nuevo.'
+    }
+  }
+}
+
 // --- Despachador asignado (solo si el tenant usa despachadores, spec tenant/011) ---
 
 const usaDespachadores = computed(() => auth.usuario?.usar_despachadores === 'Sí')
@@ -393,6 +437,14 @@ onUnmounted(() => {
       </p>
       <p v-if="exitoLiquidacion" class="mb-4 text-sm text-green-600">{{ exitoLiquidacion }}</p>
       <p v-if="exitoReenvio" class="mb-4 text-sm text-green-600">{{ exitoReenvio }}</p>
+      <p v-if="exitoEliminar" class="mb-4 text-sm text-green-600">{{ exitoEliminar }}</p>
+      <p
+        v-if="avisoEliminar"
+        role="alert"
+        class="mb-4 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning-text"
+      >
+        {{ avisoEliminar }}
+      </p>
 
       <div class="overflow-x-auto">
         <table class="w-full min-w-[760px] text-left text-sm">
@@ -523,6 +575,13 @@ onUnmounted(() => {
                     @click="abrirReenviarCredenciales(conductor)"
                   >
                     Reenviar acceso
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50"
+                    @click="abrirEliminar(conductor)"
+                  >
+                    Eliminar
                   </button>
                 </div>
               </td>
@@ -681,8 +740,8 @@ onUnmounted(() => {
           </h2>
           <p class="mt-2 text-sm text-black/60">
             Se generará una contraseña nueva y se enviará el correo de bienvenida a
-            <span class="font-medium text-heading">{{ conductorReenvio.email }}</span>. La
-            contraseña anterior dejará de funcionar.
+            <span class="font-medium text-heading">{{ conductorReenvio.email }}</span
+            >. La contraseña anterior dejará de funcionar.
           </p>
 
           <p v-if="errorReenvio" role="alert" class="mt-2 text-sm text-red-600">
@@ -709,6 +768,20 @@ onUnmounted(() => {
         </div>
       </div>
     </Teleport>
+    <UiConfirmDialog
+      :open="conductorEliminar !== null"
+      title="Eliminar conductor"
+      :message="
+        conductorEliminar
+          ? `¿Eliminar a ${conductorEliminar.nombre} ${conductorEliminar.apellido_paterno}? Se borran su cuenta, su perfil y su moto, y ya no podrá entrar a la app. Solo se puede si todavía no tiene viajes ni pagos.`
+          : ''
+      "
+      confirm-label="Eliminar"
+      require-password
+      :password-error="errorEliminar"
+      @confirm="confirmarEliminar"
+      @cancel="conductorEliminar = null"
+    />
     <LiquidarComisionModal
       v-if="conductorLiquidacion"
       :slug="slug"
