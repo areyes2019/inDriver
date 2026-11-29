@@ -3,7 +3,6 @@ import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import banner from '@/assets/banner.webp'
-import logo from '@/assets/logo.svg'
 
 const route = useRoute()
 const auth = useTenantAuthStore()
@@ -39,8 +38,12 @@ async function onSubmit() {
     >
       <div class="w-full max-w-sm">
         <div class="mb-8 flex items-center gap-2">
-          <img :src="logo" alt="" class="h-8 w-8" />
-          <span class="text-lg font-bold text-heading">Motopanda</span>
+          <img
+            src="/landing/logo-motopanda-96.webp"
+            srcset="/landing/logo-motopanda-96.webp 1x, /landing/logo-motopanda-256.webp 2x"
+            alt="Motopanda"
+            class="h-20 w-20"
+          />
         </div>
 
         <h1 class="text-2xl font-semibold text-heading">Recupera tu contraseña</h1>
