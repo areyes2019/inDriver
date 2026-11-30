@@ -23,7 +23,7 @@ const regenerando = ref(false)
 
 const mensajeWhatsapp = computed(() => {
   const partes = [
-    `Descarga la app Panda Express en Google Play y regístrate como repartidor de ${nombreFlotilla.value} con el código ${codigo.value}`,
+    `Descarga la app Moto Panda en Google Play y regístrate como repartidor de ${nombreFlotilla.value} con el código ${codigo.value}`,
   ]
   if (playStoreUrl.value) partes.push(playStoreUrl.value)
   return partes.join(' ')
@@ -77,7 +77,7 @@ async function regenerar() {
         Código para que tus repartidores se registren
       </h3>
       <p class="mt-1 text-sm text-black/60">
-        Compártelo con tus repartidores. Lo escriben en la app Panda Express al registrarse o al
+        Compártelo con tus repartidores. Lo escriben en la app Moto Panda al registrarse o al
         iniciar sesión. Cada solicitud nueva aparece en «Solicitudes de registro» para que la
         autorices.
       </p>

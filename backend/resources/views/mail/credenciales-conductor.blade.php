@@ -37,7 +37,7 @@
                             @endif
 
                             @if ($urlPlayStore)
-                                <p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#4a4560;">Descarga la app <strong>Panda Express</strong> en Google Play:</p>
+                                <p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#4a4560;">Descarga la app <strong>Moto Panda</strong> en Google Play:</p>
                                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
                                     <tr>
                                         <td align="center">
@@ -46,7 +46,7 @@
                                     </tr>
                                 </table>
                             @else
-                                <p style="margin:0 0 20px;font-size:15px;line-height:22px;color:#4a4560;">Busca la app <strong>Panda Express</strong> en Google Play y descárgala.</p>
+                                <p style="margin:0 0 20px;font-size:15px;line-height:22px;color:#4a4560;">Busca la app <strong>Moto Panda</strong> en Google Play y descárgala.</p>
                             @endif
 
                             <p style="margin:0 0 10px;font-size:15px;line-height:22px;color:#4a4560;">Al abrirla, entra con estos datos:</p>

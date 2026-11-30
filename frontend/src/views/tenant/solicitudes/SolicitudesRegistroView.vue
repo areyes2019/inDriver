@@ -206,7 +206,7 @@ async function rechazar() {
   <TenantLayout>
     <UiCard title="Solicitudes de registro">
       <p class="mb-4 text-sm text-black/60">
-        Repartidores que se registraron desde la app Panda Express con el código de tu flotilla. No
+        Repartidores que se registraron desde la app Moto Panda con el código de tu flotilla. No
         pueden trabajar hasta que los autorices.
       </p>
 

@@ -8,10 +8,10 @@ Ya se creó tu acceso como repartidor de {!! $flotilla !!}.
 @endif
 
 @if ($urlPlayStore)
-Descarga la app Panda Express en Google Play:
+Descarga la app Moto Panda en Google Play:
 {!! $urlPlayStore !!}
 @else
-Busca la app Panda Express en Google Play y descárgala.
+Busca la app Moto Panda en Google Play y descárgala.
 @endif
 
 Al abrirla, entra con estos datos:

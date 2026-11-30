@@ -211,7 +211,7 @@ it('emails a conductor without the Google Play button while the listing is not c
             $html = (string) $notification->toMail($notifiable)->render();
 
             return ! str_contains($html, 'Descargar en Google Play')
-                && str_contains($html, 'Busca la app <strong>Panda Express</strong> en Google Play');
+                && str_contains($html, 'Busca la app <strong>Moto Panda</strong> en Google Play');
         },
     );
 });
