@@ -127,6 +127,9 @@ async function guardarConfiguracion() {
     const { data } = await http.put(`/t/${slug.value}/configuracion`, form)
     saldoTenant.value = data.saldo_viajes_tenant ?? saldoTenant.value
     valorOriginalUsarDespachadores.value = data.usar_despachadores ?? form.usar_despachadores
+    // El menú lateral y las rutas leen este dato de la sesión: sin esto, "Despachadores" y
+    // "Panel" no cambiaban hasta recargar la página (spec tenant/011).
+    if (tenantAuth.usuario) tenantAuth.usuario.usar_despachadores = valorOriginalUsarDespachadores.value
     successConfig.value = 'Configuración guardada correctamente.'
   } catch (err) {
     if (axios.isAxiosError(err) && err.response?.status === 422) {
