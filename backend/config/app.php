@@ -95,6 +95,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Versión mínima de la app del conductor
+    |--------------------------------------------------------------------------
+    |
+    | El `versionCode` más viejo de panda_express que el servidor atiende
+    | (spec tenant/039, D8). En 0 no se bloquea a nadie.
+    |
+    */
+
+    'conductor_version_minima' => (int) env('CONDUCTOR_VERSION_MINIMA', 0),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------
     |

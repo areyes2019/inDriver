@@ -5,6 +5,7 @@ use App\Http\Middleware\AsegurarConductorActivo;
 use App\Http\Middleware\AsegurarRolTenant;
 use App\Http\Middleware\IdentificarTenantPorSlug;
 use App\Http\Middleware\SoloLecturaEspectador;
+use App\Http\Middleware\VersionMinimaConductor;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -39,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'cliente.app' => AsegurarClienteApp::class,
             'conductor.activo' => AsegurarConductorActivo::class,
             'espectador' => SoloLecturaEspectador::class,
+            'conductor.version' => VersionMinimaConductor::class,
         ]);
 
         // Laravel siempre corre los middleware de tipo "auth" muy temprano (lista de prioridad

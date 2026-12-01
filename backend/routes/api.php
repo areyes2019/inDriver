@@ -106,8 +106,9 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
 
     // App de conductor (panda_express, spec tenant/013): token de Sanctum, guard propio
     // "conductor-token", separado del guard de sesión "usuario" que usa el resto del panel.
+    // `conductor.version` (spec tenant/039, D8) va en el login y en los dos grupos de la app.
     Route::post('/conductor/login', [ConductorAuthController::class, 'login'])
-        ->middleware('throttle:tenant-login');
+        ->middleware(['conductor.version', 'throttle:tenant-login']);
 
     Route::middleware(['auth:usuario', 'espectador'])->group(function () {
         Route::post('/logout', [TenantAuthController::class, 'logout']);
@@ -275,7 +276,7 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
     Route::post('/conductor/registro/revisar-correo', [ConductorRegistroController::class, 'revisarCorreo'])
         ->middleware('throttle:codigo-flotilla');
 
-    Route::prefix('conductor')->middleware('auth:conductor-token')->group(function () {
+    Route::prefix('conductor')->middleware(['conductor.version', 'auth:conductor-token'])->group(function () {
         // Sin `conductor.activo` (spec tenant/037, D5): un pendiente o rechazado también los usa.
         Route::post('/logout', [ConductorAuthController::class, 'logout']);
         Route::get('/me', [ConductorAuthController::class, 'me']);
@@ -283,7 +284,7 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
     });
 
     // spec tenant/037, D4 y RN-20: todo lo operativo exige cuenta y perfil activos, en cada petición.
-    Route::prefix('conductor')->middleware(['auth:conductor-token', 'conductor.activo'])->group(function () {
+    Route::prefix('conductor')->middleware(['conductor.version', 'auth:conductor-token', 'conductor.activo'])->group(function () {
 
         Route::post('/estado', [ConductorEstadoController::class, 'actualizar']);
         // spec tenant/028: permiso para mandar la posición al microservicio GPS. `/ubicacion` se

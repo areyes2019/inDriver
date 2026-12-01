@@ -508,6 +508,53 @@ it('rejects invalid arrival data without changing the pedido (spec tenant/039, D
     'forma de llegada desconocida' => [['forma_llegada' => 'SATELITE'], 'forma_llegada'],
 ]);
 
+it('lets every App version through while the minimum version is 0 (spec tenant/039, RN-18)', function () {
+    $tenant = conductorAppTenant();
+    conductorAppConfigurar($tenant);
+    conductorAppCrear($tenant);
+
+    $this->postJson('/api/v1/t/cafe-luna/conductor/login', ['email' => 'beto@cafeluna.com', 'password' => 'Password123!'])
+        ->assertOk();
+});
+
+it('asks an older App to update with a 426 on login and on its operative routes (spec tenant/039, D8)', function (array $encabezados) {
+    $tenant = conductorAppTenant();
+    conductorAppConfigurar($tenant);
+    conductorAppCrear($tenant);
+    $token = conductorAppToken('beto@cafeluna.com', 'Password123!');
+
+    config(['app.conductor_version_minima' => 6]);
+
+    $this->withHeaders($encabezados)
+        ->postJson('/api/v1/t/cafe-luna/conductor/login', ['email' => 'beto@cafeluna.com', 'password' => 'Password123!'])
+        ->assertStatus(426)
+        ->assertJsonPath('actualizar', true);
+
+    $this->withHeaders([...$encabezados, 'Authorization' => "Bearer {$token}"])
+        ->getJson('/api/v1/t/cafe-luna/conductor/pedidos/activo')
+        ->assertStatus(426);
+
+    $this->withHeaders([...$encabezados, 'Authorization' => "Bearer {$token}"])
+        ->getJson('/api/v1/t/cafe-luna/conductor/me')
+        ->assertStatus(426);
+})->with([
+    'versión 5' => [['X-App-Version' => '5']],
+    'sin encabezado (App anterior a la 1.4)' => [[]],
+]);
+
+it('lets an App at the minimum version through (spec tenant/039, D8)', function () {
+    $tenant = conductorAppTenant();
+    conductorAppConfigurar($tenant);
+    conductorAppCrear($tenant);
+    $token = conductorAppToken('beto@cafeluna.com', 'Password123!');
+
+    config(['app.conductor_version_minima' => 6]);
+
+    $this->withHeaders(['X-App-Version' => '6', 'Authorization' => "Bearer {$token}"])
+        ->getJson('/api/v1/t/cafe-luna/conductor/pedidos/activo')
+        ->assertOk();
+});
+
 it('returns the active pedido to PUBLICADO and broadcasts pedido.devuelto when the conductor cancels', function () {
     Event::fake([PedidoDevuelto::class, PedidoCanceladoParaConductor::class]);
 
