@@ -214,10 +214,17 @@ const items = computed<ItemSidebar[]>(() => {
     badge: solicitudes.pendientes,
   }
 
+  // spec tenant/038 (D9): al final del menú, para todos los roles.
+  const tutoriales: ItemSidebar = {
+    label: 'Tutoriales',
+    to: `/${slug.value}/panel/tutoriales`,
+    icon: 'tabler:school',
+  }
+
   if (esDespachador.value) {
     return esOperativo.value
-      ? [panel, conversaciones, solicitudesRegistro]
-      : [conversaciones, solicitudesRegistro]
+      ? [panel, conversaciones, solicitudesRegistro, tutoriales]
+      : [conversaciones, solicitudesRegistro, tutoriales]
   }
 
   const lista: ItemSidebar[] = []
@@ -247,6 +254,7 @@ const items = computed<ItemSidebar[]>(() => {
     icon: 'tabler:steering-wheel',
   })
   lista.push(solicitudesRegistro)
+  lista.push(tutoriales)
 
   return lista
 })

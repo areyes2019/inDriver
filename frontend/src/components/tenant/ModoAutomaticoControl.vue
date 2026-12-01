@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiAyudaTutorial from '@/components/ui/UiAyudaTutorial.vue'
 import { computed, ref } from 'vue'
 import UiToggle from '@/components/ui/UiToggle.vue'
 import { useModoAutomaticoStore, type EntradaBitacora } from '@/stores/modoAutomatico'
@@ -101,7 +102,10 @@ function hora(iso: string | null): string {
       >
         <div class="flex items-start justify-between gap-4">
           <div>
-            <h2 class="text-base font-semibold text-heading">Modo automático</h2>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-semibold text-heading">Modo automático</h2>
+              <UiAyudaTutorial numero="08" />
+            </div>
             <p class="mt-1 text-sm text-black/70">
               El sistema vuelve a ofrecer cada 5 minutos los envíos que nadie toma y los cancela a
               los 30. Lo que hace queda en esta bitácora.

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiAyudaTutorial from '@/components/ui/UiAyudaTutorial.vue'
 import { nextTick, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -123,6 +124,7 @@ function onTransitionEnd(event: TransitionEvent) {
       <div class="flex min-w-0 items-center gap-2">
         <Icon icon="flat-color-icons:automotive" width="18" height="18" aria-hidden="true" />
         <h2 class="truncate text-xs font-semibold uppercase tracking-wide text-body">Flotilla</h2>
+        <UiAyudaTutorial numero="05" />
         <UiEstadoConexion punto :estado="panel.conexion" :desincronizado="panel.desincronizado" />
       </div>
       <!-- RN-24: el contador cambia con una transición en vez de saltar de un número a otro. -->

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiAyudaTutorial from '@/components/ui/UiAyudaTutorial.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
@@ -371,6 +372,12 @@ onBeforeUnmount(() => {
 <template>
   <TenantLayout>
     <UiCard title="Configuración">
+      <template #header>
+        <div class="flex items-center gap-2">
+          <h2 class="text-base font-semibold text-heading">Configuración</h2>
+          <UiAyudaTutorial numero="02" />
+        </div>
+      </template>
       <div class="mb-5 flex gap-2 border-b border-gray-200">
         <button
           v-for="p in pestanas"

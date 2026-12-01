@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiAyudaTutorial from '@/components/ui/UiAyudaTutorial.vue'
 import { ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import BandejaWhatsapp from '@/components/whatsapp/BandejaWhatsapp.vue'
@@ -40,6 +41,7 @@ watch(
         aria-hidden="true"
       />
       <h2 class="text-xs font-semibold uppercase tracking-wide text-body">WhatsApp</h2>
+      <UiAyudaTutorial numero="07" />
     </header>
 
     <div class="min-h-0 flex-1">

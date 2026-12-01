@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiAyudaTutorial from '@/components/ui/UiAyudaTutorial.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import http from '@/lib/http'
@@ -179,6 +180,12 @@ onUnmounted(() => {
         title="Comisiones"
         subtitle="Lo que el negocio ha generado, pagado y debe a sus conductores"
       >
+        <template #header>
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-semibold text-heading">Comisiones</h2>
+            <UiAyudaTutorial numero="09" />
+          </div>
+        </template>
         <p v-if="errorResumen" role="alert" class="mb-4 text-sm text-red-600">{{ errorResumen }}</p>
 
         <p

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
+import UiAyudaTutorial from '@/components/ui/UiAyudaTutorial.vue'
 import { usePanelStore } from '@/stores/panel'
 
 /**
@@ -31,33 +32,37 @@ const texto = computed(() => {
   <!-- Centrada en la franja superior del mapa, entre los dos paneles laterales (spec 007, RN-A5): mismo
        z-index que la flotilla, por debajo de la navbar y de los paneles deslizantes, que pueden taparla. -->
   <div
-    class="fixed left-1/2 top-2 z-30 -translate-x-1/2"
-    role="status"
-    aria-live="polite"
+    class="fixed left-1/2 top-2 z-30 flex -translate-x-1/2 items-center gap-2"
     data-testid="saldo-viajes-tenant"
   >
-    <div
-      v-if="saldo === null"
-      class="h-8 w-40 animate-pulse rounded-full bg-white/95 shadow-md"
-      aria-hidden="true"
-    />
-    <div
-      v-else
-      class="flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold shadow-md transition-colors duration-300"
-      :class="[
-        sinViajes ? 'bg-red-100 text-red-700' : 'bg-white/95 text-heading',
-        resaltado && !sinViajes ? 'bg-accent-soft' : '',
-        resaltado && sinViajes ? 'bg-red-200' : '',
-      ]"
-    >
-      <Icon
-        :icon="sinViajes ? 'mdi:ticket-confirmation-outline' : 'mdi:ticket-confirmation'"
-        width="18"
-        height="18"
+    <div role="status" aria-live="polite">
+      <div
+        v-if="saldo === null"
+        class="h-8 w-40 animate-pulse rounded-full bg-white/95 shadow-md"
         aria-hidden="true"
-        :class="sinViajes ? 'text-red-700' : 'text-accent'"
       />
-      <span>{{ texto }}</span>
+      <div
+        v-else
+        class="flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold shadow-md transition-colors duration-300"
+        :class="[
+          sinViajes ? 'bg-red-100 text-red-700' : 'bg-white/95 text-heading',
+          resaltado && !sinViajes ? 'bg-accent-soft' : '',
+          resaltado && sinViajes ? 'bg-red-200' : '',
+        ]"
+      >
+        <Icon
+          :icon="sinViajes ? 'mdi:ticket-confirmation-outline' : 'mdi:ticket-confirmation'"
+          width="18"
+          height="18"
+          aria-hidden="true"
+          :class="sinViajes ? 'text-red-700' : 'text-accent'"
+        />
+        <span>{{ texto }}</span>
+      </div>
     </div>
+    <!-- spec tenant/038, §9: el tutorial de compra y administración de viajes. -->
+    <span class="rounded-full bg-white/95 p-0.5 shadow-md">
+      <UiAyudaTutorial numero="09" />
+    </span>
   </div>
 </template>

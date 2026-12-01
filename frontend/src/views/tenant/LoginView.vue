@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
+import { redireccionValida } from '@/lib/redireccionLogin'
 import banner from '@/assets/banner.webp'
 
 const route = useRoute()
@@ -20,6 +21,13 @@ async function onSubmit() {
   loading.value = true
   try {
     await auth.login(slug, email.value, password.value)
+    // spec tenant/038 (D7): si llegó aquí desde un enlace del Panel, regresa a él. El guard sigue
+    // aplicando las reglas de rol a esa ruta.
+    const regreso = redireccionValida(route.query.redirect, slug)
+    if (regreso) {
+      router.replace(regreso)
+      return
+    }
     // spec tenant/007 (ampliación 'vista principal'): quien opera aterriza en el mapa.
     const destino = auth.esOperativo ? 'tenant-panel' : 'tenant-clientes-lista'
     router.push({ name: destino, params: { slug } })

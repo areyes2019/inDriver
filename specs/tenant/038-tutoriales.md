@@ -7,7 +7,7 @@
 | ID | SPEC-038 |
 | Módulo | Panel de la flotilla (tenant) — menú lateral, sección nueva "Tutoriales", botones de ayuda en pantallas existentes, login |
 | Versión | 1.0 |
-| Estado | Aprobada el 2026-11-30 (14 asunciones y 4 adiciones técnicas aprobadas sin cambios). Sin implementar |
+| Estado | Aprobada el 2026-11-30 (14 asunciones y 4 adiciones técnicas aprobadas sin cambios). Implementada en local el 2026-11-30, sin desplegar |
 | Depende de | SPEC tenant/032 (Menú lateral), tenant/001 (Login y rutas `/{slug}`), tenant/007 (Rol operativo), tenant/011 (Despachadores), tenant/034 (Modo automático), tenant/037 (Solicitudes de registro), 013 (Aviso de privacidad) |
 | Reemplaza | — |
 
@@ -94,8 +94,8 @@ YouTube al implementar**, por si la versión subida es distinta.
 
 ## 7. Pantalla "Tutoriales"
 
-**Ruta:** `/:slug/panel/tutoriales` (nombre `tenant-tutoriales`) y
-`/:slug/panel/tutoriales/:numero` (nombre `tenant-tutoriales-video`). Las dos pintan la misma vista,
+**Ruta:** una sola, `/:slug/panel/tutoriales/:numero?` (nombre `tenant-tutoriales`), con el número
+opcional. Así el menú la marca activa también con un video abierto. Pinta la vista
 `views/tenant/tutoriales/TutorialesView.vue`, dentro de `TenantLayout`.
 
 **Encabezado:** título "Tutoriales" y una línea: "Aprende a usar tu Panel paso a paso. Cada video dura
@@ -153,7 +153,7 @@ título de la pantalla o del panel. Abre el reproductor sin Anterior ni Siguient
 | Seguimiento: Flotilla (`ConductoresActivos`) | En el encabezado del panel de la Flotilla | 05 |
 | Despachadores (`ListaDespachadoresView`) | Junto al título "Despachadores" | 06 |
 | Conversaciones (`ConversacionesView`) y chat del Panel (`ChatWhatsappPanel`) | Junto al título | 07 |
-| Modo automático (`ModoAutomaticoControl`) | Junto al control, en el menú lateral abierto | 08 |
+| Modo automático (`ModoAutomaticoControl`) | Junto al título de la ventana de Modo automático (la que abre el control del menú lateral) | 08 |
 | Compra de viajes: Saldo (`SaldoViajesTenant`) y Comisiones (`ComisionesView`) | Junto al título del saldo y de Comisiones | 09 |
 
 Notas:
@@ -164,7 +164,8 @@ Notas:
   hay reglas nuevas.
 - Los videos 01 y 10 no tienen botón: el 01 explica el Panel en general y el 10 es la app de
   repartidores. Se ven desde la sección.
-- En el riel cerrado del menú lateral el botón de Modo automático no se muestra; aparece al abrirlo.
+- El botón de Modo automático va dentro de su ventana y no en el menú lateral: así funciona igual
+  con el riel cerrado o abierto, y aparece justo cuando el usuario está revisando el modo.
 - Abrir el video no cierra ni reinicia el panel o formulario de fondo (por ejemplo, una Nueva Entrega
   a medio capturar).
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiAyudaTutorial from '@/components/ui/UiAyudaTutorial.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
@@ -205,6 +206,12 @@ async function rechazar() {
 <template>
   <TenantLayout>
     <UiCard title="Solicitudes de registro">
+      <template #header>
+        <div class="flex items-center gap-2">
+          <h2 class="text-base font-semibold text-heading">Solicitudes de registro</h2>
+          <UiAyudaTutorial numero="03" />
+        </div>
+      </template>
       <p class="mb-4 text-sm text-black/60">
         Repartidores que se registraron desde la app Moto Panda con el código de tu flotilla. No
         pueden trabajar hasta que los autorices.

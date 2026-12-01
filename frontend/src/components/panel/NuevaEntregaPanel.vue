@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiAyudaTutorial from '@/components/ui/UiAyudaTutorial.vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
@@ -267,8 +268,9 @@ async function onSubmit() {
     :inert="!abierto"
     @keydown="onKeydown"
   >
-    <header class="border-b border-default px-5 pb-4 pt-5">
+    <header class="flex items-center gap-2 border-b border-default px-5 pb-4 pt-5">
       <h2 class="text-base font-semibold text-heading">Nueva Entrega</h2>
+      <UiAyudaTutorial numero="04" />
     </header>
 
     <form class="flex-1 space-y-4 overflow-y-auto p-4" @submit.prevent="onSubmit">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiAyudaTutorial from '@/components/ui/UiAyudaTutorial.vue'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
@@ -400,6 +401,12 @@ onUnmounted(() => {
 <template>
   <TenantLayout>
     <UiCard title="Conductores">
+      <template #header>
+        <div class="flex items-center gap-2">
+          <h2 class="text-base font-semibold text-heading">Conductores</h2>
+          <UiAyudaTutorial numero="03" />
+        </div>
+      </template>
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <input
           v-model="search"

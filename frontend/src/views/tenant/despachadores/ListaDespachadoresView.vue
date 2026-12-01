@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiAyudaTutorial from '@/components/ui/UiAyudaTutorial.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import http from '@/lib/http'
@@ -91,6 +92,12 @@ onMounted(fetchDespachadores)
 <template>
   <TenantLayout>
     <UiCard title="Despachadores">
+      <template #header>
+        <div class="flex items-center gap-2">
+          <h2 class="text-base font-semibold text-heading">Despachadores</h2>
+          <UiAyudaTutorial numero="06" />
+        </div>
+      </template>
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <input
           v-model="search"

@@ -242,6 +242,14 @@ const router = createRouter({
       meta: { requiresTenantAuth: true },
     },
     {
+      // spec tenant/038: una sola ruta con el número opcional, para que el menú la marque activa
+      // también con un video abierto (`/tutoriales/04`).
+      path: '/:slug/panel/tutoriales/:numero?',
+      name: 'tenant-tutoriales',
+      component: () => import('../views/tenant/tutoriales/TutorialesView.vue'),
+      meta: { requiresTenantAuth: true },
+    },
+    {
       path: '/:slug/panel/cambiar-password',
       name: 'tenant-cambiar-password',
       component: () => import('../views/tenant/cuenta/CambiarPasswordView.vue'),
@@ -286,7 +294,8 @@ router.beforeEach(async (to) => {
     }
 
     if (!auth.isAuthenticated) {
-      return { name: 'tenant-login', params: { slug } }
+      // spec tenant/038 (D7): el login regresa aquí después de iniciar sesión.
+      return { name: 'tenant-login', params: { slug }, query: { redirect: to.fullPath } }
     }
 
     // El "operativo" (quien ve el Panel) depende de la configuración del tenant, no solo del rol:
