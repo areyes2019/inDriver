@@ -20,6 +20,7 @@ import type {
   PolygonDrawOptions,
   ResolvedAddress,
   ResolvedCity,
+  ResultadoRecorte,
   RouteOptions,
   RouteResult,
 } from './types'
@@ -326,20 +327,25 @@ export default class GoogleProvider extends BaseProvider {
 
   /**
    * Borra de la línea lo que el conductor ya recorrió (spec tenant/026, RN-23). Trabaja sobre el
-   * trazo ya calculado, sin consultar Directions; si la línea aún no llega o el conductor va fuera
-   * de ella, no hace nada.
+   * trazo ya calculado, sin consultar Directions. Si la línea aún no llega o el conductor va fuera
+   * de ella no la toca, y lo dice en el resultado para que quien llama decida si pide otra ruta.
    */
-  trimRoute(containerId: string, routeId: string, position: LatLngLike): void {
+  trimRoute(containerId: string, routeId: string, position: LatLngLike): ResultadoRecorte {
     const instance = this.instances.get(containerId)
     const recorte = instance?.recortes.get(routeId)
     const polilinea = instance?.routes.get(routeId)
-    if (!recorte || !polilinea) return
+    if (!recorte || !polilinea) return 'SIN_TRAZO'
 
-    const avance = calcularAvance(recorte.trazo, recorte.avance, position)
-    if (!avance) return
+    const resultado = calcularAvance(recorte.trazo, recorte.avance, position)
+    if (resultado.tipo !== 'AVANZO') return resultado.tipo
 
-    recorte.avance = avance
-    polilinea.setPath(trazoRestante(recorte.trazo, avance))
+    recorte.avance = resultado.avance
+    polilinea.setPath(trazoRestante(recorte.trazo, resultado.avance))
+    return 'RECORTADO'
+  }
+
+  getRoutePath(containerId: string, routeId: string): LatLngLike[] | null {
+    return this.instances.get(containerId)?.recortes.get(routeId)?.trazo ?? null
   }
 
   /**

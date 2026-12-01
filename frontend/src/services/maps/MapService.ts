@@ -9,6 +9,7 @@ import type {
   PolygonDrawOptions,
   ResolvedAddress,
   ResolvedCity,
+  ResultadoRecorte,
   RouteOptions,
   RouteResult,
 } from './types'
@@ -56,8 +57,13 @@ class MapService {
   }
 
   /** Acorta la línea hasta donde va el conductor, sin consultar Directions (spec tenant/026, RN-23). */
-  trimRoute(containerId: string, routeId: string, position: LatLngLike): void {
-    this.provider.trimRoute(containerId, routeId, position)
+  trimRoute(containerId: string, routeId: string, position: LatLngLike): ResultadoRecorte {
+    return this.provider.trimRoute(containerId, routeId, position)
+  }
+
+  /** Trazo completo de la línea que se ve, sin recortar, o `null` si no hay ninguna pintada. */
+  getRoutePath(containerId: string, routeId: string): LatLngLike[] | null {
+    return this.provider.getRoutePath(containerId, routeId)
   }
 
   /** Borra la línea de un solo conductor sin tocar las de los demás (spec tenant/026, RN-21). */

@@ -7,7 +7,7 @@
 | ID | SPEC-026 |
 | Módulo | Logística / Seguimiento |
 | Autor | A. Rivas |
-| Versión | 1.1 |
+| Versión | 1.2 |
 | Estado | Borrador |
 | Sprint | S-11 |
 | Depende de | SPEC-018 (Protocolo realtime), SPEC-019 (Disponibilidad), SPEC-020 (Oferta y aceptación), SPEC-021 (Live tracking) |
@@ -30,13 +30,14 @@ Dos correcciones sobre el envío en curso:
 
 **Incluye:** reactivación de la cola cuando un conductor queda libre, rescate de los pedidos que
 cayeron a asignación manual, orden del pool por antigüedad, los dos hitos de la polilínea, estilo de
-trazo por hito y color estable por conductor en el Panel y en `panda_express`, y el recorte de la
-línea H2 conforme avanza el conductor en el Panel.
+trazo por hito y color estable por conductor en el Panel y en `panda_express`, el recorte de la
+línea H2 conforme avanza el conductor en el Panel y, desde la versión 1.2, el recálculo de la ruta
+H2 en el Panel cuando el conductor se desvía (RN-24).
 
 **No incluye:** ordenamiento del pool por cercanía, cálculo de ETA, elección manual del color desde
 el Panel, historial del recorrido (`route_snapshot`, ya definido en SPEC-021), asignación manual de
-un pedido a un conductor concreto desde el Panel, recorte de la línea H2 en `panda_express` y
-recálculo de la ruta H2 cuando el conductor se desvía.
+un pedido a un conductor concreto desde el Panel, y recorte o recálculo de la línea H2 en
+`panda_express`.
 
 ## 3. Actores y permisos
 
@@ -97,7 +98,8 @@ Viaja dentro del pedido, en `PedidoResource` (app del conductor) y en el `pedido
 - `color` — el color del conductor asignado al pedido.
 - `origen` — `null` en H1: el origen es la **posición viva** del conductor, que la app ya tiene y el
   Panel recibe por `ubicacion.actualizada`. En H2 son las coordenadas fijas de recogida, a partir de
-  las que se calcula el trazo; el recorte (RN-23) lo aplica el Panel y `seguimiento` no cambia.
+  las que se calcula el trazo; el recorte (RN-23) y el recálculo por desvío (RN-24) los aplica el
+  Panel y `seguimiento` no cambia.
 - `destino` — recogida en H1, entrega en H2.
 
 `seguimiento` es `null` cuando el pedido está en un estado final o todavía no tiene conductor.
@@ -178,9 +180,9 @@ recarga su pool una sola vez.
   (misma cadencia de SPEC-021, RN-02). Redibujar en cada punto sería una llamada a Directions cada
   pocos segundos por conductor.
 - **RN-15:** **H2** — línea sólida, calculada desde el punto de recogida registrado hasta el punto de
-  entrega. La ruta se pide a Directions una vez al entrar al hito y no se vuelve a pedir aunque el
-  conductor se mueva: lo que cambia es cuánta se ve (RN-23). Solo se recalcula si cambia el destino
-  (SPEC-022, `DELIVERY_ADDRESS_UPDATED`).
+  entrega. La ruta se pide a Directions una vez al entrar al hito y, mientras el conductor vaya
+  sobre ella, no se vuelve a pedir: lo que cambia es cuánta se ve (RN-23). Se recalcula si cambia el
+  destino (SPEC-022, `DELIVERY_ADDRESS_UPDATED`) o si el conductor se sale del trazo (RN-24).
 - **RN-16:** Una sola línea por conductor a la vez. Entrar a H2 borra la de H1.
 - **RN-17:** El color es `PALETA[id_conductor % 10]`. Determinista, sin columna en base de datos: el
   mismo conductor conserva su color entre recargas, entre sesiones y entre las dos apps.
@@ -204,10 +206,17 @@ recarga su pool una sola vez.
   que el conductor ya recorrió y la línea queda desde el punto del trazo donde va hasta la entrega.
   El recorte se calcula en el navegador sobre el trazo ya recibido y **no consulta Directions**, sin
   importar cuántas posiciones lleguen. El destino nunca se recorta.
-- **RN-24:** Solo se recorta si el conductor está a **80 m o menos** del trazo. Si se desvía más, la
-  línea se queda como estaba y el recorte continúa cuando vuelve a acercarse. Con la recta de
-  respaldo de RN-20 aplica la misma regla, así que puede no recortarse mientras el conductor circule
-  lejos de ella.
+- **RN-24:** Solo se recorta si el conductor está a **80 m o menos** del trazo que le queda por
+  delante. Si va más lejos, tomó otra calle: el Panel vuelve a pedir la ruta **desde la posición del
+  conductor** hasta el mismo destino, con el mismo color y estilo, y a partir de ahí recorta sobre la
+  ruta nueva. Para no pedirle una ruta a Directions con cada punto mientras siga desviado, usa la
+  cadencia de RN-14: no la repide si desde el último trazo se movió menos de 50 m y pasaron menos de
+  15 s. Volver a una parte ya recorrida también cuenta como desvío, porque lo que queda dibujado ya no
+  sale de donde está. Con la recta de respaldo de RN-20 aplica la misma regla.
+  Corrección (versión 1.2): antes la línea se quedaba como estaba hasta que el conductor volviera al
+  trazo, así que si no volvía, el Panel mostraba una ruta que ya nadie seguía.
+  El desvío se mide con la posición real del GPS, no con la del marcador animado de SPEC-028 §19, que
+  va un intervalo por detrás y se confundiría con un desvío.
 - **RN-25:** La línea **solo se acorta**. El avance se busca del punto actual hacia adelante, así que
   un brinco del GPS hacia atrás no la hace crecer. En una ruta que pasa dos veces cerca del mismo
   lugar se toma la primera pasada pendiente, para no saltarse lo que hay entre ambas.
@@ -253,7 +262,11 @@ registra como `warning` (RN-02).
       **sólida** de recogida a entrega, sin esperar a "iniciar viaje".
 - [ ] En H2, la línea del Panel se acorta conforme el conductor avanza hacia la entrega, sin nuevas
       llamadas a Directions, y al llegar queda solo el extremo de entrega.
-- [ ] Un conductor a más de 80 m del trazo no recorta la línea, y al volver a él se reanuda el recorte.
+- [ ] En H2, un conductor que toma otra calle (a más de 80 m del trazo) ve su línea rehecha desde
+      donde va hasta la entrega, y el recorte sigue sobre la ruta nueva.
+- [ ] Mientras siga desviado, el Panel no pide la ruta más de una vez cada 15 s salvo que el
+      conductor haya avanzado 50 m o más.
+- [ ] Lo mismo vale en `EN_REGRESO`, que usa el tramo H2.
 - [ ] Una posición de GPS anterior a la ya registrada no hace crecer la línea.
 - [ ] Recargar el Panel a medio tramo H2 muestra solo lo que falta por recorrer.
 - [ ] Con dos conductores activos en el Panel, cada uno tiene su color y su marcador va del mismo
@@ -277,6 +290,7 @@ registra como `warning` (RN-02).
 | 7 | Un solo lugar que decida qué línea dibujar | El bloque `seguimiento` de §4, calculado en el backend y consumido igual por el Panel y por `panda_express` |
 | 8 | Recorte de la línea H2 sin Directions | `services/maps/recorteRuta.ts` calcula el avance y lo que falta; `GoogleProvider.trimRoute()` guarda el trazo completo y hace `setPath` sobre la misma `Polyline`; `MapaConductores.vue` lo invoca en cada posición y al terminar cada trazado |
 | 9 | Descarte de respuestas tardías de Directions | `GoogleProvider.drawRoute()` numera cada trazado por línea; `clearRoute`/`clearRoutes` invalidan los que sigan en curso. El resultado se sigue devolviendo a quien lo pidió, solo deja de pintarse (RN-26) |
+| 10 | Recálculo de H2 por desvío (versión 1.2) | `calcularAvance()` distingue `AVANZO`, `SIN_AVANCE` y `FUERA_DEL_TRAZO`; `GoogleProvider.trimRoute()` devuelve ese resultado; `MapaConductores.vue`, ante `FUERA_DEL_TRAZO`, retraza desde la posición del conductor con la cadencia de RN-14. `getRoutePath()` expone el trazo vigente, para que un marcador pueda deslizarse sobre la calle en lugar de en línea recta |
 
 ## 10. Impacto en el código existente
 
@@ -297,7 +311,10 @@ registra como `warning` (RN-02).
 - `src/services/maps/BaseProvider.ts`, `MapService.ts` y `GoogleProvider.ts` — operación `trimRoute`
   y descarte de trazados vencidos (§9, adiciones 8 y 9).
 - `src/components/panel/MapaConductores.vue` — dibuja según `seguimiento` en vez de deducir el
-  destino a partir del estado, y recorta la línea H2 con cada posición del conductor.
+  destino a partir del estado, recorta la línea H2 con cada posición del conductor y la rehace desde
+  esa posición si se desvió (§9, adición 10).
+- `src/services/maps/__tests__/recorteRuta.test.ts` — avance, posición repetida, brinco corto hacia
+  atrás y desvío.
 
 **App del conductor (`panda_express`)**
 

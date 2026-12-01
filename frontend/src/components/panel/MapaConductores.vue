@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import mapService from '@/services/maps/MapService'
-import type { LatLngLike } from '@/services/maps/types'
+import type { LatLngLike, ResultadoRecorte } from '@/services/maps/types'
 import { iniciales } from '@/lib/iniciales'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import { usePanelStore, type ConductorActivo } from '@/stores/panel'
@@ -19,7 +19,10 @@ const CONTAINER_ID = 'mapa-conductores'
 const tenantAuth = useTenantAuthStore()
 const panel = usePanelStore()
 
-/** RN-14 de la spec tenant/026: cada cuánto se repide la ruta del tramo H1 mientras el conductor avanza. */
+/**
+ * RN-14 de la spec tenant/026: cada cuánto se repide la ruta del tramo H1 mientras el conductor
+ * avanza. RN-24 usa la misma cadencia para repedir la de H2 mientras el conductor siga fuera de ella.
+ */
 const REDIBUJO_METROS = 50
 const REDIBUJO_MS = 15_000
 
@@ -57,19 +60,35 @@ function metrosEntre(a: LatLngLike, b: LatLngLike): number {
  * porque también corre al terminar un trazado, y mientras Directions contestaba pudo haberse movido:
  * recargar el Panel a medio viaje debe mostrar solo lo que falta, no la ruta entera.
  */
-function recortarHastaConductor(idConductor: number) {
+function recortarHastaConductor(idConductor: number): ResultadoRecorte {
   const conductor = panel.conductores.get(idConductor)
-  if (!conductor || conductor.pedido_asignado?.seguimiento?.hito !== 'H2') return
+  if (!conductor || conductor.pedido_asignado?.seguimiento?.hito !== 'H2') return 'SIN_TRAZO'
 
   const posicion = posicionDe(conductor)
-  if (posicion) mapService.trimRoute(CONTAINER_ID, rutaId(idConductor), posicion)
+  if (!posicion) return 'SIN_TRAZO'
+
+  return mapService.trimRoute(CONTAINER_ID, rutaId(idConductor), posicion)
+}
+
+/** RN-14: no repedir la ruta si desde el último trazo del mismo hito no pasó lo suficiente. */
+function trazoReciente(idConductor: number, hito: 'H1' | 'H2', ahora: LatLngLike): boolean {
+  const previo = ultimoTrazo.get(idConductor)
+
+  return (
+    previo?.hito === hito &&
+    metrosEntre(previo.desde, ahora) < REDIBUJO_METROS &&
+    Date.now() - previo.en < REDIBUJO_MS
+  )
 }
 
 /**
  * Una línea por conductor (spec tenant/026, RN-16): `drawRoute` reusa el mismo `routeId`, así que
  * entrar a H2 borra la de H1 sin que haya que limpiarla aparte. Sin envío activo no hay línea (RN-21).
+ *
+ * `desdeConductor` traza desde la posición viva aunque el servidor mande un origen fijo: es como se
+ * rehace H2 cuando el conductor tomó otra calle (RN-24).
  */
-function dibujarTramo(conductor: ConductorActivo) {
+function dibujarTramo(conductor: ConductorActivo, desdeConductor = false) {
   const seguimiento = conductor.pedido_asignado?.seguimiento ?? null
 
   if (!seguimiento) {
@@ -78,7 +97,9 @@ function dibujarTramo(conductor: ConductorActivo) {
     return
   }
 
-  const origen = seguimiento.origen ?? posicionDe(conductor)
+  const origen = desdeConductor
+    ? posicionDe(conductor)
+    : (seguimiento.origen ?? posicionDe(conductor))
   if (!origen) return
 
   mapService
@@ -99,8 +120,9 @@ function dibujarTramo(conductor: ConductorActivo) {
 /**
  * Redibuja solo cuando hace falta. Un cambio de hito o de destino manda siempre; si la línea es la
  * misma, el tramo H1 sigue a la moto con la cadencia de la spec tenant/026 (RN-14), porque repedirle
- * una ruta a Directions en cada punto sería absurdo cuando el dibujo casi no cambia. El tramo H2 no
- * se repide: se acorta sobre el trazo que ya se tiene (RN-15).
+ * una ruta a Directions en cada punto sería absurdo cuando el dibujo casi no cambia. El tramo H2 se
+ * acorta sobre el trazo que ya se tiene (RN-15) y solo se repide, con esa misma cadencia, cuando el
+ * conductor se salió de él (RN-24).
  */
 function dibujarTramoSiCambio(conductor: ConductorActivo, forzar: boolean) {
   const seguimiento = conductor.pedido_asignado?.seguimiento ?? null
@@ -118,22 +140,19 @@ function dibujarTramoSiCambio(conductor: ConductorActivo, forzar: boolean) {
     return
   }
 
-  if (seguimiento.hito !== 'H1') {
-    recortarHastaConductor(conductor.id_conductor)
-    return
-  }
-
   const ahora = posicionDe(conductor)
-  if (!ahora) return
 
-  const previo = ultimoTrazo.get(conductor.id_conductor)
-  if (
-    previo?.hito === 'H1' &&
-    metrosEntre(previo.desde, ahora) < REDIBUJO_METROS &&
-    Date.now() - previo.en < REDIBUJO_MS
-  ) {
+  if (seguimiento.hito === 'H2') {
+    // Se recorta con la posición real, no con la del marcador animado: el marcador va un intervalo
+    // atrás, y eso se confundiría con un desvío.
+    if (recortarHastaConductor(conductor.id_conductor) !== 'FUERA_DEL_TRAZO') return
+    if (!ahora || trazoReciente(conductor.id_conductor, 'H2', ahora)) return
+
+    dibujarTramo(conductor, true)
     return
   }
+
+  if (!ahora || trazoReciente(conductor.id_conductor, 'H1', ahora)) return
 
   dibujarTramo(conductor)
 }

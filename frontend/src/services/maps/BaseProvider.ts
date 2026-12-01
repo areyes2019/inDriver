@@ -8,6 +8,7 @@ import type {
   PolygonDrawOptions,
   ResolvedAddress,
   ResolvedCity,
+  ResultadoRecorte,
   RouteOptions,
   RouteResult,
 } from './types'
@@ -51,8 +52,12 @@ export default class BaseProvider {
     throw new Error('Method "drawRoute" must be implemented')
   }
 
-  trimRoute(_containerId: string, _routeId: string, _position: LatLngLike): void {
+  trimRoute(_containerId: string, _routeId: string, _position: LatLngLike): ResultadoRecorte {
     throw new Error('Method "trimRoute" must be implemented')
+  }
+
+  getRoutePath(_containerId: string, _routeId: string): LatLngLike[] | null {
+    throw new Error('Method "getRoutePath" must be implemented')
   }
 
   clearRoutes(_containerId: string): void {

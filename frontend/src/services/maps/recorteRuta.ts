@@ -14,6 +14,16 @@ export interface AvanceRuta {
 export const AVANCE_INICIAL: AvanceRuta = { tramo: 0, fraccion: 0 }
 
 /**
+ * Qué pasó con una posición. `FUERA_DEL_TRAZO` y `SIN_AVANCE` dejan la línea igual, pero no
+ * significan lo mismo: el primero dice que el conductor tomó otra calle y hay que pedir la ruta de
+ * nuevo (RN-24); el segundo, que sigue sobre el trazo sin haber avanzado.
+ */
+export type ResultadoAvance =
+  | { tipo: 'AVANZO'; avance: AvanceRuta }
+  | { tipo: 'SIN_AVANCE' }
+  | { tipo: 'FUERA_DEL_TRAZO' }
+
+/**
  * RN-24: margen para considerar que el conductor va sobre el trazo. Es holgado porque el GPS se
  * desvía y `overview_path` viene simplificado, así que corta esquinas respecto de la calle real.
  */
@@ -39,8 +49,9 @@ function proyectar(posicion: LatLngLike, a: LatLngLike, b: LatLngLike, fraccionM
 }
 
 /**
- * Nuevo avance del conductor, o `null` si no hay nada que recortar: va fuera del trazo (RN-24) o no
- * progresó. Busca solo hacia adelante (RN-25), así que un brinco del GPS no hace crecer la línea.
+ * Nuevo avance del conductor sobre el trazo. Busca solo hacia adelante (RN-25), así que un brinco
+ * del GPS no hace crecer la línea; por lo mismo, volver a un tramo ya recorrido cuenta como ir fuera
+ * del trazo, porque lo que queda dibujado ya no lleva a donde está.
  *
  * Se queda con el punto más cercano de la **primera** racha de tramos dentro de la tolerancia, no
  * con el más cercano de todo el trazo: en una ruta que vuelve a pasar por la misma calle, el global
@@ -51,7 +62,7 @@ export function calcularAvance(
   avance: AvanceRuta,
   posicion: LatLngLike,
   toleranciaMetros = TOLERANCIA_RECORTE_METROS,
-): AvanceRuta | null {
+): ResultadoAvance {
   let mejor: (AvanceRuta & { metros: number }) | null = null
 
   for (let tramo = avance.tramo; tramo < trazo.length - 1; tramo++) {
@@ -73,11 +84,15 @@ export function calcularAvance(
     }
   }
 
-  if (!mejor || (mejor.tramo === avance.tramo && mejor.fraccion === avance.fraccion)) {
-    return null
+  if (!mejor) {
+    return { tipo: 'FUERA_DEL_TRAZO' }
   }
 
-  return { tramo: mejor.tramo, fraccion: mejor.fraccion }
+  if (mejor.tramo === avance.tramo && mejor.fraccion === avance.fraccion) {
+    return { tipo: 'SIN_AVANCE' }
+  }
+
+  return { tipo: 'AVANZO', avance: { tramo: mejor.tramo, fraccion: mejor.fraccion } }
 }
 
 /** Lo que falta por recorrer: desde el punto de avance hasta el destino, que nunca se recorta. */

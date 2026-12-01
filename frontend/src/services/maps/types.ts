@@ -39,6 +39,12 @@ export interface RouteResult {
   path: LatLngLike[]
 }
 
+/**
+ * Qué hizo `trimRoute` con una posición (spec tenant/026, RN-23 y RN-24). `FUERA_DEL_TRAZO` avisa que
+ * el conductor tomó otra calle; `SIN_TRAZO`, que la línea no existe o su ruta sigue en camino.
+ */
+export type ResultadoRecorte = 'RECORTADO' | 'SIN_AVANCE' | 'FUERA_DEL_TRAZO' | 'SIN_TRAZO'
+
 export interface AddressSuggestion {
   id: string
   label: string
