@@ -189,6 +189,7 @@ it('never assigns a reserved word as slug', function () {
     // spec 013, RN-3: `/privacidad` es el aviso de privacidad y `/app(s)` es Reverb.
     expect($crear('Privacidad', 'cinco@example.com'))->toBe('privacidad-2');
     expect($crear('Apps', 'seis@example.com'))->toBe('apps-2');
+    expect($crear('Eliminar Cuenta', 'siete@example.com'))->toBe('eliminar-cuenta-2');
 });
 
 it('throttles tenant creation after 20 attempts per minute', function () {

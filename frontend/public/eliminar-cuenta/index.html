@@ -1,0 +1,195 @@
+<!doctype html>
+<!--
+  Página fija para pedir que se borre la cuenta de repartidor de la app Moto Panda. Google Play la
+  exige porque la app permite crear cuenta; la URL va en el formulario de Seguridad de los datos.
+  Mismos estilos que /privacidad (spec 013); nginx la sirve antes que el SPA (`try_files $uri/`).
+-->
+<html lang="es-MX">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Eliminar cuenta</title>
+    <meta
+      name="description"
+      content="Cómo pedir que se elimine tu cuenta de la app Moto Panda y qué datos se borran."
+    />
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --heading: #0f172a;
+        --texto: #475569;
+        --tenue: #64748b;
+        --borde: #e2e8f0;
+        --acento: #4f46e5;
+        --acento-suave: #eef0ff;
+        --fondo: #f8fafc;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--fondo);
+        color: var(--texto);
+        font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+        font-size: 16px;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 48px 16px 64px;
+      }
+
+      article {
+        background: #fff;
+        border: 1px solid var(--borde);
+        border-radius: 16px;
+        padding: 40px 32px;
+      }
+
+      h1,
+      h2 {
+        color: var(--heading);
+        font-family: 'Outfit', sans-serif;
+        line-height: 1.25;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 2rem;
+      }
+
+      h2 {
+        margin: 40px 0 12px;
+        font-size: 1.25rem;
+      }
+
+      p,
+      ul {
+        margin: 0 0 14px;
+      }
+
+      ul {
+        padding-left: 22px;
+      }
+
+      li {
+        margin-bottom: 6px;
+      }
+
+      strong {
+        color: var(--heading);
+        font-weight: 600;
+      }
+
+      a {
+        color: var(--acento);
+        overflow-wrap: anywhere;
+      }
+
+      .fecha {
+        margin-bottom: 28px;
+        color: var(--tenue);
+        font-size: 0.875rem;
+      }
+
+      .responsable {
+        margin: 0 0 14px;
+        padding: 16px 20px;
+        border-radius: 10px;
+        background: var(--acento-suave);
+        color: var(--heading);
+      }
+
+      footer {
+        margin-top: 24px;
+        color: var(--tenue);
+        font-size: 0.875rem;
+        text-align: center;
+      }
+
+      @media (max-width: 600px) {
+        main {
+          padding-top: 24px;
+        }
+
+        article {
+          padding: 28px 20px;
+        }
+
+        h1 {
+          font-size: 1.625rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <article>
+        <h1>Eliminar tu cuenta de Moto Panda</h1>
+        <p class="fecha">Última actualización: 30 de noviembre de 2026</p>
+
+        <p>
+          Si eres repartidor y tienes una cuenta en la app <strong>Moto Panda</strong>
+          (desarrollada por Abdias Reyes Reyna, motopanda.mx), puedes pedir que eliminemos tu
+          cuenta y tus datos personales en cualquier momento.
+        </p>
+
+        <h2>Cómo pedirlo</h2>
+        <ul>
+          <li>
+            Envía un correo a
+            <a href="mailto:contacto@motopanda.mx?subject=Eliminar%20mi%20cuenta%20de%20Moto%20Panda">contacto@motopanda.mx</a>
+            con el asunto <strong>"Eliminar mi cuenta de Moto Panda"</strong>.
+          </li>
+          <li>
+            Escribe tu nombre, el correo y el teléfono con los que te registraste, y el código de
+            tu flotilla.
+          </li>
+          <li>
+            Envíalo desde el correo con el que te registraste. Si no puedes, te pediremos confirmar
+            tu identidad antes de borrar nada.
+          </li>
+        </ul>
+        <p>
+          Te confirmaremos por correo cuando tu cuenta esté eliminada, en un plazo máximo de 20 días
+          hábiles.
+        </p>
+
+        <h2>Qué datos se eliminan</h2>
+        <ul>
+          <li>Tu cuenta y tu contraseña.</li>
+          <li>Tu nombre, teléfono y correo electrónico.</li>
+          <li>Los datos de tu vehículo.</li>
+          <li>Tu historial de ubicaciones.</li>
+          <li>El identificador de tu teléfono que usamos para enviarte avisos.</li>
+        </ul>
+
+        <h2>Qué datos se conservan</h2>
+        <p>
+          Los registros de los envíos que realizaste (fechas, importes y comisiones) se conservan
+          hasta por <strong>5 años</strong>, porque las leyes fiscales nos obligan a guardarlos. Solo
+          se usan para cumplir esas obligaciones y después se borran.
+        </p>
+
+        <p>
+          Para saber más sobre cómo tratamos tus datos, consulta el
+          <a href="https://motopanda.mx/privacidad/">aviso de privacidad</a>.
+        </p>
+      </article>
+
+      <footer>motopanda.mx</footer>
+    </main>
+  </body>
+</html>
