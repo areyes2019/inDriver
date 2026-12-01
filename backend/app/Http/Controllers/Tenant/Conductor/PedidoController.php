@@ -10,6 +10,7 @@ use App\Http\Resources\Tenant\Conductor\PedidoResource;
 use App\Models\Tenant\Auditoria;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoEstado;
 use App\Models\Tenant\PedidoOferta;
 use App\Services\CambioEnvioService;
 use App\Services\OfertaPedidoService;
@@ -126,6 +127,10 @@ class PedidoController extends Controller
     /**
      * Avanza el pedido del conductor por su propia máquina de transiciones (spec tenant/013): solo
      * hacia adelante, y solo sobre su propio pedido activo.
+     *
+     * Desde la spec tenant/039 la App manda además dónde estaba el conductor y, en las llegadas, a
+     * cuántos metros del punto y cómo se marcó. Todo es opcional: una App anterior sigue mandando
+     * solo `estado`. La distancia no se valida contra ningún radio (RN-14).
      */
     public function cambiarEstado(Request $request, Pedido $pedido): JsonResponse
     {
@@ -133,6 +138,10 @@ class PedidoController extends Controller
 
         $data = $request->validate([
             'estado' => ['required', Rule::in(array_keys(PedidoEstadoService::TRANSICIONES))],
+            'latitud' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitud'],
+            'longitud' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitud'],
+            'distancia_metros' => ['nullable', 'integer', 'between:0,1000000'],
+            'forma_llegada' => ['nullable', Rule::in(['BOTON', 'GEOCERCA'])],
         ]);
 
         $permitidos = PedidoEstadoService::TRANSICIONES_CONDUCTOR[$pedido->estado] ?? [];
@@ -143,8 +152,24 @@ class PedidoController extends Controller
             ]);
         }
 
-        $this->estados->transicionar($pedido, $data['estado']);
-        $pedido->save();
+        DB::transaction(function () use ($request, $pedido, $data) {
+            $estadoAnterior = $pedido->estado;
+
+            $this->estados->transicionar($pedido, $data['estado']);
+            $pedido->save();
+
+            PedidoEstado::create([
+                'id_pedido' => $pedido->id_pedido,
+                'id_usuario' => $request->user('conductor-token')->id_usuario,
+                'estado_anterior' => $estadoAnterior,
+                'estado_nuevo' => $pedido->estado,
+                'motivo' => $data['forma_llegada'] ?? null,
+                'origen' => 'CONDUCTOR',
+                'latitud' => $data['latitud'] ?? null,
+                'longitud' => $data['longitud'] ?? null,
+                'distancia_metros' => $data['distancia_metros'] ?? null,
+            ]);
+        });
 
         $this->registrarAuditoria($request, $pedido, "Cambio de estado del pedido {$pedido->numero_pedido} a {$data['estado']} (conductor)");
 

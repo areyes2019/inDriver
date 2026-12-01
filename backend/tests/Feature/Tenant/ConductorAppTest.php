@@ -13,6 +13,7 @@ use App\Models\Tenant\ConductorPosicion;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\LiquidacionComision;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoEstado;
 use App\Models\Tenant\PedidoOferta;
 use App\Models\Tenant\Usuario;
 use App\Models\Tenant\Vehiculo;
@@ -399,6 +400,113 @@ it("rejects a conductor changing another conductor's pedido", function () {
         ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", ['estado' => 'ARRIBADO'])
         ->assertForbidden();
 });
+
+/**
+ * Conductor con sesión y un pedido suyo en `$estado`, para las pruebas de la bitácora de estados
+ * (spec tenant/039).
+ *
+ * @return array{tenant: Tenant, pedido: Pedido, token: string, usuario: Usuario}
+ */
+function conductorAppPedidoEn(string $estado): array
+{
+    $tenant = conductorAppTenant();
+    conductorAppConfigurar($tenant);
+    $datos = conductorAppCrear($tenant);
+    $token = conductorAppToken('beto@cafeluna.com', 'Password123!');
+
+    $pedido = conductorAppPedidoPublicado($tenant);
+    tenancy()->initialize($tenant);
+    $pedido->update(['id_conductor' => $datos['conductor']->id_conductor, 'estado' => $estado]);
+    tenancy()->end();
+
+    return ['tenant' => $tenant, 'pedido' => $pedido, 'token' => $token, 'usuario' => $datos['usuario']];
+}
+
+it('logs a state change without location when the App sends only the estado (spec tenant/039, RN-13)', function () {
+    ['tenant' => $tenant, 'pedido' => $pedido, 'token' => $token, 'usuario' => $usuario] = conductorAppPedidoEn('TOMADO');
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", ['estado' => 'ARRIBADO'])
+        ->assertOk()
+        ->assertJsonPath('estado', 'ARRIBADO');
+
+    tenancy()->initialize($tenant);
+    $fila = PedidoEstado::sole();
+    expect($fila->id_pedido)->toBe($pedido->id_pedido)
+        ->and($fila->id_usuario)->toBe($usuario->id_usuario)
+        ->and($fila->estado_anterior)->toBe('TOMADO')
+        ->and($fila->estado_nuevo)->toBe('ARRIBADO')
+        ->and($fila->origen)->toBe('CONDUCTOR')
+        ->and($fila->motivo)->toBeNull()
+        ->and($fila->latitud)->toBeNull()
+        ->and($fila->longitud)->toBeNull()
+        ->and($fila->distancia_metros)->toBeNull();
+    tenancy()->end();
+});
+
+it('logs where the conductor was and how far from the point when marking an arrival (spec tenant/039, D4)', function () {
+    ['tenant' => $tenant, 'pedido' => $pedido, 'token' => $token] = conductorAppPedidoEn('EN_CAMINO');
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", [
+            'estado' => 'ARRIBADO_A_ENTREGA',
+            'latitud' => 20.5314,
+            'longitud' => -100.8381,
+            'distancia_metros' => 91,
+            'forma_llegada' => 'BOTON',
+        ])
+        ->assertOk()
+        ->assertJsonPath('estado', 'ARRIBADO_A_ENTREGA');
+
+    tenancy()->initialize($tenant);
+    $fila = PedidoEstado::sole();
+    expect($fila->estado_anterior)->toBe('EN_CAMINO')
+        ->and($fila->estado_nuevo)->toBe('ARRIBADO_A_ENTREGA')
+        ->and($fila->motivo)->toBe('BOTON')
+        ->and($fila->latitud)->toBe('20.5314000')
+        ->and($fila->longitud)->toBe('-100.8381000')
+        ->and($fila->distancia_metros)->toBe(91);
+    tenancy()->end();
+});
+
+it('does not reject an arrival marked far from the point (spec tenant/039, RN-14)', function () {
+    ['tenant' => $tenant, 'pedido' => $pedido, 'token' => $token] = conductorAppPedidoEn('TOMADO');
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", [
+            'estado' => 'ARRIBADO',
+            'latitud' => 20.5,
+            'longitud' => -100.8,
+            'distancia_metros' => 5000,
+            'forma_llegada' => 'BOTON',
+        ])
+        ->assertOk();
+
+    tenancy()->initialize($tenant);
+    expect(PedidoEstado::sole()->distancia_metros)->toBe(5000);
+    tenancy()->end();
+});
+
+it('rejects invalid arrival data without changing the pedido (spec tenant/039, D4)', function (array $extra, string $campo) {
+    ['tenant' => $tenant, 'pedido' => $pedido, 'token' => $token] = conductorAppPedidoEn('TOMADO');
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", ['estado' => 'ARRIBADO', ...$extra])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors($campo);
+
+    tenancy()->initialize($tenant);
+    expect($pedido->fresh()->estado)->toBe('TOMADO')
+        ->and(PedidoEstado::count())->toBe(0);
+    tenancy()->end();
+})->with([
+    'latitud sin longitud' => [['latitud' => 20.5], 'longitud'],
+    'longitud sin latitud' => [['longitud' => -100.8], 'latitud'],
+    'latitud fuera de rango' => [['latitud' => 91, 'longitud' => -100.8], 'latitud'],
+    'longitud fuera de rango' => [['latitud' => 20.5, 'longitud' => -181], 'longitud'],
+    'distancia negativa' => [['distancia_metros' => -1], 'distancia_metros'],
+    'forma de llegada desconocida' => [['forma_llegada' => 'SATELITE'], 'forma_llegada'],
+]);
 
 it('returns the active pedido to PUBLICADO and broadcasts pedido.devuelto when the conductor cancels', function () {
     Event::fake([PedidoDevuelto::class, PedidoCanceladoParaConductor::class]);
