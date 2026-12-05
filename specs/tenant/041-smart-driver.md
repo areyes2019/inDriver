@@ -1,0 +1,893 @@
+# SPEC-041 — Moto Panda Smart Driver 1.6
+
+**Metadatos**
+
+| Campo | Valor |
+|---|---|
+| ID | SPEC-041 |
+| Módulo | App de repartidores (`panda_expess`): navegación integrada con **Google Navigation SDK for Android** (Kotlin + Capacitor), detección de llegada, botones operativos. Backend: concurrencia en el cambio de estado, banderas, autorización y métricas de navegación |
+| Versión | 1.0 |
+| Estado | **Etapa 0 terminada (2026-12-04).** Sin implementar. 15 de 16 decisiones aprobadas por el dueño el 2026-12-04; **D-03 pendiente** de la prueba P-10 (§17). Nada ejecutado: la Etapa 1 y los pasos de git esperan la orden "ejecuta" |
+| Versión de la app | 1.6 (`versionCode 7`). Convive con la 1.5 (`versionCode 6`) y versiones anteriores |
+| Depende de | SPEC tenant/006 (máquina de estados), 013 (conexión con la app), 015 y 030 (prepago y comisión), 021 (live tracking), 028 (microservicio GPS), 036 (APK única en Google Play), 039 (regreso a Moto Panda, llegada sin GPS exacto), 040 (avisos de llegada, "Navegar" sin reiniciar la ruta) |
+| Reemplaza | La versión 0.1 de esta misma spec (ventana flotante sobre Google Maps y Waze), **descartada completa** |
+
+---
+
+## 1. Historia de usuario
+
+Como repartidor quiero, al aceptar un envío, elegir entre **navegar dentro de Moto Panda** o **ir por
+mi cuenta porque conozco el camino**, y confirmar la llegada, la recogida y la entrega desde la misma
+pantalla, sin cambiar de app y sin que me pidan toques mientras manejo.
+
+## 2. Cambio de estrategia
+
+| Versión 0.1 (descartada) | Versión 1.0 (esta) |
+|---|---|
+| Google Maps o Waze externos con una ventana de Moto Panda encima | Google Navigation SDK **dentro** de Moto Panda |
+| `SYSTEM_ALERT_WINDOW`, `TYPE_APPLICATION_OVERLAY`, burbuja | **Fuera de alcance.** Ningún permiso nuevo que se pida al conductor |
+| Avisos con botones como respaldo en Android Go | Android Go usa el flujo de "Conozco el camino" y Maps/Waze externos |
+| Sesión nativa cifrada y peticiones HTTP desde Kotlin | Los botones siguen en Vue y usan los endpoints de hoy. **Kotlin no hace peticiones de negocio** |
+| Sin costos | La navegación integrada se cobra por destino (§10) |
+
+Maps y Waze externos **se conservan** como alternativa (errores, teléfonos no aptos, presupuesto
+agotado o preferencia del conductor).
+
+## 3. Resumen del diagnóstico
+
+1. **Es viable con la arquitectura actual.** El proyecto Android ya cumple los requisitos de
+   compilación del SDK 8.x (AGP 9.3.3 ≥ 9.0.1, Gradle 9.5 ≥ 9.1, minSdk 24, targetSdk 36) y **no
+   usa el Maps SDK**, que es incompatible con el Navigation SDK.
+2. **El mejor punto de integración es la misma `MainActivity`**: el mapa de navegación arriba
+   (`NavigationFragment`) y el WebView abajo con el panel de Vue que ya tiene los botones y las
+   validaciones. Así no se duplica la lógica de negocio en Kotlin y los dos modos (navegación o
+   "Conozco el camino") usan **los mismos botones** (§8).
+3. **Cinco hallazgos de Google que cambian el diseño:**
+   - **El SDK agrega `ACCESS_BACKGROUND_LOCATION` al manifiesto** por fusión de Gradle. Hay que
+     quitarlo con `tools:node="remove"` o declararlo en Google Play (D-03).
+   - **El SDK trae su propio servicio en primer plano** con aviso de navegación. Durante la
+     navegación habrá dos avisos fijos: "Viaje en curso" (GPS de Moto Panda) y el de Google (R-04).
+   - **Requiere 2 GB de RAM, Google Play services y OpenGL ES 2.0.** Muchos teléfonos Android Go
+     quedan fuera: para ellos no se ofrece "Iniciar navegación" (§8.6).
+   - **Se cobra cada destino pedido** (`setDestination(s)`), incluso si la ruta resulta
+     `NO_ROUTE_FOUND` o se cancela por otra petición más nueva. Recalcular por tráfico o desvío
+     **no** se cobra (§10).
+   - **Hay que mostrar los términos de Google** una vez por teléfono y las notas de licencias en un
+     menú de la app (§12).
+4. **El problema de concurrencia del backend está confirmado** (§4.5): `cambiarEstado` valida el
+   pedido **fuera** de la transacción y sin `lockForUpdate`. Dos peticiones casi simultáneas pueden
+   dejar un pedido `ENTREGADO` y luego `EN_REGRESO`. Se corrige en la Etapa 2, que también protege a
+   la 1.5.
+5. **Estado de la 1.5 en Google Play: hay que confirmarlo** (D-01). El commit es `05411ac`, pero
+   según el registro de la publicación, la prueba cerrada aprobada lleva la 5 (1.4) y no consta que
+   la 6 (1.5) se haya subido.
+
+---
+
+## 4. Auditoría del sistema actual
+
+### 4.1 Versión 1.5 y ramas
+
+| Dato | Valor |
+|---|---|
+| Commit de la 1.5 | `05411ac004b0b23e3d3feb46e9577f8caa768f39` (2026-12-01 19:41, rama `spec-040` de `panda_expess`) |
+| Compilado | `android/app/release/app-release.aab`, 8.3 MB, misma hora que el commit |
+| `applicationId` / versión | `com.pandaconnect.delivery`, `versionCode 6`, `versionName "1.5"` |
+| Firma | `android/keystore.properties` (fuera de git) + Play App Signing |
+| En Google Play | **Confirmado por el dueño el 2026-12-04 (captura de Play Console):** la 5 (1.4, commit `d8deb00`) está en prueba interna y en prueba cerrada (`alpha`), sin cambios pendientes de publicar, con 1 instalación. **La 6 (1.5) nunca se subió** (D-01) |
+| Cambios sin commit en `spec-040` | 4 archivos **posteriores a la 1.5**: `NavAppsPlugin.java` (`FLAG_ACTIVITY_RESET_TASK_IF_NEEDED`), su prueba, `avisosViaje.js` (los avisos de SPEC-040 nunca salían por el `.then()` del plugin) y `package.json`. No están en el `.aab` |
+| `main` | Atrasada en los dos repositorios (`panda_expess`: un solo commit; `inDriver`: 118 commits detrás de `spec-040`). **La rama nueva sale de `spec-040`, no de `main`** |
+
+### 4.2 App de repartidores (`panda_expess`)
+
+Vue 3 + Pinia + Capacitor 8.3 + Android (minSdk 24, compileSdk y targetSdk 36, AGP 9.3.3,
+Gradle 9.5, Java 21). Código nativo en Java; no hay Kotlin. `minifyEnabled false`. **No hay mapa en
+la app** (desde la SPEC-026 solo el Panel dibuja rutas).
+
+| Pieza | Archivo | Para Smart Driver |
+|---|---|---|
+| Sesión del conductor | `src/composables/useDriverSession.js` | **Modificar**: arranca el detector y el puente de navegación |
+| Envío activo | `src/stores/trip.js` | **Modificar**: modo de cada tramo, estado de la navegación, detector |
+| Cambios de estado | `src/composables/useTripManagement.js` | **Reutilizar**: `updateStatus`, `completeDelivery`, `cambiosEnVuelo`, sondeo de 10 s. Los botones de los dos modos pasan por aquí |
+| GPS | `src/composables/useRealTracking.js`, `services/location/*` | **Reutilizar** como única fuente de rastreo; alimenta el detector |
+| GPS en segundo plano | `services/location/BackgroundLocation.js` (`@capacitor-community/background-geolocation`, `play-services-location 21.0.1`) | **Modificar** poco: pasar `time` y `simulated` |
+| Llegadas | `src/utils/llegada.js` | **Reutilizar** y extender con el detector (§9) |
+| Navegación externa | `useTripNavigation.js`, `utils/navegacion.js`, `services/navigation/NavApps.js`, `NavigationAppModal.vue`, `NavAppsPlugin.java` | **Conservar** como alternativa. El modal que pregunta en cada envío se sustituye por botones en la tarjeta |
+| Actividad | `MainActivity.java` (`singleTask`, `configChanges` con orientación, tamaño y `uiMode`) | **Modificar**: registra el plugin nuevo y aloja el contenedor del mapa. Con esos `configChanges`, girar el teléfono **no recrea la actividad** |
+| Tablero | `views/Dashboard.vue`, `components/driver/ActiveTripCard.vue` | **Modificar**: botones "Iniciar navegación" y "Conozco el camino"; panel compacto |
+| HTTP | `services/api.js` (`X-App-Version`, 401, 426) | **Reutilizar** |
+| Tiempo real | `services/realtime.js` (Reverb) + sondeo | **Reutilizar**. Una cancelación también detiene la navegación |
+
+### 4.3 Permisos actuales (manifiesto final de la 1.5)
+
+| Permiso | Se pide al conductor |
+|---|---|
+| `INTERNET` | No |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | Sí, al iniciar el GPS |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION` (plugin GPS) | No. Declaración de Play aprobada: "Uso compartido de la ubicación iniciado por el usuario" |
+| `POST_NOTIFICATIONS` | Sí, en el registro de push |
+| `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `SCHEDULE_EXACT_ALARM` (avisos locales) | No |
+
+No se pide `ACCESS_BACKGROUND_LOCATION`.
+
+### 4.4 Backend (Laravel 12, stancl, una base por flotilla)
+
+| Endpoint | Uso |
+|---|---|
+| `POST /t/{flotilla}/conductor/pedidos/{id}/aceptar` | Sin cambios de contrato. Bloqueo del conductor (§11.1, RN-31) |
+| `POST /t/{flotilla}/conductor/pedidos/{id}/estado` | El único que usan los botones. Bloqueo de fila e idempotencia (RN-30) |
+| `GET /t/{flotilla}/conductor/pedidos/activo` | Recuperación tras cerrar la app |
+| `GET /t/{flotilla}/conductor/me` y login | Agregan `navegacion_integrada` (§11.3) |
+| **Nuevo** `POST /t/{flotilla}/conductor/navegacion/solicitudes` | Autoriza y registra cada destino pedido al SDK (§11.4) |
+| **Nuevo** `PATCH /t/{flotilla}/conductor/navegacion/solicitudes/{id}` | Resultado de la ruta (`OK`, `NO_ROUTE_FOUND`, error) |
+
+Máquina de estados (`PedidoEstadoService::TRANSICIONES_CONDUCTOR`):
+
+```
+TOMADO → ARRIBADO → EN_CAMINO → ARRIBADO_A_ENTREGA → ENTREGADO
+                                                   ↘ EN_REGRESO → DEVUELTO   (contra entrega no pagado)
+```
+
+### 4.5 Hallazgo confirmado: cambio de estado sin bloqueo
+
+`Tenant\Conductor\PedidoController::cambiarEstado` (líneas 135–177):
+
+1. Lee el pedido por *route model binding*, **fuera** de la transacción.
+2. Valida la transición contra ese modelo en memoria.
+3. Abre la transacción y llama a `transicionar()` **sin `lockForUpdate`**.
+
+Dos peticiones que lleguen casi juntas leen el mismo estado y las dos pasan. Consecuencias reales:
+
+| Efecto | ¿Se duplica? | Por qué |
+|---|---|---|
+| Fila en `pedido_estados` y auditoría | **Sí** | `create` sin restricción |
+| Eventos de Reverb (`pedido.estado-cambiado`, `pedido.entregado`) y aviso al microservicio Go | **Sí** | Se difieren por cada `transicionar()` |
+| Transición incorrecta | **Sí** | "Cobré y entregué" + "El comprador no pagó" a la vez: el pedido queda `ENTREGADO` y luego `EN_REGRESO`, con la liquidación ya hecha |
+| `fecha_entrega`, resumen de ruta | Se reescriben | `calcularResumenRuta` corre dos veces |
+| Descuento de prepago del mismo pedido | No | `prepago_descontado` es un booleano del pedido |
+| Consumo de la flotilla y comisión | No | `firstOrCreate` sobre `UNIQUE(id_pedido)` |
+
+Dos hallazgos más del mismo tipo:
+
+- **`aceptar`** revisa `tienePedidoActivo()` **antes** de la transacción y bloquea el pedido, no
+  al conductor: dos aceptaciones simultáneas de pedidos **distintos** pueden dejarle dos envíos
+  activos.
+- **`liquidarConductor`** (Prepago) calcula `vendidos − consumidos` sin bloquear al conductor. Si el
+  caso anterior ocurre, dos entregas simultáneas pueden usar el mismo último viaje prepagado.
+
+Hoy lo frena solo `cambiosEnVuelo` en JavaScript, que no cubre reintentos tras perder la respuesta
+ni dos teléfonos con la misma sesión.
+
+---
+
+## 5. Google Navigation SDK: hechos verificados
+
+Consulta del 2026-12-04 en la documentación oficial (§20). Lo que no se pudo confirmar está marcado
+y se comprueba en la Etapa 1.
+
+### 5.1 Versión y compilación
+
+| Requisito | Documentación | Proyecto | Estado |
+|---|---|---|---|
+| Versión | 8.1.0 (4 nov 2026); 7.9.1 (25 nov 2026) en la línea 7 | — | D-02 |
+| Coordenada | `com.google.android.libraries.navigation:navigation:<versión>` | — | Nueva |
+| minSdk | Android 7 (API 24) desde 7.0.0 | 24 | ✓ |
+| targetSdk | API 36 o mayor | 36 | ✓ |
+| AGP / Gradle (8.x) | AGP 9.0.1 / Gradle 9.1.0 | 9.3.3 / 9.5.0 | ✓ |
+| compileSdk | La 8.0.0 subió el SDK a API 37. **No confirmado** si obliga a `compileSdk 37` | 36 | Verificar (P-01) |
+| Desugaring | `coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'` | No está | Nuevo |
+| Kotlin | Mínimo 2.3.0 desde la 7.7.0. AGP 9 trae Kotlin integrado | No hay Kotlin | Verificar (P-02) |
+| Maps SDK | "No se pueden usar el Navigation SDK y el Maps SDK en la misma app"; excluir `play-services-maps` de las dependencias transitivas | No se usa | ✓. **Regla permanente: nunca agregar `@capacitor/google-maps` ni `play-services-maps`** |
+| `play-services-location` | Sin mención de conflicto | 21.0.1 (plugin GPS) | Verificar (P-03) |
+| R8 | Problema conocido 586824094 con reglas *keep* en 7.9.0, 8.0.0 y 8.1.0 | `minifyEnabled false` | No aplica hoy |
+| Tamaño | La 8.0.0 redujo hasta 4.8 MB; **tamaño total no publicado** | AAB 8.3 MB | Medir (P-04) |
+| Clave | `com.google.android.geo.API_KEY` en el manifiesto, o `NavigationApi.setApiKey()` (7.6+) | — | §12 |
+
+### 5.2 Dispositivo
+
+- Google Play services instalado y activo, **2 GB de RAM o más**, OpenGL ES 2.0.
+- No hay declaración sobre Android Go ni gama baja. Se mide en la Etapa 1 (P-05).
+
+### 5.3 Permisos, ubicación y servicio en primer plano
+
+- Permiso en tiempo de ejecución: `ACCESS_FINE_LOCATION` (ya se pide).
+- **El manifiesto del SDK incluye `ACCESS_BACKGROUND_LOCATION`.** La guía recomienda pedir "Permitir
+  todo el tiempo". Sin ese permiso, desde Android 14 el SDK captura el `SecurityException` (desde la
+  5.4.0) y sigue navegando, con ubicación menos frecuente o precisa en segundo plano.
+- Al llamar `startGuidance()`, **el SDK muestra su propio aviso de navegación en un servicio en
+  primer plano**. Tipo de servicio y permisos que agrega al manifiesto: **no confirmados** (P-06).
+- `ForegroundServiceManager` permite compartir un aviso fijo entre servicios que lo usen.
+  `NavigationApi.initForegroundServiceManagerMessageAndIntent()` cambia el texto y el intent del
+  aviso. El servicio del plugin GPS actual no lo usa, así que **no se pueden unir** sin reescribirlo.
+- `Navigator.setTaskRemovedBehavior()`: por defecto (`CONTINUE_SERVICE`) la guía y su aviso **siguen
+  vivos al quitar la app de recientes**; `QUIT_SERVICE` los apaga (D-04).
+- El SDK usa su propia ubicación (ajustada a la calle; `RoadSnappedLocationProvider`). No se puede
+  apagar mientras guía.
+
+### 5.4 Componentes y ciclo de vida
+
+- Google recomienda **`NavigationFragment`**, que reenvía solo el ciclo de vida a su
+  `NavigationView`. `SupportNavigationFragment` está **obsoleto desde la 8.0.0**.
+- `Navigator` es único por proceso: `NavigationApi.getNavigator(activity, listener)` devuelve la
+  misma instancia. `getNavigator(application, …)` falla con `TERMS_NOT_ACCEPTED` si faltan los
+  términos.
+- `setDestinations` **reemplaza** los destinos anteriores. `stopGuidance()` **no** borra destinos.
+  Al terminar: `clearDestinations()` y `cleanup()`.
+- Navegar **sin mapa** es posible (destino + `startGuidance()` sin vista): siguen los eventos, la
+  hora estimada y la ubicación. Sirve de plan B si el mapa pesa demasiado en teléfonos económicos.
+- Sin conexión, el SDK conserva entre 15 y 20 minutos de datos de la ruta precargados.
+- Qué pasa con la navegación si Android mata el proceso: **no documentado**. Se asume que se pierde
+  (§8.7).
+
+### 5.5 Eventos
+
+| Evento | Uso en Moto Panda |
+|---|---|
+| `ArrivalListener.onArrival(ArrivalEvent)` | Señal **auxiliar** de llegada (§9). El criterio de Google (distancia) no está publicado |
+| `RouteChangedListener` | Métrica de recálculos (no se cobran) |
+| `RemainingTimeOrDistanceChangedListener` | Distancia restante para el panel |
+| Estado de la ruta (`RouteStatus`) | Resultado de cada solicitud, para métricas y cobro estimado |
+| `Simulator.simulateLocationsAlongExistingRoute()` | Pruebas sin pedir rutas nuevas (no se cobra) |
+
+### 5.6 Interfaz y políticas de uso
+
+- Uso comercial permitido. No se permite rutear vehículos pesados sin consentimiento.
+- **Términos**: el usuario debe aceptar los términos del Navigation SDK **una vez** antes de navegar.
+  `NavigationApi.showTermsAndConditionsDialog(activity, "Moto Panda", …)`,
+  `areTermsAccepted(application)` y `resetTermsAccepted()` (solo pruebas). La app debe recordar que
+  el conductor use su propio criterio y que es responsable de costos como casetas.
+- **Atribución**: no ocultar, tapar ni alterar el logotipo y la atribución de Google (16–19 dp, con
+  10 dp de margen arriba y a los lados y 5 dp abajo). Las licencias (`NOTICE.txt`, `LICENSES.txt`)
+  van en un menú propio o en "Acerca de".
+- **No tapar** la posición del conductor, las vueltas próximas, los carriles, la brújula ni la
+  interfaz de navegación. Sin animaciones que distraigan. Nada se pone encima del mapa sin una acción
+  del conductor.
+- Personalización permitida: `setCustomControl` (`SECONDARY_HEADER`, `BOTTOM_START_BELOW`,
+  `BOTTOM_END_BELOW`, `FOOTER` en vista previa), `setStylingOptions`, `setForceNightMode`,
+  `setEtaCardEnabled`, `setSpeedLimitIconEnabled`. No cambiar el tamaño de los componentes de Google
+  ni buscarlos con `findViewById`.
+- Voz: `setAudioGuidanceSettings` (`GuidanceMode.VOICE_ALERTS_AND_GUIDANCE`). Es la voz de Google, no
+  un asistente propio.
+- No se pueden guardar nombres de calles ni límites de velocidad fuera de la sesión de navegación.
+
+### 5.7 Cobertura en México
+
+Tabla oficial de cobertura (fila MX): manejo y ajuste a calles **sí**, **vehículos de dos ruedas
+sí**, tráfico sí, interrupciones en tiempo real sí, límites de velocidad no, semáforos y altos no.
+El nombre exacto del modo (`TravelMode.TWO_WHEELER`) se confirma en la Etapa 1 (P-07).
+
+---
+
+## 6. Alcance
+
+**Incluye:**
+
+- Navegación integrada opcional e independiente por tramo (recogida y entrega).
+- "Conozco el camino" con el GPS y la pantalla de hoy.
+- Maps y Waze externos como alternativa.
+- Detector de llegada (distancia, velocidad, precisión, antigüedad, permanencia) más la señal de
+  llegada del SDK.
+- Botones operativos en el panel de Vue, iguales en los dos modos.
+- Backend: bloqueo de fila, idempotencia, banderas (global, flotilla, conductor), autorización y
+  métricas de cada destino pedido.
+- Control de costos: límites, cuota diaria en Google Cloud, alertas de presupuesto.
+- Versión 1.6 en la rama `feature/smart-driver`.
+
+**No incluye (exclusión definitiva, confirmada por el dueño el 2026-12-04):**
+
+- `SYSTEM_ALERT_WINDOW`, `TYPE_APPLICATION_OVERLAY`, ventanas o burbujas flotantes, servicios de
+  accesibilidad, asistente de voz propio, `TextToSpeech`, sonidos propios.
+- Un navegador GPS propio ni rutas propias.
+- Un mapa en "Conozco el camino" (D-05).
+- Un segundo servicio de rastreo hacia Go/Laravel.
+- Lógica de negocio en Kotlin.
+- Cambios en la app de clientes. En el Panel, solo la pantalla mínima de banderas y métricas del
+  super administrador (D-12).
+- Deploy o publicación automáticos.
+
+---
+
+## 7. Flujo operativo
+
+### 7.1 Envío normal
+
+| Paso | Pantalla | Estado | Navegación |
+|---|---|---|---|
+| 1. Acepta | Tarjeta del envío | `PUBLICADO → TOMADO` | Nada se pide al SDK |
+| 2. Ve la recogida y dos botones: **Iniciar navegación** · **Conozco el camino** | Tarjeta | — | — |
+| 3a. Iniciar navegación | Mapa arriba, panel abajo | — | 1 solicitud (1 destino) |
+| 3b. Conozco el camino | Pantalla de hoy | — | Ninguna |
+| 4. Se detiene en la recogida (§9) | Panel: **Confirmar llegada** activo | — | Sigue |
+| 5. Confirma y espera al servidor | Panel: "Enviando…" | `TOMADO → ARRIBADO` | Se detiene la guía y se borran los destinos |
+| 6. **Paquete recogido** | Panel | `ARRIBADO → EN_CAMINO` | — |
+| 7. De nuevo **Iniciar navegación** · **Conozco el camino** | Tarjeta | — | Decisión nueva e independiente |
+| 8. Se detiene en la entrega | Panel: **Confirmar entrega** activo | — | Sigue |
+| 9. Confirma y espera al servidor | Panel | `EN_CAMINO → ARRIBADO_A_ENTREGA → ENTREGADO` (o solo el segundo) | Se detiene y se limpia |
+
+Toques operativos: aceptar, elegir modo (×2), confirmar llegada, paquete recogido, confirmar entrega.
+Los términos de Google se aceptan **una sola vez por teléfono**, la primera vez que toca "Iniciar
+navegación".
+
+### 7.2 Contra entrega
+
+En el paso 8 el panel muestra dos botones:
+
+- **Cobré $X y entregué** → `ENTREGADO` (reglas de hoy).
+- **El comprador no pagó** → `EN_REGRESO`, con la confirmación de hoy. El regreso vuelve a ofrecer
+  "Iniciar navegación" · "Conozco el camino" hacia el vendedor (tercer tramo, `REGRESO`).
+
+Mientras uno está en vuelo, los dos quedan desactivados.
+
+### 7.3 Navegación opcional
+
+- **RN-00 (obligatoria, confirmada por el dueño el 2026-12-04).** El conductor acepta o rechaza la
+  navegación integrada **por separado en cada tramo** (recogida, entrega y regreso). Ninguna elección
+  se arrastra al tramo siguiente ni se guarda como preferencia que la salte.
+- **RN-01.** Nada se pide al SDK antes de que el conductor toque "Iniciar navegación" en ese tramo.
+- **RN-02.** Se puede iniciar en cualquier momento del tramo, aunque antes eligiera "Conozco el
+  camino".
+- **RN-03.** "Detener navegación" quita el mapa y la guía, y **no** toca el envío. El destino se
+  conserva en el `Navigator` mientras siga el mismo tramo y el mismo proceso: reanudar es
+  `startGuidance()`, que no se cobra (verificar en P-08).
+- **RN-04.** Botones, estados y validaciones son los mismos con navegación o sin ella.
+- **RN-05.** Sin modales para elegir. La elección vive en botones de la tarjeta.
+- **RN-06.** Una cancelación, reasignación o cambio de destino desde el Panel detiene la guía y
+  borra los destinos.
+- **RN-07.** En la tarjeta, un enlace secundario "Abrir en Google Maps / Waze" conserva la
+  navegación externa de la 1.5.
+
+---
+
+## 8. Arquitectura
+
+### 8.1 Principio
+
+**Laravel decide, Vue orquesta y muestra los botones, Kotlin solo aloja el SDK.**
+
+```
+                 ┌──────────────────────── MainActivity (singleTask) ───────────────────────┐
+                 │  ┌──────────────── contenedor nativo (FrameLayout) ────────────────┐     │
+                 │  │  NavigationFragment (Google)  ◄── NavegacionPlugin.kt           │     │
+                 │  │  logotipo, vueltas, carriles, voz: sin tocar                    │     │
+                 │  └─────────────────────────────────────────────────────────────────┘     │
+                 │  ┌────────────── WebView (Capacitor + Vue) ────────────────────────┐     │
+                 │  │  Panel: destino · distancia · estado · botón principal          │     │
+                 │  │  useTripManagement ─► POST /pedidos/{id}/estado                 │     │
+                 │  │  useRealTracking ─► GPS ─► Go / Laravel (como hoy)              │     │
+                 │  │  evaluarLlegada() ◄── lecturas GPS + llegada del SDK            │     │
+                 │  └─────────────────────────────────────────────────────────────────┘     │
+                 └───────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Pantalla dividida, sin superposición**: el mapa ocupa la parte de arriba (≈ 65 %) y el WebView
+  se reduce a un panel abajo. Nada tapa la guía de Google (§5.6) y no se necesita un WebView
+  transparente sobre el mapa.
+- **Una sola actividad**: el `Navigator` vive en el proceso de Moto Panda; con los `configChanges`
+  actuales, girar el teléfono no recrea la actividad ni pide otra ruta.
+- **Alternativa evaluada y descartada**: una `NavigacionActivity` aparte. Duplicaría los botones en
+  nativo o los mandaría por el puente a una actividad en pausa, y complica volver de Ajustes, avisos y
+  recientes.
+
+### 8.2 `NavegacionPlugin` (Kotlin, API para JavaScript)
+
+| Método | Qué hace | ¿Se cobra? |
+|---|---|---|
+| `aptitud()` | `{ soportado, ramSuficiente, playServices, terminosAceptados, versionSdk }` | No |
+| `aceptarTerminos()` | `showTermsAndConditionsDialog` si faltan | No |
+| `iniciar({ solicitudId, idPedido, tramo, lat, lng, modo })` | Muestra el mapa, `setDestinations` **solo si** el tramo no tiene destino vivo, luego `startGuidance()` | **Sí**, 1 destino, solo si pide ruta |
+| `detener()` | `stopGuidance()`, oculta el mapa, conserva el destino | No |
+| `reanudar()` | Muestra el mapa y `startGuidance()` con el destino conservado | No (P-08) |
+| `terminarTramo()` | `stopGuidance()`, `clearDestinations()`, oculta el mapa | No |
+| `estado()` | Tramo, si guía, si hay destino vivo, solicitud en vuelo | No |
+| `alturaPanel(px)` | Ajusta cuánto ocupa el WebView | No |
+
+| Evento | Cuándo |
+|---|---|
+| `rutaLista` / `rutaFallida` | Resultado de `setDestinations` con su `RouteStatus` |
+| `llegadaSdk` | `onArrival` del SDK |
+| `distanciaRestante` | Cada 100 m o 60 s |
+| `terminosRechazados` | El conductor no aceptó |
+| `navegacionDetenida` | Por el conductor, por error del SDK o por el sistema |
+
+### 8.3 Ciclo de vida
+
+- `NavigationFragment` se agrega al contenedor con el `FragmentManager` de la actividad y se
+  encarga del ciclo de vida de su vista. `MainActivity` no reenvía nada a mano.
+- `getNavigator` se pide la primera vez que se necesita, nunca al abrir la app.
+- `setTaskRemovedBehavior` según D-04.
+- Al cerrar sesión, al terminar el envío o al cancelarse: `terminarTramo()` y, si no queda nada
+  pendiente, `cleanup()`.
+- El mapa se crea solo al iniciar navegación y se destruye al terminar el tramo: sin navegación no
+  hay costo de memoria.
+
+### 8.4 Comunicación Kotlin ↔ Vue
+
+- Vue → Kotlin: métodos del plugin (Capacitor `@PluginMethod`).
+- Kotlin → Vue: `notifyListeners` con `retainUntilConsumed` para que un evento no se pierda si el
+  WebView está ocupado.
+- Kotlin **no** conoce la máquina de estados, ni el token, ni los endpoints.
+
+### 8.5 GPS
+
+- **Rastreo**: el de hoy (`BackgroundLocation` + servicio en primer plano + Go). Sin cambios en los
+  dos modos.
+- El SDK usa su propia ubicación para guiar. Moto Panda **no** se suscribe a
+  `RoadSnappedLocationProvider` para rastrear: sería duplicar.
+- Durante la navegación hay **dos servicios en primer plano** (el del plugin GPS y el del SDK) y dos
+  avisos fijos. Se acepta en la 1.6; unificarlos exigiría reescribir el servicio del plugin (R-04).
+
+### 8.6 Aptitud del teléfono
+
+"Iniciar navegación" aparece solo si: bandera efectiva encendida (§11.3), Android ≥ 7, RAM total ≥
+1.8 GB (Android reporta menos de lo nominal) y `!isLowRamDevice()`, Google Play services disponible,
+OpenGL ES 2.0. Si no, la tarjeta muestra "Conozco el camino" y "Abrir en Google Maps / Waze".
+
+### 8.7 Recuperación
+
+| Situación | Qué pasa | ¿Pide ruta? |
+|---|---|---|
+| Girar, pantalla dividida, modo oscuro | La actividad no se recrea; el mapa se acomoda | No |
+| App en segundo plano y vuelve | El `Navigator` siguió; se muestra el mapa | No |
+| Vue se vuelve a montar | `estado()` dice que hay destino vivo; solo se muestra | No |
+| Doble toque en "Iniciar navegación" | El segundo toque se ignora (candado en Kotlin y botón desactivado) | No |
+| Sin internet | El SDK sigue con 15–20 min de ruta precargada; los botones fallan como hoy y se reintentan | No |
+| Sin GPS | El detector no activa los botones; queda la llegada manual de SPEC-039 (D-08) | No |
+| Android mató el proceso | Se reconstruye el envío desde el servidor. La navegación **no** se reanuda sola: se ofrece **Reanudar navegación** | Sí, solo si la toca |
+| Error del SDK o `rutaFallida` | Mensaje breve y "Abrir en Google Maps / Waze" | No |
+
+---
+
+## 9. Detección de llegada
+
+Función pura `evaluarLlegada()` en `src/utils/deteccionLlegada.js`, sin Vue ni Capacitor, probada con
+`node --test`. Se alimenta de las lecturas de `useRealTracking` **y de un reloj**: con
+`distanceFilter: 3` un conductor quieto no produce lecturas, pero la falta de lecturas **no** se toma
+como prueba de que está detenido.
+
+| Parámetro | Inicial | Ajustable desde el servidor |
+|---|---|---|
+| `radio_llegada_m` | 30 | Sí |
+| `velocidad_max_kmh` | 3 | Sí |
+| `permanencia_s` | 5 | Sí |
+| `precision_max_m` | 25 | Sí |
+| `antiguedad_max_s` | 15 | Sí |
+| `radio_salida_m` | 45 | Sí |
+| `velocidad_movimiento_kmh` | 8 | Sí |
+
+- **RN-10.** Una lectura cuenta si su precisión ≤ `precision_max_m`, su antigüedad ≤
+  `antiguedad_max_s`, está a ≤ `radio_llegada_m` del punto del tramo y no es simulada.
+- **RN-11.** Velocidad: la del GPS si viene; si no, la calculada con las dos últimas lecturas.
+- **RN-12.** Sin lecturas nuevas, la última vale solo mientras no pase de `antiguedad_max_s`. Pasado
+  ese tiempo, el estado es "desconocido", **no** "detenido".
+- **RN-13.** "Llegó" = lecturas que cuentan con velocidad < `velocidad_max_kmh` durante
+  `permanencia_s`.
+- **RN-14.** Sale de "llegó" al pasar de `radio_salida_m` o al superar `velocidad_movimiento_kmh`
+  durante 3 s.
+- **RN-15.** `llegadaSdk` **adelanta** el aviso visual ("Estás llegando") y puede contar como
+  cercanía si el GPS propio está viejo, pero **nunca** activa el botón por sí sola ni cambia un
+  estado.
+- **RN-16.** La detección **nunca** cambia el estado del pedido. Solo activa o desactiva botones.
+- **RN-17.** Laravel conserva sus validaciones. `forma_llegada` acepta `DETECTADA` (botón activado
+  por el detector) además de `BOTON` y `GEOCERCA`.
+- **RN-18.** En movimiento (> `velocidad_movimiento_kmh`) el panel queda compacto: destino y
+  distancia, sin botones grandes.
+
+---
+
+## 10. Costos y operaciones facturables
+
+### 10.1 Qué cobra Google
+
+SKU **Navigation Request** (Enterprise, ID `AF6D-A7B0-31CF`), **por destino incluido en la
+solicitud**.
+
+| Se cobra | No se cobra |
+|---|---|
+| `setDestination(...)` y `setDestinations(...)` con todas sus variantes | `startGuidance()` |
+| `Simulator.simulateLocationsAlongNewRoute(...)` | Recálculos por tráfico, cierres o desvío del conductor |
+| Resultado `OK`, `NO_ROUTE_FOUND` y `ROUTE_CANCELED` (otra solicitud más nueva la reemplazó) | `NETWORK_ERROR`, `QUOTA_CHECK_FAILED`, `LOCATION_DISABLED`, `LOCATION_UNKNOWN`, `WAYPOINT_ERROR`, `DUPLICATE_WAYPOINTS_ERROR`, `ROUTING_TIMEOUT` |
+| | `Simulator.simulateLocationsAlongExistingRoute(...)` |
+
+**No confirmado** (se asume lo más caro hasta medirlo): repetir `setDestinations` con el mismo
+destino **se cobra otra vez**; `stopGuidance` + `startGuidance` sobre el mismo destino no se cobra;
+mostrar el mapa sin destino no está en la tabla de precios.
+
+### 10.2 Precio (lista global, pago por uso)
+
+| Destinos al mes (cuenta de facturación) | USD por cada 1,000 |
+|---|---|
+| Primeros 1,000 | Gratis |
+| Hasta 100,000 | 25.00 |
+| 100,001–500,000 | 20.00 |
+| 500,001–1,000,000 | 15.00 |
+| 1,000,001–5,000,000 | 8.00 |
+| Más de 5,000,000 | 2.00 |
+
+No hay lista para México: aplica la global. La documentación aclara que el precio "depende del
+acuerdo de servicio" con Google Maps Platform (D-11).
+
+Ejemplos (un destino por tramo navegado):
+
+| Envíos al mes | Tramos con navegación | Destinos | Costo estimado |
+|---|---|---|---|
+| 1,000 | 50 % de 2 tramos | 1,000 | USD 0 |
+| 3,000 | 60 % | 3,600 | USD 65 |
+| 10,000 | 100 % | 20,000 | USD 475 |
+
+Fórmula interna: `max(0, destinos_mes − 1000) × 0.025` USD. Es una **estimación**; el cargo real es
+el del informe de facturación de Google Cloud (agrupado por SKU y por sufijo de la clave, con hasta
+48 h de retraso).
+
+### 10.3 Protección contra solicitudes evitables
+
+| Riesgo | Protección |
+|---|---|
+| Solicitud preventiva | RN-01: solo tras tocar "Iniciar navegación" |
+| Doble toque | Botón desactivado + candado en Kotlin por `(pedido, tramo)` + `solicitudId` idempotente en el servidor |
+| `ROUTE_CANCELED` cobrado por una segunda solicitud | Nunca hay dos `setDestinations` en vuelo |
+| Rotación o cambio de configuración | La actividad no se recrea (`configChanges`) |
+| Remontar componentes de Vue | `estado()` antes de pedir; con destino vivo, solo se muestra |
+| Detener y volver a navegar | `stopGuidance`/`startGuidance` sobre el destino conservado (RN-03) |
+| Recuperación tras cerrar la app | Nunca automática: botón "Reanudar navegación" |
+| Recálculo manual | No hay botón de recalcular; el SDK recalcula gratis |
+| Pruebas | Simulador solo con `simulateLocationsAlongExistingRoute` y solo en compilación de depuración |
+| Ambos destinos al aceptar | Prohibido: un destino por tramo, cuando el conductor lo pide |
+
+### 10.4 Límites y alertas
+
+| Capa | Mecanismo | Al alcanzarlo |
+|---|---|---|
+| Por tramo | Máx. 3 solicitudes (D-10) | "Abrir en Google Maps / Waze" |
+| Por conductor y día | Máx. 50 (D-10) | Igual |
+| Por flotilla y mes | `navegacion_limite_mensual` (nulo = sin tope, valor inicial) | Igual; aviso en la bitácora del Panel |
+| Global y mes | 3,000 en la beta, en la configuración central | Igual para todas las flotillas |
+| Google Cloud | **Cuota diaria** de Navigation SDK: 200 en la beta (tope duro; `QUOTA_CHECK_FAILED` no se cobra) | El SDK falla y la app ofrece Maps/Waze |
+| Google Cloud | Presupuesto con alertas al 50, 90 y 100 % (avisan, **no** detienen) | Correo al dueño de la cuenta |
+
+- **RN-20.** Un límite **solo** bloquea solicitudes nuevas. Nunca detiene una guía activa ni cambia
+  un envío.
+- **RN-21.** Si el servidor no responde la autorización, la app **no** pide la ruta y ofrece
+  Maps/Waze (falla cerrada en costo, abierta en operación).
+
+### 10.5 Métricas
+
+Tabla central `navegacion_solicitudes` (una sola, para poder sumar límites globales):
+
+| Campo | Uso |
+|---|---|
+| `id` (UUID que genera la app por toque) | Idempotencia |
+| `tenant_id`, `id_conductor`, `id_pedido`, `tramo` (`RECOGIDA`, `ENTREGA`, `REGRESO`) | Agrupación |
+| `motivo` (`INICIO`, `REANUDAR_TRAS_CIERRE`, `REINTENTO`) | Diagnóstico |
+| `autorizada`, `motivo_rechazo` | Límites y banderas |
+| `estado_ruta` (`RouteStatus`) y `facturable_estimado` | Cobro estimado |
+| `error`, `version_app`, `creada_en`, `resuelta_en` | Errores y reintentos |
+
+Más, en `pedido_estados` de cada flotilla, el modo con que se hizo cada tramo (`SDK`, `CONOZCO`,
+`EXTERNO`) para medir el uso de la navegación convencional. Ninguna métrica guarda nombres de calles
+ni datos de la ruta (§5.6).
+
+---
+
+## 11. Backend
+
+### 11.1 Concurrencia e idempotencia (Etapa 2)
+
+- **RN-30.** `cambiarEstado`: dentro de `DB::transaction`, releer con
+  `Pedido::lockForUpdate()->findOrFail()`, verificar propiedad y validar la transición **sobre la
+  fila bloqueada**.
+- **RN-31.** `aceptar`: bloquear también la fila del conductor y revisar `tienePedidoActivo()`
+  **dentro** de la transacción.
+- **RN-32.** **Idempotencia**: si la fila bloqueada ya está en el estado pedido y la última fila de
+  `pedido_estados` es de este conductor con ese `estado_nuevo` (ventana de 10 min), responde 200 con
+  el pedido **sin efectos**. Cubre el reintento tras perder la respuesta. Una transición distinta e
+  inválida sigue en 422.
+- **RN-33.** `liquidarConductor` (Prepago) calcula el saldo con el conductor bloqueado.
+- **RN-34.** Sin cambios en la forma de las respuestas: la 1.5 sigue funcionando. Con RN-32, un doble
+  toque de la 1.5 recibe 200 en vez de 422.
+- **RN-35.** Opcional: encabezado `Idempotency-Key` desde la 1.6. No es necesario si RN-32 basta (se
+  decide en la Etapa 2).
+
+### 11.2 Validaciones nuevas
+
+- `forma_llegada` acepta `DETECTADA`.
+- `modo_tramo` opcional (`SDK`, `CONOZCO`, `EXTERNO`) guardado en `pedido_estados`.
+- `llegada_detectada_en` opcional (fecha y hora en que el detector vio al conductor detenido en el
+  punto), guardado en `pedido_estados` (columna nula nueva). Mide la espera en la puerta aunque el
+  estado cambie al confirmar (D-07).
+
+### 11.3 Banderas
+
+| Nivel | Dónde | Valor por defecto |
+|---|---|---|
+| Global | Tabla central de configuración (nueva, clave-valor) `navegacion_integrada` | Apagada |
+| Flotilla | `configuracion_tenant.navegacion_integrada` | Apagada |
+| Conductor | `conductores.navegacion_integrada` (nulo = hereda, 0 = no, 1 = sí) | Nulo (D-09) |
+| Versión | Solo `X-App-Version` ≥ 7 | — |
+
+- **RN-40.** Efectiva = global ∧ (valor del conductor si no es nulo; si es nulo, el de la flotilla) ∧
+  versión ∧ teléfono apto (D-09). El global apagado gana siempre. Viaja en `GET /conductor/me` y en
+  el login como `navegacion_integrada: { activa, parametros_llegada, modo_viaje }`. La 1.5 lo ignora.
+- **RN-41.** Se vuelve a evaluar **en cada autorización** (§11.4): apagarla surte efecto al
+  siguiente toque, sin publicar APK.
+- **RN-42.** Apagar una bandera no detiene una guía activa ni cambia envíos: solo impide nuevas
+  solicitudes.
+
+### 11.4 Autorización de cada destino
+
+`POST /t/{flotilla}/conductor/navegacion/solicitudes` `{ id, id_pedido, tramo, motivo }`:
+
+1. Verifica que el pedido sea del conductor y que el tramo corresponda al estado (recogida en
+   `TOMADO`, entrega en `EN_CAMINO`, regreso en `EN_REGRESO`).
+2. Revisa banderas y límites con bloqueo del contador.
+3. Registra la fila (idempotente por `id`) y responde `{ autorizada, motivo_rechazo, destino }`.
+
+`PATCH …/solicitudes/{id}` guarda el `RouteStatus` que devolvió el SDK.
+
+El destino (coordenadas) sale del servidor, no del WebView.
+
+---
+
+## 12. Requisitos de Google Cloud
+
+1. Proyecto con facturación activa (D-11: proyecto propio para navegación o el de Firebase).
+2. Habilitar `navigationsdk.googleapis.com`.
+3. Clave **restringida**:
+   - Por app Android: `com.pandaconnect.delivery` + SHA-1 de la llave de **Play App Signing**, de la
+     llave de subida y de la de depuración.
+   - Por API: solo "Navigation SDK for Android".
+   - Una clave solo para esto, para ver su costo por sufijo en el informe de facturación.
+4. La clave va en el APK (es inevitable); su protección es la restricción. Se inyecta en la
+   compilación desde `local.properties` o el Secrets Gradle Plugin, **nunca en git**.
+5. Cuota diaria de Navigation SDK (§10.4).
+6. Presupuesto con alertas al 50, 90 y 100 %.
+7. Confirmar en la consola que la cuenta puede usar el Navigation SDK con pago por uso: la página de
+   precios lo lista así, pero también dice que depende del acuerdo con Google (P-09).
+
+## 13. Requisitos de Google Play
+
+| Tema | Acción |
+|---|---|
+| Versión | `versionCode 7`, `versionName "1.6"`. Mismo `applicationId`, misma llave de subida |
+| Nivel de API | targetSdk 36 (ver P-01 si el SDK exige 37) |
+| Ubicación en segundo plano | Quitar `ACCESS_BACKGROUND_LOCATION` (recomendado, D-03). Si se conserva, hay declaración nueva con video y revisión más estricta |
+| Servicio en primer plano | Revisar en el manifiesto final el servicio del SDK y su tipo (P-06). Si es `location`, actualizar la declaración existente: navegación iniciada por el conductor, con video nuevo |
+| Declaración de propósito de ubicación | La nota de la 8.0.0 pide declarar "Navigation". Verificar en Play Console |
+| Seguridad de los datos | La ubicación precisa también se comparte con Google para navegar. Actualizar el formulario y la política de privacidad (motopanda.mx/privacidad) |
+| Términos y licencias | Diálogo de términos de Google; pantalla "Licencias" en Perfil |
+| Prueba cerrada | La 1.6 pasa por prueba cerrada (12 testers × 14 días con la cuenta personal), igual que la 1.5 |
+| APKs instaladas a mano | No se actualizan desde Play (Play App Signing). Siguen con su versión y el servidor las atiende igual |
+
+## 14. Permisos y experiencia de usuario
+
+- **RN-50.** No se pide ningún permiso nuevo al conductor. `ACCESS_FINE_LOCATION` y
+  `POST_NOTIFICATIONS` ya se piden.
+- **RN-51.** Los términos de Google se muestran solo la primera vez que el conductor toca "Iniciar
+  navegación". Si no acepta, se le ofrece "Conozco el camino" y Maps/Waze, y no se vuelve a mostrar
+  hasta que toque otra vez.
+- **RN-52.** Voz: la de Google con sus controles. Encendida por defecto (D-13).
+- **RN-53.** Modo de viaje: dos ruedas para todas las flotillas (D-06).
+- **RN-54.** Diseño: colores y tipografía de Moto Panda en el panel; el mapa de Google sin
+  alteraciones; `setForceNightMode(AUTO)`.
+- **RN-55.** En movimiento: panel compacto, sin botones grandes ni preguntas.
+
+---
+
+## 15. Protección de la versión 1.5
+
+1. Etiquetar `05411ac` en `panda_expess` como `app-v1.5-vc6` (D-01).
+2. Antes de abrir la rama, decidir qué pasa con los 4 cambios sin commit de `spec-040` (son
+   correcciones de la 1.5, D-15).
+3. Rama `feature/smart-driver` en `panda_expess` y en `inDriver`, desde `spec-040`.
+4. Sin cambios en `applicationId`, firma, claves ni contratos de endpoints.
+5. Todo lo nuevo del backend es aditivo: columnas nulas, tablas nuevas, endpoints nuevos.
+6. Pruebas de regresión con la 1.5 (`versionCode 6`) contra el backend nuevo en cada etapa que toque
+   Laravel.
+7. La PWA (navegador) no carga el plugin: `aptitud()` responde "no soportado" y queda el flujo de hoy.
+
+---
+
+## 16. Riesgos
+
+| # | Riesgo | Mitigación |
+|---|---|---|
+| R-01 | Costos fuera de control | §10.3, §10.4, cuota diaria como tope duro, bandera global |
+| R-02 | Teléfonos económicos lentos o con poca memoria (mapa + WebView) | §8.6; medir en la Etapa 1; plan B: guía sin mapa (§5.4) |
+| R-03 | El SDK exige `compileSdk 37` o choca con Capacitor 8 | P-01; usar la línea 7.9.x |
+| R-04 | Dos avisos fijos durante la navegación | Aceptado en 1.6; texto del aviso de Google con `initForegroundServiceManagerMessageAndIntent` |
+| R-05 | Google Play pide declaraciones nuevas y retrasa la beta | Quitar ubicación en segundo plano; revisar el manifiesto final en la Etapa 1 |
+| R-06 | Android mata el proceso: se pierden GPS y navegación | Existe hoy. Reanudar con un toque; `QUIT_SERVICE` para no dejar una guía huérfana |
+| R-07 | El tamaño de la app crece mucho | Medir en la Etapa 1; Play entrega por dispositivo |
+| R-08 | Falsas llegadas (semáforos) | Permanencia, histéresis, precisión; parámetros desde el servidor |
+| R-09 | Operaciones duplicadas | §11.1 en el servidor + candados en el cliente |
+| R-10 | Sin acceso al Navigation SDK por tipo de cuenta | P-09 en la Etapa 1; Maps/Waze siguen |
+| R-11 | Conflicto con `play-services-location` o Firebase | P-03 |
+| R-12 | La 1.5 no está en Play como se cree | D-01 antes de la Etapa 1 |
+
+## 17. Decisiones pendientes
+
+| # | Pregunta | Recomendación |
+|---|---|---|
+| D-01 | En Play está la 5 (1.4); la 6 (1.5) nunca se subió y sus avisos no funcionan sin las correcciones de D-15. ¿Qué versión se protege y qué número lleva la 1.5 corregida? | Etiquetar `d8deb00` (`app-v1.4-vc5`, la publicada) y `05411ac` (`app-v1.5-vc6-sin-publicar`). Compilar la 1.5 **con** las correcciones como `versionCode 6`, probarla en un teléfono y subirla a la prueba cerrada. La 1.6 sigue siendo la 7. **Aprobada por el dueño (opción A) el 2026-12-04; sin ejecutar** |
+| D-02 | ¿SDK 8.1.0 o 7.9.1? | 8.1.0 si compila con `compileSdk 36`; si no, 7.9.1. **Aprobada (opción A) el 2026-12-04**: se decide con P-01 en la Etapa 1, sin subir la app al nivel 37 |
+| D-03 | ¿Quitar `ACCESS_BACKGROUND_LOCATION` del manifiesto? | **Sí.** La guía va con la app al frente y el rastreo ya tiene su servicio. **No autorizado todavía**: antes se hace la prueba P-10 |
+| D-04 | `setTaskRemovedBehavior` | `QUIT_SERVICE`: si Moto Panda se cierra, que no siga una guía sin rastreo. **Aprobada (opción A) el 2026-12-04**; reanudar siempre con un toque, nunca solo |
+| D-05 | ¿"Conozco el camino" muestra mapa? | **No.** No hay mapa en la app y el Maps SDK es incompatible. **Aprobada (opción A) el 2026-12-04**; se revisa la opción B solo si la beta lo pide y tras medir su costo |
+| D-06 | Modo de viaje | Dos ruedas para todos (`vehiculos` no tiene tipo). Bandera por flotilla si algún día hay autos. **Aprobada (opción A) el 2026-12-04**: `configuracion_tenant.navegacion_modo_viaje` = `DOS_RUEDAS` por defecto, `AUTO` posible |
+| D-07 | ¿La geocerca de 20 m sigue pasando sola a `ARRIBADO_A_ENTREGA` en la 1.6? | No en la 1.6: "Confirmar entrega" hace las dos transiciones. La 1.5 sigue igual. **Aprobada (opción A) el 2026-12-04**, con `llegada_detectada_en` (§11.2). El aviso "Llegaste a la entrega" de SPEC-040 sale por el detector |
+| D-08 | ¿Se conserva "Ya llegué" a cualquier distancia (SPEC-039) cuando el detector no puede validar? | Sí, como acción secundaria con confirmación. **Aprobada (opción A) el 2026-12-04**: enlace "¿Ya llegaste y no se activa?", igual en los dos modos, registrado como `BOTON` (manual) frente a `DETECTADA` |
+| D-09 | Bandera por conductor | En la beta, solo conductores marcados; después, hereda de la flotilla. **Aprobada (opción A) el 2026-12-04**: nulo = igual que su flotilla, 1 = sí, 0 = no. En la beta la flotilla queda apagada y los conductores de prueba en 1. Efectiva = global ∧ (conductor ?? flotilla) |
+| D-10 | Límites iniciales | **Aprobada (opción A) el 2026-12-04**: 3 por tramo, 50 por conductor al día, flotilla sin tope al inicio (configurable), global 3,000 al mes en la beta (≤ USD 50), cuota de Google Cloud de 200 al día en la beta. Todos ajustables desde el servidor; se puede pasar a "sin topes" (opción C) sin publicar app, conservando la cuota diaria de Google |
+| D-11 | ¿Qué proyecto y cuenta de facturación de Google Cloud? | Proyecto propio "Moto Panda Navegación" con clave única. **Aprobada (opción A) el 2026-12-04**: separado del proyecto de Firebase (no pasar Firebase a Blaze); lo crea el dueño siguiendo §12 |
+| D-12 | ¿Pantalla de banderas y métricas en el Panel? | Mínima, solo super administrador, en la Etapa 8. **Aprobada (opción A) el 2026-12-04**: tablero del super administrador (interruptor global, tope y gasto estimado del mes) y ficha de flotilla (`DetalleTenantView`: interruptor, tope, conductores con su interruptor y sus rutas). Antes de la Etapa 8, los interruptores se cambian en la base de datos a pedido del dueño. Las flotillas no ven ni controlan nada (opción C, futura) |
+| D-13 | ¿Voz encendida por defecto? | Sí, con el control de Google para silenciar. **Aprobada (opción A) el 2026-12-04**: `VOICE_ALERTS_AND_GUIDANCE`; el tutorial recomienda audífonos o bocina en el casco; en la Etapa 1 se comprueba si el silencio se conserva entre viajes |
+| D-14 | ¿Presupuesto de la prueba de concepto? | ≤ 50 destinos reales (dentro de los 1,000 gratis); el resto con el simulador sobre ruta existente. **Aprobada (opción A) el 2026-12-04**, con las condiciones de la Etapa 1 ("Condiciones del dueño") |
+| D-15 | Las correcciones sin commit de `spec-040` (4 archivos modificados y 1 prueba nueva: Maps sin "¿Quieres salir de la navegación?", avisos de llegada que nunca salían, avisos que pedían alarma exacta) | Dos commits en `spec-040`, sin descartar ninguna; la rama nueva parte de ahí. Pruebas verdes el 2026-12-04: 103 de JavaScript y 8 de Android. **Aprobada (opción A) el 2026-12-04; sin ejecutar**: commit 1 = Maps (`NavAppsPlugin.java` + prueba), commit 2 = avisos (`avisosViaje.js`, `avisosViaje.test.js`, `package.json`). Prueba en teléfono antes de subir la 1.5 (junto con P-10) |
+| D-16 | Nombre de la rama: el encargo pide `feature/smart-driver`; el repositorio usa `spec-0XX` | `feature/smart-driver`, como pide el encargo. **Aprobada (opción A) el 2026-12-04**: en `panda_expess` e `inDriver`, desde `spec-040` después de los commits de D-15 |
+
+---
+
+## 18. Plan por etapas
+
+Cada etapa: autorización previa, commit propio, sin deploy ni publicación. No se avanza sola a la
+siguiente.
+
+### Etapa 0 — Auditoría y SPEC *(esta)*
+
+- **Archivos:** `specs/tenant/041-smart-driver.md`.
+- **Criterios:** spec actualizada; decisiones listadas; sin código funcional.
+- **Rollback:** restaurar la versión 0.1 desde el historial del editor (la spec aún no está en git).
+
+### Etapa 1 — Prueba de concepto
+
+- **Objetivo:** probar el SDK dentro de la `MainActivity` de Capacitor con destinos de prueba, sin
+  operaciones de negocio.
+- **Archivos:** `android/app/build.gradle`, `android/build.gradle`, `variables.gradle`,
+  `AndroidManifest.xml`, `MainActivity.java`, nuevo `…/navegacion/NavegacionPlugin.kt`,
+  `res/layout/activity_main.xml` (contenedor), una pantalla de prueba en Vue oculta tras la bandera.
+- **Verifica:** P-01 a P-09 (§19), mapa visible, iniciar, cambiar destino, detener, reanudar sin
+  cobro, botón propio, rotación sin nueva solicitud, memoria y batería en un teléfono de 2 GB y uno
+  de gama media, manifiesto final y tamaño del AAB.
+- **Criterios:** compila con Capacitor 8; navega en dos teléfonos; el manifiesto final solo agrega lo
+  aceptado; ≤ 50 destinos facturables en total; informe con medidas.
+- **Riesgos:** R-02, R-03, R-07, R-10, R-11.
+- **Condiciones del dueño (D-14, 2026-12-04):**
+  1. Antes de la primera ruta, verificar en Google Cloud la facturación, que el SDK esté habilitado,
+     la cuota diaria y que la cuota gratuita del mes esté disponible.
+  2. Máximo **50 rutas reales** en toda la prueba; todo lo demás con el simulador sobre una ruta ya
+     pedida, siempre que sea técnicamente posible.
+  3. La app de prueba es independiente de la app de Play: otro paquete, no la reemplaza.
+  4. No toca pedidos, conductores, créditos ni flotillas reales.
+  5. Cada ruta pedida queda registrada (número, fecha y hora, destino, propósito, resultado) en el
+     teléfono y en el informe de la etapa; un candado en la app impide pedir la ruta 51.
+  6. Al llegar a 50 se detienen las pruebas con rutas reales.
+  7. Sin voz ni sonidos propios de Moto Panda (solo la voz de Google).
+  8. La pantalla de prueba respeta la elección por tramo: nada se pide sin tocar "Iniciar navegación".
+  9. Para las pruebas en la calle, instrucciones paso a paso para el dueño con los resultados a
+     observar.
+- **Aislamiento (obligatorio):** compilación de depuración con `applicationIdSuffix ".poc"`
+  (se instala junto a la 1.5 sin reemplazarla); pantalla de prueba accesible solo en esa
+  compilación, sin iniciar sesión y **sin llamar a ningún endpoint de Laravel ni a Go**; destinos
+  fijos de prueba; nada se sube a Play ni se despliega. El único efecto fuera del teléfono son los
+  destinos cobrados por Google (≤ 50, dentro de los 1,000 gratis).
+- **Rollback:** la rama no se fusiona; la 1.5 no cambia.
+
+### Etapa 2 — Protección del backend
+
+- **Objetivo:** RN-30 a RN-35.
+- **Archivos:** `Tenant/Conductor/PedidoController.php`, `PedidoEstadoService.php`, pruebas Pest.
+- **Pruebas:** dos `cambiarEstado` concurrentes (una transición, una fila, un evento); reintento con
+  el mismo estado responde 200 sin efectos; `ENTREGADO` + `EN_REGRESO` simultáneos (solo uno);
+  aceptación doble de dos pedidos; regresión de la 1.5.
+- **Criterios:** pruebas verdes; ninguna respuesta cambia de forma.
+- **Rollback:** revertir el commit; sin migraciones.
+
+### Etapa 3 — Puente Kotlin y Capacitor
+
+- **Objetivo:** API completa de §8.2 y ciclo de vida de §8.3.
+- **Archivos:** `NavegacionPlugin.kt` y clases de apoyo, `src/services/navegacion/Navegacion.js`
+  (envoltura; en navegador no hace nada), pruebas JVM y de `node --test`.
+- **Pruebas:** candado de solicitud; `estado()` evita solicitudes al remontar; eventos retenidos.
+- **Criterios:** ninguna ruta se pide sin llamada explícita; la PWA sin errores.
+- **Rollback:** bandera apagada; revertir commit.
+
+### Etapa 4 — Navegación opcional
+
+- **Objetivo:** "Iniciar navegación" y "Conozco el camino" por tramo; detener y reanudar; términos;
+  autorización mínima del servidor (§11.4) y bandera efectiva (§11.3), para que ningún conductor real
+  use el SDK sin registro.
+- **Archivos:** `ActiveTripCard.vue`, `useTripNavigation.js`, `stores/trip.js`, migraciones aditivas,
+  controlador nuevo de navegación, `AuthController.php`.
+- **Criterios:** cada tramo decide por separado; detener no cambia el envío; RN-01 a RN-07.
+- **Rollback:** bandera global apagada.
+
+### Etapa 5 — Interfaz del conductor
+
+- **Objetivo:** pantalla dividida, panel compacto y expandido, estilos de Moto Panda, licencias.
+- **Criterios:** nada tapa la guía ni el logotipo de Google; panel compacto en movimiento; legible en
+  pantallas de 5".
+- **Rollback:** bandera apagada.
+
+### Etapa 6 — Detección de llegada
+
+- **Objetivo:** `deteccionLlegada.js` + `llegadaSdk` (§9).
+- **Pruebas:** llega a 30 m detenido 5 s; no llega con precisión de 40 m, lectura vieja, 35 m,
+  10 km/h ni ubicación simulada; sin lecturas no se toma como detenido; histéresis; señal del SDK
+  sola no activa el botón.
+- **Rollback:** parámetros desde el servidor o bandera.
+
+### Etapa 7 — Botones operativos
+
+- **Objetivo:** Confirmar llegada, Paquete recogido, Confirmar entrega, Cobré y entregué, El comprador
+  no pagó, con espera del servidor; D-07 y D-08.
+- **Criterios:** ninguna etapa avanza sin respuesta del servidor; los dos modos usan los mismos
+  botones.
+- **Rollback:** bandera; la 1.5 sigue igual.
+
+### Etapa 8 — Control de costos
+
+- **Objetivo:** límites (§10.4), métricas (§10.5), pantalla mínima del Panel (D-12), cuota y
+  presupuesto en Google Cloud (configuración manual del dueño).
+- **Criterios:** un límite alcanzado ofrece Maps/Waze sin cortar una guía; las métricas cuadran con
+  el informe de Google en ± 5 % a las 48 h.
+- **Rollback:** bandera global.
+
+### Etapa 9 — Estabilidad y recuperación
+
+- **Casos:** sin internet, sin GPS, suspensión, proceso muerto, quitar de recientes, errores del SDK,
+  rotación, pantalla dividida, modo oscuro, cancelación desde el Panel, doble toque.
+- **Criterios:** tabla §8.7 cumplida; ninguna solicitud extra en el registro.
+
+### Etapa 10 — Regresión
+
+- **Verifica:** Laravel (Pest completo), Reverb, microservicio Go, PWA, Android 1.5 y 1.6 contra el
+  mismo backend, flotillas reales con la bandera apagada.
+- **Criterios:** sin cambios de comportamiento con la bandera apagada.
+
+### Etapa 11 — Beta y Google Play
+
+- **Objetivo:** APK y AAB 1.6 (7), bandera solo para los conductores de la beta, 12 conductores en la
+  prueba cerrada, declaraciones de §13.
+- **Criterios:** Play acepta la versión; 14 días sin incidencias graves; costo real dentro del
+  presupuesto.
+- **Rollback:** pausar el lanzamiento en Play y apagar la bandera global; Play no permite bajar el
+  `versionCode`.
+
+## 19. Pruebas de la Etapa 1 (pendientes de confirmar)
+
+| # | Qué se verifica |
+|---|---|
+| P-01 | ¿La 8.1.0 compila con `compileSdk 36`? |
+| P-02 | ¿Kotlin compila con el soporte integrado de AGP 9 sin plugin aparte? Versión de Kotlin |
+| P-03 | Conflictos con `play-services-location 21.0.1` y Firebase Messaging |
+| P-04 | Aumento del AAB y del APK instalado |
+| P-05 | Memoria, cuadros por segundo y batería en un teléfono de 2 GB |
+| P-06 | Servicio en primer plano del SDK, su tipo y permisos en el manifiesto final |
+| P-07 | Nombre del modo de dos ruedas y que funcione en Celaya |
+| P-08 | Que `stopGuidance` + `startGuidance` sobre el mismo destino no genere un cargo (contador de la consola) |
+| P-09 | Que la cuenta de Google Cloud pueda habilitar y usar el SDK con pago por uso |
+| P-10 | **Antes de decidir D-03.** Con la 1.5 (que hoy no tiene `ACCESS_BACKGROUND_LOCATION`), el rastreo hacia Go sigue con pantalla apagada, app minimizada y Maps/Waze al frente durante 20 min. Después, lo mismo con la compilación de prueba, el SDK guiando y el permiso quitado |
+
+## 20. Fuentes consultadas (2026-12-04)
+
+- Navigation SDK for Android: https://developers.google.com/maps/documentation/navigation/android-sdk
+- Configuración del proyecto: https://developers.google.com/maps/documentation/navigation/android-sdk/set-up-project
+- Android Studio y versiones: https://developers.google.com/maps/documentation/navigation/android-sdk/android-studio-setup
+- Notas de versión: https://developers.google.com/maps/documentation/navigation/android-sdk/release-notes
+- Clave de API: https://developers.google.com/maps/documentation/navigation/android-sdk/get-api-key
+- Ruta y términos: https://developers.google.com/maps/documentation/navigation/android-sdk/route
+- Eventos: https://developers.google.com/maps/documentation/navigation/android-sdk/events
+- Controles: https://developers.google.com/maps/documentation/navigation/android-sdk/controls
+- Diseño personalizado: https://developers.google.com/maps/documentation/navigation/android-sdk/customize-layout
+- Buenas prácticas con el mapa: https://developers.google.com/maps/documentation/navigation/android-sdk/nav-map-interactions-best-practices
+- Limpieza de instancias: https://developers.google.com/maps/documentation/navigation/android-sdk/instance-cleanup-best-practices
+- Ubicación en segundo plano: https://developers.google.com/maps/documentation/navigation/android-sdk/background-location-usage
+- Energía: https://developers.google.com/maps/documentation/navigation/android-sdk/optimize-power
+- Políticas: https://developers.google.com/maps/documentation/navigation/android-sdk/policies
+- Preguntas frecuentes: https://developers.google.com/maps/documentation/navigation/android-sdk/faq
+- Cobertura: https://developers.google.com/maps/documentation/navigation/android-sdk/coverage-nav-sdk
+- Precios: https://developers.google.com/maps/documentation/navigation/android-sdk/pricing
+- Lista de precios: https://developers.google.com/maps/billing-and-pricing/pricing
+- SKU: https://developers.google.com/maps/billing-and-pricing/sku-details/routes
+- Control de costos: https://developers.google.com/maps/billing-and-pricing/manage-costs
+- Referencia `NavigationApi`, `Navigator`, `ForegroundServiceManager`:
+  https://developers.google.com/maps/documentation/navigation/android-sdk/reference/com/google/android/libraries/navigation/NavigationApi
