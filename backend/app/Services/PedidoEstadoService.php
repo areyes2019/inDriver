@@ -490,6 +490,11 @@ class PedidoEstadoService
             return;
         }
 
+        // Con el conductor bloqueado, dos entregas simultáneas suyas no pueden contar el mismo
+        // último viaje prepagado (spec tenant/041, RN-33). Va después del bloqueo del pedido, el
+        // mismo orden que `aceptar`.
+        Conductor::query()->lockForUpdate()->find($pedido->id_conductor);
+
         $vendidos = VentaViajeConductor::where('id_conductor', $pedido->id_conductor)->sum('cantidad_viajes');
         // Con los envíos de prueba antiguos: también descontaron saldo (ver `pedidosParaSaldo()`).
         $consumidos = Pedido::withoutGlobalScope(OcultarEnviosDePrueba::class)

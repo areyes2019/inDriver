@@ -6,6 +6,7 @@ use App\Events\Tenant\PedidoDisponible;
 use App\Events\Tenant\PedidoEntregado;
 use App\Events\Tenant\PedidoYaTomado;
 use App\Models\Tenant;
+use App\Models\Tenant\Auditoria;
 use App\Models\Tenant\ComisionConductor;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorEstado;
@@ -399,6 +400,88 @@ it("rejects a conductor changing another conductor's pedido", function () {
     $this->withHeader('Authorization', "Bearer {$token}")
         ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", ['estado' => 'ARRIBADO'])
         ->assertForbidden();
+});
+
+it('answers a repeated accept from the same conductor without accepting it twice (spec tenant/041, RN-36)', function () {
+    Event::fake([PedidoYaTomado::class]);
+
+    $tenant = conductorAppTenant();
+    conductorAppConfigurar($tenant);
+    conductorAppCrear($tenant);
+    $token = conductorAppToken('beto@cafeluna.com', 'Password123!');
+    $pedido = conductorAppPedidoPublicado($tenant);
+
+    foreach ([1, 2] as $intento) {
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/aceptar")
+            ->assertOk()
+            ->assertJsonPath('estado', 'TOMADO');
+    }
+
+    Event::assertDispatchedTimes(PedidoYaTomado::class, 1);
+
+    tenancy()->initialize($tenant);
+    expect(Auditoria::where('descripcion', 'like', 'El conductor aceptó%')->count())->toBe(1);
+    tenancy()->end();
+});
+
+it('answers a repeated state change from the same conductor without repeating its effects (spec tenant/041, RN-32)', function () {
+    Event::fake([PedidoEntregado::class]);
+
+    ['tenant' => $tenant, 'pedido' => $pedido, 'token' => $token] = conductorAppPedidoEn('ARRIBADO_A_ENTREGA');
+
+    foreach ([1, 2] as $intento) {
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", ['estado' => 'ENTREGADO'])
+            ->assertOk()
+            ->assertJsonPath('estado', 'ENTREGADO');
+    }
+
+    Event::assertDispatchedTimes(PedidoEntregado::class, 1);
+
+    tenancy()->initialize($tenant);
+    expect(PedidoEstado::count())->toBe(1)
+        ->and(Auditoria::where('descripcion', 'like', 'Cambio de estado%')->count())->toBe(1);
+    tenancy()->end();
+});
+
+it('rejects repeating a state change once the retry window is over (spec tenant/041, RN-32)', function () {
+    ['pedido' => $pedido, 'token' => $token] = conductorAppPedidoEn('TOMADO');
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", ['estado' => 'ARRIBADO'])
+        ->assertOk();
+
+    $this->travel(11)->minutes();
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", ['estado' => 'ARRIBADO'])
+        ->assertUnprocessable();
+});
+
+it('rejects the current state when this conductor did not set it (spec tenant/041, RN-32)', function () {
+    ['pedido' => $pedido, 'token' => $token] = conductorAppPedidoEn('ARRIBADO');
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", ['estado' => 'ARRIBADO'])
+        ->assertUnprocessable();
+});
+
+it('lets only the first of ENTREGADO and EN_REGRESO through (spec tenant/041, RN-30)', function () {
+    ['tenant' => $tenant, 'pedido' => $pedido, 'token' => $token] = conductorAppPedidoEn('ARRIBADO_A_ENTREGA');
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", ['estado' => 'ENTREGADO'])
+        ->assertOk();
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/estado", ['estado' => 'EN_REGRESO'])
+        ->assertUnprocessable();
+
+    tenancy()->initialize($tenant);
+    expect($pedido->fresh()->estado)->toBe('ENTREGADO')
+        ->and(PedidoEstado::count())->toBe(1);
+    tenancy()->end();
 });
 
 /**

@@ -24,6 +24,9 @@ use Illuminate\Validation\ValidationException;
 
 class PedidoController extends Controller
 {
+    /** Hasta cuánto después de un cambio de estado su repetición se toma como reintento (spec tenant/041, RN-32). */
+    private const VENTANA_REINTENTO_MINUTOS = 10;
+
     public function __construct(
         private readonly PedidoEstadoService $estados,
         private readonly OfertaPedidoService $ofertas,
@@ -74,20 +77,33 @@ class PedidoController extends Controller
      * Resuelve la carrera con `lockForUpdate` (spec tenant/020, RN-02): dos conductores pueden
      * llegar aquí casi al mismo tiempo, pero solo uno bloquea la fila primero y la encuentra
      * `PUBLICADO`; el otro la ve ya `TOMADO` y recibe el mismo error de siempre.
+     *
+     * Spec tenant/041: también bloquea al conductor y revisa su pedido activo **dentro** de la
+     * transacción, para que dos aceptaciones simultáneas de pedidos distintos no le dejen dos envíos
+     * (RN-31). El orden es siempre pedido → conductor, el mismo de la liquidación al entregar, para
+     * no cruzar bloqueos. Si el pedido ya es suyo y sigue `TOMADO`, es el reintento de una aceptación
+     * cuya respuesta se perdió: responde el pedido sin efectos (RN-36).
      */
     public function aceptar(Request $request, Pedido $pedido): JsonResponse
     {
         $conductor = $this->conductorActual($request);
 
-        if ($conductor->tienePedidoActivo()) {
-            throw ValidationException::withMessages([
-                'estado' => 'Ya tienes un pedido activo, no puedes aceptar otro.',
-            ]);
-        }
-
-        $pedido = DB::transaction(function () use ($pedido, $conductor) {
+        [$pedido, $aceptado] = DB::transaction(function () use ($pedido, $conductor): array {
             /** @var Pedido $pedidoBloqueado */
             $pedidoBloqueado = Pedido::query()->lockForUpdate()->findOrFail($pedido->id_pedido);
+
+            if ($pedidoBloqueado->id_conductor === $conductor->id_conductor && $pedidoBloqueado->estado === 'TOMADO') {
+                return [$pedidoBloqueado, false];
+            }
+
+            /** @var Conductor $conductorBloqueado */
+            $conductorBloqueado = Conductor::query()->lockForUpdate()->findOrFail($conductor->id_conductor);
+
+            if ($conductorBloqueado->tienePedidoActivo()) {
+                throw ValidationException::withMessages([
+                    'estado' => 'Ya tienes un pedido activo, no puedes aceptar otro.',
+                ]);
+            }
 
             if ($pedidoBloqueado->estado !== 'PUBLICADO' || $pedidoBloqueado->id_conductor !== null) {
                 throw ValidationException::withMessages([
@@ -103,10 +119,12 @@ class PedidoController extends Controller
 
             $this->ofertas->cerrarPorAceptacion($pedidoBloqueado, $conductor);
 
-            return $pedidoBloqueado;
+            return [$pedidoBloqueado, true];
         });
 
-        $this->registrarAuditoria($request, $pedido, "El conductor aceptó el pedido {$pedido->numero_pedido}");
+        if ($aceptado) {
+            $this->registrarAuditoria($request, $pedido, "El conductor aceptó el pedido {$pedido->numero_pedido}");
+        }
 
         return response()->json(new PedidoResource($pedido));
     }
@@ -131,10 +149,16 @@ class PedidoController extends Controller
      * Desde la spec tenant/039 la App manda además dónde estaba el conductor y, en las llegadas, a
      * cuántos metros del punto y cómo se marcó. Todo es opcional: una App anterior sigue mandando
      * solo `estado`. La distancia no se valida contra ningún radio (RN-14).
+     *
+     * Spec tenant/041: propiedad y transición se validan sobre la fila **bloqueada** dentro de la
+     * transacción, así dos toques casi simultáneos se atienden uno tras otro y el segundo ve el
+     * estado que dejó el primero (RN-30). Si el pedido ya está en el estado pedido y fue este mismo
+     * usuario quien lo puso hace poco, es un reintento: responde el pedido sin efectos (RN-32).
      */
     public function cambiarEstado(Request $request, Pedido $pedido): JsonResponse
     {
-        $this->verificarPropiedad($pedido, $this->conductorActual($request));
+        $conductor = $this->conductorActual($request);
+        $this->verificarPropiedad($pedido, $conductor);
 
         $data = $request->validate([
             'estado' => ['required', Rule::in(array_keys(PedidoEstadoService::TRANSICIONES))],
@@ -144,36 +168,72 @@ class PedidoController extends Controller
             'forma_llegada' => ['nullable', Rule::in(['BOTON', 'GEOCERCA'])],
         ]);
 
-        $permitidos = PedidoEstadoService::TRANSICIONES_CONDUCTOR[$pedido->estado] ?? [];
+        $idUsuario = (int) $request->user('conductor-token')->id_usuario;
 
-        if (! in_array($data['estado'], $permitidos, true)) {
-            throw ValidationException::withMessages([
-                'estado' => "No se puede pasar el pedido de {$pedido->estado} a {$data['estado']}.",
-            ]);
-        }
+        [$pedido, $cambiado] = DB::transaction(function () use ($pedido, $conductor, $data, $idUsuario): array {
+            /** @var Pedido $bloqueado */
+            $bloqueado = Pedido::query()->lockForUpdate()->findOrFail($pedido->id_pedido);
+            $this->verificarPropiedad($bloqueado, $conductor);
 
-        DB::transaction(function () use ($request, $pedido, $data) {
-            $estadoAnterior = $pedido->estado;
+            if ($this->esReintento($bloqueado, $data['estado'], $idUsuario)) {
+                return [$bloqueado, false];
+            }
 
-            $this->estados->transicionar($pedido, $data['estado']);
-            $pedido->save();
+            $permitidos = PedidoEstadoService::TRANSICIONES_CONDUCTOR[$bloqueado->estado] ?? [];
+
+            if (! in_array($data['estado'], $permitidos, true)) {
+                throw ValidationException::withMessages([
+                    'estado' => "No se puede pasar el pedido de {$bloqueado->estado} a {$data['estado']}.",
+                ]);
+            }
+
+            $estadoAnterior = $bloqueado->estado;
+
+            $this->estados->transicionar($bloqueado, $data['estado']);
+            $bloqueado->save();
 
             PedidoEstado::create([
-                'id_pedido' => $pedido->id_pedido,
-                'id_usuario' => $request->user('conductor-token')->id_usuario,
+                'id_pedido' => $bloqueado->id_pedido,
+                'id_usuario' => $idUsuario,
                 'estado_anterior' => $estadoAnterior,
-                'estado_nuevo' => $pedido->estado,
+                'estado_nuevo' => $bloqueado->estado,
                 'motivo' => $data['forma_llegada'] ?? null,
                 'origen' => 'CONDUCTOR',
                 'latitud' => $data['latitud'] ?? null,
                 'longitud' => $data['longitud'] ?? null,
                 'distancia_metros' => $data['distancia_metros'] ?? null,
             ]);
+
+            return [$bloqueado, true];
         });
 
-        $this->registrarAuditoria($request, $pedido, "Cambio de estado del pedido {$pedido->numero_pedido} a {$data['estado']} (conductor)");
+        if ($cambiado) {
+            $this->registrarAuditoria($request, $pedido, "Cambio de estado del pedido {$pedido->numero_pedido} a {$data['estado']} (conductor)");
+        }
 
         return response()->json(new PedidoResource($pedido));
+    }
+
+    /**
+     * ¿Es la repetición de un cambio que ya se hizo? (spec tenant/041, RN-32). Los estados solo
+     * avanzan, así que un pedido que ya está en `$estado` y cuya última fila de la bitácora la
+     * escribió este usuario hace menos de la ventana, solo puede ser el mismo toque repetido.
+     */
+    private function esReintento(Pedido $pedido, string $estado, int $idUsuario): bool
+    {
+        if ($pedido->estado !== $estado) {
+            return false;
+        }
+
+        $ultimo = PedidoEstado::query()
+            ->where('id_pedido', $pedido->id_pedido)
+            ->orderByDesc('id_estado')
+            ->first();
+
+        return $ultimo !== null
+            && $ultimo->estado_nuevo === $estado
+            && (int) $ultimo->id_usuario === $idUsuario
+            && $ultimo->created_at->greaterThanOrEqualTo(now()->subMinutes(self::VENTANA_REINTENTO_MINUTOS));
     }
 
     /**

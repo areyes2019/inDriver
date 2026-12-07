@@ -160,9 +160,13 @@ it('resolves a race between two conductores: winner ACEPTADA, loser PERDIDA and 
         ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/aceptar")
         ->assertOk();
 
+    // Sin esto el guard recuerda al conductor A y la segunda petición no sería de B.
+    $this->app['auth']->forgetGuards();
+
     $this->withToken($tokenB)
         ->postJson("/api/v1/t/cafe-luna/conductor/pedidos/{$pedido->id_pedido}/aceptar")
-        ->assertUnprocessable();
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.estado.0', 'Este pedido ya no está disponible.');
 
     tenancy()->initialize($tenant);
     expect(PedidoOferta::where('id_conductor', $a['conductor']->id_conductor)->first()->estado)->toBe('ACEPTADA');

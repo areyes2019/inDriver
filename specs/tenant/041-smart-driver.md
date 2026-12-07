@@ -601,8 +601,14 @@ ni datos de la ruta (§5.6).
 - **RN-33.** `liquidarConductor` (Prepago) calcula el saldo con el conductor bloqueado.
 - **RN-34.** Sin cambios en la forma de las respuestas: la 1.5 sigue funcionando. Con RN-32, un doble
   toque de la 1.5 recibe 200 en vez de 422.
-- **RN-35.** Opcional: encabezado `Idempotency-Key` desde la 1.6. No es necesario si RN-32 basta (se
-  decide en la Etapa 2).
+- **RN-35.** ~~Opcional: encabezado `Idempotency-Key` desde la 1.6.~~ **Descartado (D-19,
+  2026-12-07):** basta RN-32, porque los estados solo avanzan. Se puede agregar después sin romper
+  nada si aparece un caso que RN-32 no cubra.
+- **RN-36 (D-21, 2026-12-07).** `aceptar` también reconoce el reintento: si el pedido ya es de este
+  conductor y sigue `TOMADO`, responde el pedido con 200 y sin efectos (sin auditoría ni evento). Si
+  lo tomó otro conductor, el error de siempre.
+- Orden de bloqueo en todo el backend: **pedido → conductor** (`aceptar` y la liquidación del
+  prepago al entregar), para no cruzar bloqueos.
 
 ### 11.2 Validaciones nuevas
 
@@ -743,6 +749,9 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-16 | Nombre de la rama: el encargo pide `feature/smart-driver`; el repositorio usa `spec-0XX` | `feature/smart-driver`, como pide el encargo. **Aprobada (opción A) el 2026-12-04**: en `panda_expess` e `inDriver`, desde `spec-040` después de los commits de D-15 |
 | D-17 | ¿Qué RAM mínima pide Moto Panda para el mapa integrado? | **Aprobada (opción A) el 2026-12-07: 4 GB nominales, solo para el mapa integrado**, ajustable desde el servidor sin publicar app (RN-19, §8.6). Un conductor por debajo navega con Maps/Waze y todo lo demás le funciona igual |
 | D-18 | ¿Se prueba en un teléfono de 2 GB antes de la calle (P-05)? | **Aprobada (opción C) el 2026-12-07: no.** P-05 pasa a la beta. Antes de la beta se pregunta a los repartidores el modelo de su teléfono; si alguno es de gama baja, ese teléfono es la prueba |
+| D-19 | ¿Encabezado `Idempotency-Key` (RN-35)? | **Aprobada (opción A) el 2026-12-07: no.** El reintento se reconoce por el estado (RN-32); sin cambios en la app y protege también a la 1.5.1 |
+| D-20 | ¿Cuándo se despliega la Etapa 2? | **Aprobada (opción A) el 2026-12-07:** en cuanto esté programada y probada, con una orden "ejecuta" aparte para el despliegue, seguido de un envío de prueba con la 1.5.1. Arrastra el commit `55a91d8` (versión mínima de la app), que llega apagado (`CONDUCTOR_VERSION_MINIMA=0`) |
+| D-21 | ¿`aceptar` también reconoce el reintento? | **Aprobada (opción A) el 2026-12-07: sí** (RN-36). No estaba en la versión 1.0 de la spec |
 
 ---
 
@@ -801,6 +810,13 @@ siguiente.
   aceptación doble de dos pedidos; regresión de la 1.5.
 - **Criterios:** pruebas verdes; ninguna respuesta cambia de forma.
 - **Rollback:** revertir el commit; sin migraciones.
+- **Resultado (2026-12-07):** programada en `PedidoController` (`aceptar`, `cambiarEstado`) y
+  `PedidoEstadoService::liquidarConductor`, con 5 pruebas Pest nuevas en `ConductorAppTest`. Las
+  pruebas Pest usan SQLite, que no bloquea filas, así que el bloqueo se comprobó aparte con MySQL
+  local y 6 servidores atendiendo peticiones simultáneas: con el código anterior se reprodujeron
+  las tres fallas (4 filas `ENTREGADO` del mismo pedido; `ENTREGADO` seguido de `EN_REGRESO`; un
+  conductor con dos pedidos `TOMADO`); con el código nuevo, en tres rondas, siempre una sola
+  transición, una sola fila y un solo pedido aceptado.
 
 ### Etapa 3 — Puente Java y Capacitor
 
