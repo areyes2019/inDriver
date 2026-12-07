@@ -5,10 +5,10 @@
 | Campo | Valor |
 |---|---|
 | ID | SPEC-041 |
-| Módulo | App de repartidores (`panda_expess`): navegación integrada con **Google Navigation SDK for Android** (Kotlin + Capacitor), detección de llegada, botones operativos. Backend: concurrencia en el cambio de estado, banderas, autorización y métricas de navegación |
-| Versión | 1.0 |
-| Estado | **Etapa 0 terminada (2026-12-04).** Sin implementar. 15 de 16 decisiones aprobadas por el dueño el 2026-12-04; **D-03 pendiente** de la prueba P-10 (§17). Nada ejecutado: la Etapa 1 y los pasos de git esperan la orden "ejecuta" |
-| Versión de la app | 1.6 (`versionCode 7`). Convive con la 1.5 (`versionCode 6`) y versiones anteriores |
+| Módulo | App de repartidores (`panda_expess`): navegación integrada con **Google Navigation SDK for Android** (Java + Capacitor), detección de llegada, botones operativos. Backend: concurrencia en el cambio de estado, banderas, autorización y métricas de navegación |
+| Versión | 1.1 (2026-12-07: cierre de la Etapa 1) |
+| Estado | **Etapa 1 terminada (2026-12-07).** Prueba de concepto aprobada por el dueño tras las pruebas en casa y en la calle (§19). Todas las decisiones D-01 a D-18 tomadas (§17). Siguiente: Etapa 2, que espera la orden "ejecuta" |
+| Versión de la app | 1.6 (`versionCode 8`). El 7 lo tomó la 1.5.1 (2026-12-06, en prueba interna). Convive con la 1.5.1 y versiones anteriores |
 | Depende de | SPEC tenant/006 (máquina de estados), 013 (conexión con la app), 015 y 030 (prepago y comisión), 021 (live tracking), 028 (microservicio GPS), 036 (APK única en Google Play), 039 (regreso a Moto Panda, llegada sin GPS exacto), 040 (avisos de llegada, "Navegar" sin reiniciar la ruta) |
 | Reemplaza | La versión 0.1 de esta misma spec (ventana flotante sobre Google Maps y Waze), **descartada completa** |
 
@@ -40,15 +40,15 @@ agotado o preferencia del conductor).
    usa el Maps SDK**, que es incompatible con el Navigation SDK.
 2. **El mejor punto de integración es la misma `MainActivity`**: el mapa de navegación arriba
    (`NavigationFragment`) y el WebView abajo con el panel de Vue que ya tiene los botones y las
-   validaciones. Así no se duplica la lógica de negocio en Kotlin y los dos modos (navegación o
+   validaciones. Así no se duplica la lógica de negocio en el código nativo y los dos modos (navegación o
    "Conozco el camino") usan **los mismos botones** (§8).
 3. **Cinco hallazgos de Google que cambian el diseño:**
-   - **El SDK agrega `ACCESS_BACKGROUND_LOCATION` al manifiesto** por fusión de Gradle. Hay que
-     quitarlo con `tools:node="remove"` o declararlo en Google Play (D-03).
+   - **El SDK agrega `ACCESS_BACKGROUND_LOCATION` al manifiesto** por fusión de Gradle. Se quita
+     con `tools:node="remove"` (D-03, aprobada el 2026-12-07).
    - **El SDK trae su propio servicio en primer plano** con aviso de navegación. Durante la
      navegación habrá dos avisos fijos: "Viaje en curso" (GPS de Moto Panda) y el de Google (R-04).
-   - **Requiere 2 GB de RAM, Google Play services y OpenGL ES 2.0.** Muchos teléfonos Android Go
-     quedan fuera: para ellos no se ofrece "Iniciar navegación" (§8.6).
+   - **Requiere 2 GB de RAM, Google Play services y OpenGL ES 2.0.** Moto Panda pide más: 4 GB
+     para ofrecer "Iniciar navegación", ajustable desde el servidor (§8.6, D-17).
    - **Se cobra cada destino pedido** (`setDestination(s)`), incluso si la ruta resulta
      `NO_ROUTE_FOUND` o se cancela por otra petición más nueva. Recalcular por tráfico o desvío
      **no** se cobra (§10).
@@ -169,24 +169,25 @@ y se comprueba en la Etapa 1.
 
 | Requisito | Documentación | Proyecto | Estado |
 |---|---|---|---|
-| Versión | 8.1.0 (4 nov 2026); 7.9.1 (25 nov 2026) en la línea 7 | — | D-02 |
+| Versión | 8.1.0 (4 nov 2026); 7.9.1 (25 nov 2026) en la línea 7 | 8.1.0 | ✓ D-02 |
 | Coordenada | `com.google.android.libraries.navigation:navigation:<versión>` | — | Nueva |
 | minSdk | Android 7 (API 24) desde 7.0.0 | 24 | ✓ |
 | targetSdk | API 36 o mayor | 36 | ✓ |
 | AGP / Gradle (8.x) | AGP 9.0.1 / Gradle 9.1.0 | 9.3.3 / 9.5.0 | ✓ |
-| compileSdk | La 8.0.0 subió el SDK a API 37. **No confirmado** si obliga a `compileSdk 37` | 36 | Verificar (P-01) |
-| Desugaring | `coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'` | No está | Nuevo |
-| Kotlin | Mínimo 2.3.0 desde la 7.7.0. AGP 9 trae Kotlin integrado | No hay Kotlin | Verificar (P-02) |
+| compileSdk | La 8.0.0 subió el SDK a API 37 | 36 | ✓ La 8.1.0 compila con 36 (P-01) |
+| Desugaring | `coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'` | Agregado | ✓ |
+| Kotlin | Mínimo 2.3.0 desde la 7.7.0. AGP 9 trae Kotlin integrado | El puente va en **Java**; `kotlin-stdlib` del SDK se resuelve a 2.3.0 | ✓ No aplica (P-02) |
 | Maps SDK | "No se pueden usar el Navigation SDK y el Maps SDK en la misma app"; excluir `play-services-maps` de las dependencias transitivas | No se usa | ✓. **Regla permanente: nunca agregar `@capacitor/google-maps` ni `play-services-maps`** |
-| `play-services-location` | Sin mención de conflicto | 21.0.1 (plugin GPS) | Verificar (P-03) |
+| `play-services-location` | Sin mención de conflicto | 21.0.1 (plugin GPS) | ✓ Sigue en 21.0.1, sin `play-services-maps` (P-03) |
 | R8 | Problema conocido 586824094 con reglas *keep* en 7.9.0, 8.0.0 y 8.1.0 | `minifyEnabled false` | No aplica hoy |
-| Tamaño | La 8.0.0 redujo hasta 4.8 MB; **tamaño total no publicado** | AAB 8.3 MB | Medir (P-04) |
+| Tamaño | La 8.0.0 redujo hasta 4.8 MB; **tamaño total no publicado** | AAB 8.3 → 39.4 MB | ✓ Medido (P-04, §19) |
 | Clave | `com.google.android.geo.API_KEY` en el manifiesto, o `NavigationApi.setApiKey()` (7.6+) | — | §12 |
 
 ### 5.2 Dispositivo
 
 - Google Play services instalado y activo, **2 GB de RAM o más**, OpenGL ES 2.0.
-- No hay declaración sobre Android Go ni gama baja. Se mide en la Etapa 1 (P-05).
+- No hay declaración sobre Android Go ni gama baja. La medición en un teléfono de 2 GB (P-05) pasa a
+  la beta (D-18): Moto Panda exige 4 GB (D-17).
 
 ### 5.3 Permisos, ubicación y servicio en primer plano
 
@@ -195,7 +196,10 @@ y se comprueba en la Etapa 1.
   todo el tiempo". Sin ese permiso, desde Android 14 el SDK captura el `SecurityException` (desde la
   5.4.0) y sigue navegando, con ubicación menos frecuente o precisa en segundo plano.
 - Al llamar `startGuidance()`, **el SDK muestra su propio aviso de navegación en un servicio en
-  primer plano**. Tipo de servicio y permisos que agrega al manifiesto: **no confirmados** (P-06).
+  primer plano**. Medido en la Etapa 1 (P-06): servicio `navcore…NavigationService`, tipo
+  `location`, no exportado. El SDK agrega al manifiesto `ACCESS_BACKGROUND_LOCATION` (se quita,
+  D-03), `ACCESS_WIFI_STATE`, `BLUETOOTH`, `BLUETOOTH_ADMIN`, `VIBRATE`, `WRITE_EXTERNAL_STORAGE`,
+  `READ_GSERVICES` y `uses-feature location.gps`. Cuáles más se quitan se decide al armar la 1.6.
 - `ForegroundServiceManager` permite compartir un aviso fijo entre servicios que lo usen.
   `NavigationApi.initForegroundServiceManagerMessageAndIntent()` cambia el texto y el intent del
   aviso. El servicio del plugin GPS actual no lo usa, así que **no se pueden unir** sin reescribirlo.
@@ -246,15 +250,17 @@ y se comprueba en la Etapa 1.
   `BOTTOM_END_BELOW`, `FOOTER` en vista previa), `setStylingOptions`, `setForceNightMode`,
   `setEtaCardEnabled`, `setSpeedLimitIconEnabled`. No cambiar el tamaño de los componentes de Google
   ni buscarlos con `findViewById`.
-- Voz: `setAudioGuidanceSettings` (`GuidanceMode.VOICE_ALERTS_AND_GUIDANCE`). Es la voz de Google, no
-  un asistente propio.
+- Voz: `setAudioGuidanceSettings` con tres modos: voz completa (`VOICE_ALERTS_AND_GUIDANCE`), solo
+  alertas o silencio. Es la voz de Google, no un asistente propio; no se le puede quitar solo el nombre
+  de la calle. Moto Panda la deja apagada por defecto (D-13).
 - No se pueden guardar nombres de calles ni límites de velocidad fuera de la sesión de navegación.
 
 ### 5.7 Cobertura en México
 
 Tabla oficial de cobertura (fila MX): manejo y ajuste a calles **sí**, **vehículos de dos ruedas
 sí**, tráfico sí, interrupciones en tiempo real sí, límites de velocidad no, semáforos y altos no.
-El nombre exacto del modo (`TravelMode.TWO_WHEELER`) se confirma en la Etapa 1 (P-07).
+Confirmado en la Etapa 1 (P-07): el modo es `TravelMode.TWO_WHEELER` y en Celaya dio rutas
+correctas, sin sentidos contrarios ni calles inexistentes.
 
 ---
 
@@ -280,7 +286,7 @@ El nombre exacto del modo (`TravelMode.TWO_WHEELER`) se confirma en la Etapa 1 (
 - Un navegador GPS propio ni rutas propias.
 - Un mapa en "Conozco el camino" (D-05).
 - Un segundo servicio de rastreo hacia Go/Laravel.
-- Lógica de negocio en Kotlin.
+- Lógica de negocio en el código nativo (Java).
 - Cambios en la app de clientes. En el Panel, solo la pantalla mínima de banderas y métricas del
   super administrador (D-12).
 - Deploy o publicación automáticos.
@@ -342,12 +348,16 @@ Mientras uno está en vuelo, los dos quedan desactivados.
 
 ### 8.1 Principio
 
-**Laravel decide, Vue orquesta y muestra los botones, Kotlin solo aloja el SDK.**
+**Laravel decide, Vue orquesta y muestra los botones, el código nativo solo aloja el SDK.**
+
+> **Java, no Kotlin (P-02, 2026-12-06).** El puente se escribe en Java, como `NavAppsPlugin`: la app
+> no tiene Kotlin y AGP corre con `builtInKotlin=false`. Donde esta spec dice "Kotlin" se entiende el
+> código nativo en Java.
 
 ```
                  ┌──────────────────────── MainActivity (singleTask) ───────────────────────┐
                  │  ┌──────────────── contenedor nativo (FrameLayout) ────────────────┐     │
-                 │  │  NavigationFragment (Google)  ◄── NavegacionPlugin.kt           │     │
+                 │  │  NavigationFragment (Google)  ◄── NavegacionPlugin.java         │     │
                  │  │  logotipo, vueltas, carriles, voz: sin tocar                    │     │
                  │  └─────────────────────────────────────────────────────────────────┘     │
                  │  ┌────────────── WebView (Capacitor + Vue) ────────────────────────┐     │
@@ -368,7 +378,7 @@ Mientras uno está en vuelo, los dos quedan desactivados.
   nativo o los mandaría por el puente a una actividad en pausa, y complica volver de Ajustes, avisos y
   recientes.
 
-### 8.2 `NavegacionPlugin` (Kotlin, API para JavaScript)
+### 8.2 `NavegacionPlugin` (Java, API para JavaScript)
 
 | Método | Qué hace | ¿Se cobra? |
 |---|---|---|
@@ -400,12 +410,12 @@ Mientras uno está en vuelo, los dos quedan desactivados.
 - El mapa se crea solo al iniciar navegación y se destruye al terminar el tramo: sin navegación no
   hay costo de memoria.
 
-### 8.4 Comunicación Kotlin ↔ Vue
+### 8.4 Comunicación Java ↔ Vue
 
-- Vue → Kotlin: métodos del plugin (Capacitor `@PluginMethod`).
-- Kotlin → Vue: `notifyListeners` con `retainUntilConsumed` para que un evento no se pierda si el
+- Vue → Java: métodos del plugin (Capacitor `@PluginMethod`).
+- Java → Vue: `notifyListeners` con `retainUntilConsumed` para que un evento no se pierda si el
   WebView está ocupado.
-- Kotlin **no** conoce la máquina de estados, ni el token, ni los endpoints.
+- El código Java **no** conoce la máquina de estados, ni el token, ni los endpoints.
 
 ### 8.5 GPS
 
@@ -419,8 +429,14 @@ Mientras uno está en vuelo, los dos quedan desactivados.
 ### 8.6 Aptitud del teléfono
 
 "Iniciar navegación" aparece solo si: bandera efectiva encendida (§11.3), Android ≥ 7, RAM total ≥
-1.8 GB (Android reporta menos de lo nominal) y `!isLowRamDevice()`, Google Play services disponible,
-OpenGL ES 2.0. Si no, la tarjeta muestra "Conozco el camino" y "Abrir en Google Maps / Waze".
+el mínimo de Moto Panda y `!isLowRamDevice()`, Google Play services disponible, OpenGL ES 2.0. Si no,
+la tarjeta muestra "Conozco el camino" y "Abrir en Google Maps / Waze".
+
+- **RN-19 (D-17, 2026-12-07).** Mínimo inicial: **4 GB nominales**. Android reporta menos de lo que
+  dice la caja, así que el corte en código es ≈ 3.3 GB reportados. Es un parámetro del servidor que
+  viaja con `navegacion_integrada` (§11.3): se sube a 6, 8 GB o más, o se baja, sin publicar app.
+  Aplica solo al mapa integrado; el resto de la app no cambia. Hasta la Etapa 8 se cambia en la base
+  a pedido del dueño; después, en la pantalla del super administrador (D-12).
 
 ### 8.7 Recuperación
 
@@ -429,11 +445,12 @@ OpenGL ES 2.0. Si no, la tarjeta muestra "Conozco el camino" y "Abrir en Google 
 | Girar, pantalla dividida, modo oscuro | La actividad no se recrea; el mapa se acomoda | No |
 | App en segundo plano y vuelve | El `Navigator` siguió; se muestra el mapa | No |
 | Vue se vuelve a montar | `estado()` dice que hay destino vivo; solo se muestra | No |
-| Doble toque en "Iniciar navegación" | El segundo toque se ignora (candado en Kotlin y botón desactivado) | No |
+| Doble toque en "Iniciar navegación" | El segundo toque se ignora (candado en Java y botón desactivado) | No |
 | Sin internet | El SDK sigue con 15–20 min de ruta precargada; los botones fallan como hoy y se reintentan | No |
 | Sin GPS | El detector no activa los botones; queda la llegada manual de SPEC-039 (D-08) | No |
 | Android mató el proceso | Se reconstruye el envío desde el servidor. La navegación **no** se reanuda sola: se ofrece **Reanudar navegación** | Sí, solo si la toca |
 | Error del SDK o `rutaFallida` | Mensaje breve y "Abrir en Google Maps / Waze" | No |
+| "Limpiar todo" en recientes (HyperOS de Xiaomi) | Cierra Moto Panda y corta rastreo y avisos (visto el 2026-12-06). El tutorial de repartidores explica no quitar Moto Panda de recientes y, donde exista, ponerle el candado (en HyperOS 3.0 del teléfono de prueba no apareció) | Sí, solo si toca "Reanudar" |
 
 ---
 
@@ -523,7 +540,7 @@ el del informe de facturación de Google Cloud (agrupado por SKU y por sufijo de
 | Riesgo | Protección |
 |---|---|
 | Solicitud preventiva | RN-01: solo tras tocar "Iniciar navegación" |
-| Doble toque | Botón desactivado + candado en Kotlin por `(pedido, tramo)` + `solicitudId` idempotente en el servidor |
+| Doble toque | Botón desactivado + candado en Java por `(pedido, tramo)` + `solicitudId` idempotente en el servidor |
 | `ROUTE_CANCELED` cobrado por una segunda solicitud | Nunca hay dos `setDestinations` en vuelo |
 | Rotación o cambio de configuración | La actividad no se recrea (`configChanges`) |
 | Remontar componentes de Vue | `estado()` antes de pedir; con destino vivo, solo se muestra |
@@ -647,10 +664,10 @@ El destino (coordenadas) sale del servidor, no del WebView.
 
 | Tema | Acción |
 |---|---|
-| Versión | `versionCode 7`, `versionName "1.6"`. Mismo `applicationId`, misma llave de subida |
-| Nivel de API | targetSdk 36 (ver P-01 si el SDK exige 37) |
-| Ubicación en segundo plano | Quitar `ACCESS_BACKGROUND_LOCATION` (recomendado, D-03). Si se conserva, hay declaración nueva con video y revisión más estricta |
-| Servicio en primer plano | Revisar en el manifiesto final el servicio del SDK y su tipo (P-06). Si es `location`, actualizar la declaración existente: navegación iniciada por el conductor, con video nuevo |
+| Versión | `versionCode 8`, `versionName "1.6"`. Mismo `applicationId`, misma llave de subida |
+| Nivel de API | targetSdk 36 (P-01: la 8.1.0 no exige 37) |
+| Ubicación en segundo plano | Se quita `ACCESS_BACKGROUND_LOCATION` (D-03, aprobada): no hay declaración de ubicación en segundo plano |
+| Servicio en primer plano | El del SDK es tipo `location` (P-06): actualizar la declaración existente con navegación iniciada por el conductor y video nuevo. Este trámite **no** lo evita D-03 |
 | Declaración de propósito de ubicación | La nota de la 8.0.0 pide declarar "Navigation". Verificar en Play Console |
 | Seguridad de los datos | La ubicación precisa también se comparte con Google para navegar. Actualizar el formulario y la política de privacidad (motopanda.mx/privacidad) |
 | Términos y licencias | Diálogo de términos de Google; pantalla "Licencias" en Perfil |
@@ -664,7 +681,8 @@ El destino (coordenadas) sale del servidor, no del WebView.
 - **RN-51.** Los términos de Google se muestran solo la primera vez que el conductor toca "Iniciar
   navegación". Si no acepta, se le ofrece "Conozco el camino" y Maps/Waze, y no se vuelve a mostrar
   hasta que toque otra vez.
-- **RN-52.** Voz: la de Google con sus controles. Encendida por defecto (D-13).
+- **RN-52.** Voz: la de Google. **Apagada por defecto**, con un botón en el mapa para encenderla; la
+  app recuerda la elección de cada conductor para sus siguientes viajes (D-13, revisada el 2026-12-07).
 - **RN-53.** Modo de viaje: dos ruedas para todas las flotillas (D-06).
 - **RN-54.** Diseño: colores y tipografía de Moto Panda en el panel; el mapa de Google sin
   alteraciones; `setForceNightMode(AUTO)`.
@@ -703,13 +721,13 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | R-11 | Conflicto con `play-services-location` o Firebase | P-03 |
 | R-12 | La 1.5 no está en Play como se cree | D-01 antes de la Etapa 1 |
 
-## 17. Decisiones pendientes
+## 17. Decisiones
 
 | # | Pregunta | Recomendación |
 |---|---|---|
-| D-01 | En Play está la 5 (1.4); la 6 (1.5) nunca se subió y sus avisos no funcionan sin las correcciones de D-15. ¿Qué versión se protege y qué número lleva la 1.5 corregida? | Etiquetar `d8deb00` (`app-v1.4-vc5`, la publicada) y `05411ac` (`app-v1.5-vc6-sin-publicar`). Compilar la 1.5 **con** las correcciones como `versionCode 6`, probarla en un teléfono y subirla a la prueba cerrada. La 1.6 sigue siendo la 7. **Aprobada por el dueño (opción A) el 2026-12-04; sin ejecutar** |
-| D-02 | ¿SDK 8.1.0 o 7.9.1? | 8.1.0 si compila con `compileSdk 36`; si no, 7.9.1. **Aprobada (opción A) el 2026-12-04**: se decide con P-01 en la Etapa 1, sin subir la app al nivel 37 |
-| D-03 | ¿Quitar `ACCESS_BACKGROUND_LOCATION` del manifiesto? | **Sí.** La guía va con la app al frente y el rastreo ya tiene su servicio. **No autorizado todavía**: antes se hace la prueba P-10 |
+| D-01 | En Play está la 5 (1.4); la 6 (1.5) nunca se subió y sus avisos no funcionan sin las correcciones de D-15. ¿Qué versión se protege y qué número lleva la 1.5 corregida? | Etiquetar `d8deb00` (`app-v1.4-vc5`, la publicada) y `05411ac` (`app-v1.5-vc6-sin-publicar`). Compilar la 1.5 **con** las correcciones como `versionCode 6`, probarla en un teléfono y subirla a la prueba cerrada. La 1.6 sigue siendo la 7 (luego pasó a la 8: la 1.5.1 tomó el 7 el 2026-12-06 para publicar las correcciones de los avisos). **Aprobada por el dueño (opción A) el 2026-12-04; sin ejecutar** |
+| D-02 | ¿SDK 8.1.0 o 7.9.1? | 8.1.0 si compila con `compileSdk 36`; si no, 7.9.1. **Aprobada (opción A) el 2026-12-04. Resuelta el 2026-12-06: 8.1.0** (P-01 compila con 36) |
+| D-03 | ¿Quitar `ACCESS_BACKGROUND_LOCATION` del manifiesto? | **Sí. Aprobada (opción A) el 2026-12-07** tras la P-10 con la 1.5.1: 12 min con pantalla apagada y Maps al frente sin cortes en el rastreo (§19). **Condición:** la prueba de la 1.6 en la flotilla de prueba incluye un viaje de ≥ 20 min con pantalla apagada y la guía del SDK con pantalla apagada; si falla, el permiso vuelve en la versión siguiente. Se aplica al armar la 1.6 |
 | D-04 | `setTaskRemovedBehavior` | `QUIT_SERVICE`: si Moto Panda se cierra, que no siga una guía sin rastreo. **Aprobada (opción A) el 2026-12-04**; reanudar siempre con un toque, nunca solo |
 | D-05 | ¿"Conozco el camino" muestra mapa? | **No.** No hay mapa en la app y el Maps SDK es incompatible. **Aprobada (opción A) el 2026-12-04**; se revisa la opción B solo si la beta lo pide y tras medir su costo |
 | D-06 | Modo de viaje | Dos ruedas para todos (`vehiculos` no tiene tipo). Bandera por flotilla si algún día hay autos. **Aprobada (opción A) el 2026-12-04**: `configuracion_tenant.navegacion_modo_viaje` = `DOS_RUEDAS` por defecto, `AUTO` posible |
@@ -719,10 +737,12 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-10 | Límites iniciales | **Aprobada (opción A) el 2026-12-04**: 3 por tramo, 50 por conductor al día, flotilla sin tope al inicio (configurable), global 3,000 al mes en la beta (≤ USD 50), cuota de Google Cloud de 200 al día en la beta. Todos ajustables desde el servidor; se puede pasar a "sin topes" (opción C) sin publicar app, conservando la cuota diaria de Google |
 | D-11 | ¿Qué proyecto y cuenta de facturación de Google Cloud? | Proyecto propio "Moto Panda Navegación" con clave única. **Aprobada (opción A) el 2026-12-04**: separado del proyecto de Firebase (no pasar Firebase a Blaze); lo crea el dueño siguiendo §12 |
 | D-12 | ¿Pantalla de banderas y métricas en el Panel? | Mínima, solo super administrador, en la Etapa 8. **Aprobada (opción A) el 2026-12-04**: tablero del super administrador (interruptor global, tope y gasto estimado del mes) y ficha de flotilla (`DetalleTenantView`: interruptor, tope, conductores con su interruptor y sus rutas). Antes de la Etapa 8, los interruptores se cambian en la base de datos a pedido del dueño. Las flotillas no ven ni controlan nada (opción C, futura) |
-| D-13 | ¿Voz encendida por defecto? | Sí, con el control de Google para silenciar. **Aprobada (opción A) el 2026-12-04**: `VOICE_ALERTS_AND_GUIDANCE`; el tutorial recomienda audífonos o bocina en el casco; en la Etapa 1 se comprueba si el silencio se conserva entre viajes |
+| D-13 | ¿Voz encendida por defecto? | ~~Sí (opción A, 2026-12-04)~~. **Revisada el 2026-12-07: opción B, apagada por defecto**, con un botón en el mapa para encenderla; la app recuerda la elección de cada conductor. Motivo del dueño: en México casi ninguna calle tiene letrero, y la voz dice nombres de calles (no se pueden quitar solo esos) |
 | D-14 | ¿Presupuesto de la prueba de concepto? | ≤ 50 destinos reales (dentro de los 1,000 gratis); el resto con el simulador sobre ruta existente. **Aprobada (opción A) el 2026-12-04**, con las condiciones de la Etapa 1 ("Condiciones del dueño") |
 | D-15 | Las correcciones sin commit de `spec-040` (4 archivos modificados y 1 prueba nueva: Maps sin "¿Quieres salir de la navegación?", avisos de llegada que nunca salían, avisos que pedían alarma exacta) | Dos commits en `spec-040`, sin descartar ninguna; la rama nueva parte de ahí. Pruebas verdes el 2026-12-04: 103 de JavaScript y 8 de Android. **Aprobada (opción A) el 2026-12-04; sin ejecutar**: commit 1 = Maps (`NavAppsPlugin.java` + prueba), commit 2 = avisos (`avisosViaje.js`, `avisosViaje.test.js`, `package.json`). Prueba en teléfono antes de subir la 1.5 (junto con P-10) |
 | D-16 | Nombre de la rama: el encargo pide `feature/smart-driver`; el repositorio usa `spec-0XX` | `feature/smart-driver`, como pide el encargo. **Aprobada (opción A) el 2026-12-04**: en `panda_expess` e `inDriver`, desde `spec-040` después de los commits de D-15 |
+| D-17 | ¿Qué RAM mínima pide Moto Panda para el mapa integrado? | **Aprobada (opción A) el 2026-12-07: 4 GB nominales, solo para el mapa integrado**, ajustable desde el servidor sin publicar app (RN-19, §8.6). Un conductor por debajo navega con Maps/Waze y todo lo demás le funciona igual |
+| D-18 | ¿Se prueba en un teléfono de 2 GB antes de la calle (P-05)? | **Aprobada (opción C) el 2026-12-07: no.** P-05 pasa a la beta. Antes de la beta se pregunta a los repartidores el modelo de su teléfono; si alguno es de gama baja, ese teléfono es la prueba |
 
 ---
 
@@ -731,19 +751,20 @@ El destino (coordenadas) sale del servidor, no del WebView.
 Cada etapa: autorización previa, commit propio, sin deploy ni publicación. No se avanza sola a la
 siguiente.
 
-### Etapa 0 — Auditoría y SPEC *(esta)*
+### Etapa 0 — Auditoría y SPEC *(terminada el 2026-12-04)*
 
 - **Archivos:** `specs/tenant/041-smart-driver.md`.
 - **Criterios:** spec actualizada; decisiones listadas; sin código funcional.
 - **Rollback:** restaurar la versión 0.1 desde el historial del editor (la spec aún no está en git).
 
-### Etapa 1 — Prueba de concepto
+### Etapa 1 — Prueba de concepto *(terminada el 2026-12-07; resultados en §19)*
 
 - **Objetivo:** probar el SDK dentro de la `MainActivity` de Capacitor con destinos de prueba, sin
   operaciones de negocio.
 - **Archivos:** `android/app/build.gradle`, `android/build.gradle`, `variables.gradle`,
-  `AndroidManifest.xml`, `MainActivity.java`, nuevo `…/navegacion/NavegacionPlugin.kt`,
-  `res/layout/activity_main.xml` (contenedor), una pantalla de prueba en Vue oculta tras la bandera.
+  `AndroidManifest.xml`, `MainActivity.java`, nuevo `NavegacionPlugin.java` (P-02: Java, no
+  Kotlin), `res/layout/activity_main.xml` (contenedor), una pantalla de prueba en Vue que solo existe
+  en la compilación `.poc` (`src/poc/`, `npm run android:poc`).
 - **Verifica:** P-01 a P-09 (§19), mapa visible, iniciar, cambiar destino, detener, reanudar sin
   cobro, botón propio, rotación sin nueva solicitud, memoria y batería en un teléfono de 2 GB y uno
   de gama media, manifiesto final y tamaño del AAB.
@@ -781,10 +802,10 @@ siguiente.
 - **Criterios:** pruebas verdes; ninguna respuesta cambia de forma.
 - **Rollback:** revertir el commit; sin migraciones.
 
-### Etapa 3 — Puente Kotlin y Capacitor
+### Etapa 3 — Puente Java y Capacitor
 
 - **Objetivo:** API completa de §8.2 y ciclo de vida de §8.3.
-- **Archivos:** `NavegacionPlugin.kt` y clases de apoyo, `src/services/navegacion/Navegacion.js`
+- **Archivos:** `NavegacionPlugin.java` (ya existe desde la Etapa 1) y clases de apoyo, `src/services/navegacion/Navegacion.js`
   (envoltura; en navegador no hace nada), pruebas JVM y de `node --test`.
 - **Pruebas:** candado de solicitud; `estado()` evita solicitudes al remontar; eventos retenidos.
 - **Criterios:** ninguna ruta se pide sin llamada explícita; la PWA sin errores.
@@ -845,27 +866,100 @@ siguiente.
 
 ### Etapa 11 — Beta y Google Play
 
-- **Objetivo:** APK y AAB 1.6 (7), bandera solo para los conductores de la beta, 12 conductores en la
+- **Objetivo:** APK y AAB 1.6 (8), bandera solo para los conductores de la beta, 12 conductores en la
   prueba cerrada, declaraciones de §13.
 - **Criterios:** Play acepta la versión; 14 días sin incidencias graves; costo real dentro del
-  presupuesto.
+  presupuesto. Antes de la prueba cerrada se cumplen las pruebas que dejó la Etapa 1 (§19.4).
 - **Rollback:** pausar el lanzamiento en Play y apagar la bandera global; Play no permite bajar el
   `versionCode`.
 
-## 19. Pruebas de la Etapa 1 (pendientes de confirmar)
+## 19. Etapa 1: resultados e informe
 
-| # | Qué se verifica |
+Prueba de concepto del 2026-12-06 y 2026-12-07 en `panda_expess`, rama `feature/smart-driver`:
+commits `85261a6` (SDK 8.1.0 y compilación `.poc`) y `853d401` (puente Java y pantalla de prueba).
+Teléfono: Xiaomi 2410FPCC5G, Android 16, HyperOS 3.0. Proyecto de Google Cloud
+`moto-panda-navegacion` con clave restringida, cuota de 200 destinos al día y presupuesto con
+alertas (§12).
+
+### 19.1 Pruebas P-01 a P-10
+
+| # | Qué se verifica | Resultado |
+|---|---|---|
+| P-01 | ¿La 8.1.0 compila con `compileSdk 36`? | ✓ Sí. D-02 = 8.1.0 |
+| P-02 | ¿Kotlin compila con el soporte integrado de AGP 9? | No aplica: el puente se escribió en Java (decisión del 2026-12-06) |
+| P-03 | Conflictos con `play-services-location 21.0.1` y Firebase Messaging | ✓ Sin conflictos; `play-services-location` sigue en 21.0.1, sin `play-services-maps` |
+| P-04 | Aumento del AAB y del APK instalado | ✓ AAB 8.28 → 39.4 MB (lleva 4 arquitecturas; en arm64, bibliotecas 4.77 MB y dex 3.6 → 12 MB). Se estiman ≈ 14 MB más de descarga por teléfono. El tamaño instalado no se midió (menor) |
+| P-05 | Memoria, cuadros por segundo y batería en un teléfono de 2 GB | Pasa a la beta (D-18). Moto Panda exige 4 GB (D-17) |
+| P-06 | Servicio en primer plano del SDK, su tipo y permisos | ✓ Medido (§5.3). Pendiente decidir qué permisos además de `ACCESS_BACKGROUND_LOCATION` se quitan |
+| P-07 | Modo de dos ruedas en Celaya | ✓ `TravelMode.TWO_WHEELER`; rutas reales correctas en la calle |
+| P-08 | `stopGuidance` + `startGuidance` sin cargo | ✓ Ruta #3 con varios Detener/Reanudar: la consola marcó 1 destino ese día. "Reanudar" solo llama `startGuidance` |
+| P-09 | La cuenta puede usar el SDK con pago por uso | ✓ |
+| P-10 | Rastreo de la 1.5 con pantalla apagada, Maps al frente, 20 min; luego la guía del SDK con pantalla apagada | **A medias.** Con la 1.5.1: 12 min sin cortes (§19.3). La guía del SDK con pantalla apagada no se probó. Ambas pasan a la 1.6 (D-03) |
+
+Además, en la calle: cambiar de destino a media ruta ✓, detener y reanudar ✓, guía real con voz ✓.
+**No se probó:** girar el teléfono, el botón propio sobre el mapa (`setCustomControl`) ni si el
+silencio de la voz se conserva entre viajes.
+
+### 19.2 Rutas pedidas a Google (D-14)
+
+| # | Fecha y hora | Destino | Modo | Uso | Resultado |
+|---|---|---|---|---|---|
+| 1 | 2026-12-06 21:02 | ≈ 1 km al norte | Moto, simulada | Simulador en casa | OK; llegada del SDK a los ≈ 2 min |
+| 2 | 2026-12-06 21:11 | ≈ 2 km al este | Moto, simulada | Simulador en casa | OK |
+| 3 | 2026-12-07 09:43 | ≈ 1 km al norte | Moto, simulada | P-08 | OK |
+| 4 | 2026-12-07 13:48 | ≈ 1 km al norte | Moto, real | Calle: guía real | OK; **"LLEGADA del SDK" no apareció** |
+| 5 | 2026-12-07 14:00 | ≈ 1 km al norte | Moto, real | Calle | OK |
+| 6 | 2026-12-07 14:11 | ≈ 2 km al este | Moto, real | Calle: cambio de destino | OK |
+
+**Total: 6 de 50**, dentro de los 1,000 gratis del mes. En la pantalla de prueba, las rutas 4 a 6
+quedaron con el propósito "Simulador en casa" porque no se cambió la etiqueta; el registro confirma
+que fueron reales (sin simulador).
+
+### 19.3 Salida a la calle con la 1.5.1 (2026-12-07)
+
+Envío 87 de la flotilla `moto-celaya`, conductor de prueba, app 1.5.1 instalada desde Google Play.
+Datos de la base de producción (consulta de solo lectura autorizada por el dueño; horas de Celaya):
+
+| Momento | Hora |
 |---|---|
-| P-01 | ¿La 8.1.0 compila con `compileSdk 36`? |
-| P-02 | ¿Kotlin compila con el soporte integrado de AGP 9 sin plugin aparte? Versión de Kotlin |
-| P-03 | Conflictos con `play-services-location 21.0.1` y Firebase Messaging |
-| P-04 | Aumento del AAB y del APK instalado |
-| P-05 | Memoria, cuadros por segundo y batería en un teléfono de 2 GB |
-| P-06 | Servicio en primer plano del SDK, su tipo y permisos en el manifiesto final |
-| P-07 | Nombre del modo de dos ruedas y que funcione en Celaya |
-| P-08 | Que `stopGuidance` + `startGuidance` sobre el mismo destino no genere un cargo (contador de la consola) |
-| P-09 | Que la cuenta de Google Cloud pueda habilitar y usar el SDK con pago por uso |
-| P-10 | **Antes de decidir D-03.** Con la 1.5 (que hoy no tiene `ACCESS_BACKGROUND_LOCATION`), el rastreo hacia Go sigue con pantalla apagada, app minimizada y Maps/Waze al frente durante 20 min. Después, lo mismo con la compilación de prueba, el SDK guiando y el permiso quitado |
+| Publicado / aceptado | 13:32:17 / 13:32:30 |
+| "Ya llegué a la recogida" (`BOTON`, a 26 m) y "Ir al destino" | 13:33:42 / 13:33:44 |
+| Llegada a la entrega por `GEOCERCA` (a 17 m) | 13:45:33 |
+| Entregado | 13:45:39 |
+
+- **Avisos de SPEC-040 ✓:** "Estás llegando a la recogida" salió y al tocarlo abrió Moto Panda;
+  "Llegaste a la entrega" sonó **con la pantalla apagada**. Maps no preguntó "¿Quieres salir de la
+  navegación?". Moto Panda no se cerró. La repetición del aviso no aplicó (se completó a los 6 s).
+- **Rastreo ✓:** 118 posiciones entre 13:32:33 y 13:45:36; en 112 de 118 intervalos la siguiente
+  llegó en ≤ 10 s; precisión media 1.6 m. Los cuatro huecos mayores (85, 73, 47 y 31 s) coinciden
+  con desplazamientos mínimos (altos y vueltas): el plugin filtra por distancia. El recorrido se ve
+  completo en el Panel.
+- **Duración:** el tramo con pantalla apagada duró ≈ 12 min, no 20, porque la entrega quedó a ≈ 800
+  m en línea recta (≈ 2 km de recorrido).
+- Batería: de 65 a 53 % en la salida completa, que incluyó las rutas de la POC y uso personal del
+  teléfono. El campo `bateria` de `conductor_posiciones` llega nulo: la app no lo manda.
+
+**Opinión del dueño:** pruebas "sumamente satisfactorias"; rutas y direcciones exactas; la POC ya
+muestra la interfaz que busca para el conductor: sencilla, clara, dinámica y completa. La voz con
+nombres de calles sirve poco en México (D-13).
+
+**Hallazgos para el tutorial de repartidores y la Etapa 9:**
+
+- "Limpiar todo" en recientes de HyperOS cierra Moto Panda y corta rastreo y avisos (2026-12-06).
+  En HyperOS 3.0 del teléfono de prueba no apareció el candado en recientes: mantener presionada la
+  tarjeta abre la información de la app.
+- Una app de GPS falso que se desinstala sin detenerla deja los proveedores de ubicación congelados
+  en su última posición hasta reiniciar el teléfono (le pasó a la POC y a Moto Panda el 2026-12-07).
+
+### 19.4 Pendientes que pasan a la 1.6
+
+1. Viaje de ≥ 20 min con pantalla apagada y la guía del SDK con pantalla apagada (condición de D-03).
+2. Por qué no llegó `llegadaSdk` en la ruta real #4 (sí llegó con el simulador). Importa para
+   RN-15 y la Etapa 6.
+3. Qué otros permisos del SDK se quitan del manifiesto (§5.3).
+4. Girar el teléfono, botón propio sobre el mapa y que la elección de voz se conserve entre viajes.
+5. P-05 en un teléfono de gama baja durante la beta (D-18).
+6. Tamaño instalado de la app (P-04).
 
 ## 20. Fuentes consultadas (2026-12-04)
 
