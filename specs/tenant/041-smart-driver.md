@@ -243,12 +243,24 @@ y se comprueba en la Etapa 1.
 - **Atribución**: no ocultar, tapar ni alterar el logotipo y la atribución de Google (16–19 dp, con
   10 dp de margen arriba y a los lados y 5 dp abajo). Las licencias (`NOTICE.txt`, `LICENSES.txt`)
   van en un menú propio o en "Acerca de".
-- **No tapar** la posición del conductor, las vueltas próximas, los carriles, la brújula ni la
-  interfaz de navegación. Sin animaciones que distraigan. Nada se pone encima del mapa sin una acción
-  del conductor.
-- Personalización permitida: `setCustomControl` (`SECONDARY_HEADER`, `BOTTOM_START_BELOW`,
-  `BOTTOM_END_BELOW`, `FOOTER` en vista previa), `setStylingOptions`, `setForceNightMode`,
-  `setEtaCardEnabled`, `setSpeedLimitIconEnabled`. No cambiar el tamaño de los componentes de Google
+- **Mapa limpio, al estilo de las apps de viajes (D-32).** El encabezado de Google se apaga con su
+  interruptor oficial, `setHeaderEnabled(false)`: no se ve la franja verde de la vuelta (flecha,
+  "en dirección a…"), ni el cuadro de "Luego", ni los avisos que Google pone en ella
+  ("Recalculando ruta", sin señal de GPS). No se tapa ni se busca con `findViewById`: Google
+  simplemente no lo dibuja. Todo lo demás de Google sigue: la ruta, el cálculo de vueltas, la
+  llegada, el recálculo al desviarse, la voz (apagada por defecto, D-13), el cuadro de tiempo y
+  distancia de abajo, los botones de brújula, recentrar y reportar, y el logotipo. Con la voz
+  apagada, el conductor se guía solo con la línea azul de la ruta; no se le muestra ningún aviso
+  para encenderla (D-32).
+- **No tapar** la posición del conductor, los carriles, la brújula ni los botones de Google. Sin
+  animaciones que distraigan. Lo único de Moto Panda que vive encima del mapa es el **círculo del
+  conductor** (D-29): sus iniciales en un círculo de ≈ 44 dp, morado con borde amarillo y sombra,
+  arriba a la derecha, a 16 dp del borde superior del mapa y 12 dp del derecho, por debajo de la
+  barra de hora y batería del teléfono. No responde al toque. Cualquier otra cosa sobre el mapa
+  exige una acción del conductor.
+- Personalización permitida: `setHeaderEnabled` (apagado en Moto Panda, D-32), `setCustomControl`
+  (`SECONDARY_HEADER`, `BOTTOM_START_BELOW`, `BOTTOM_END_BELOW`, `FOOTER` en vista previa),
+  `setStylingOptions`, `setForceNightMode`, `setEtaCardEnabled`, `setSpeedLimitIconEnabled`. No cambiar el tamaño de los componentes de Google
   ni buscarlos con `findViewById`.
 - Voz: `setAudioGuidanceSettings` con tres modos: voz completa (`VOICE_ALERTS_AND_GUIDANCE`), solo
   alertas o silencio. Es la voz de Google, no un asistente propio; no se le puede quitar solo el nombre
@@ -300,13 +312,14 @@ correctas, sin sentidos contrarios ni calles inexistentes.
 | Paso | Pantalla | Estado | Navegación |
 |---|---|---|---|
 | 1. Acepta | Tarjeta del envío | `PUBLICADO → TOMADO` | Nada se pide al SDK |
-| 2. Ve la recogida y dos botones: **Iniciar navegación** · **Conozco el camino** | Tarjeta | — | — |
-| 3a. Iniciar navegación | Mapa arriba, panel abajo | — | 1 solicitud (1 destino) |
-| 3b. Conozco el camino | Pantalla de hoy | — | Ninguna |
+| 2. Ve la recogida y dos botones: **Iniciar navegación** · **Conozco el camino** (y "Cancelar viaje"). Todavía **no** ve "Ya llegué" (RN-08) | Tarjeta | — | — |
+| 3a. Iniciar navegación | Mapa arriba; abajo la franja con "Ya llegué a la recogida" | — | 1 solicitud (1 destino) |
+| 3b. Conozco el camino | Tarjeta con "Ya llegué a la recogida" y el enlace "Iniciar navegación" (RN-02) | — | Ninguna |
+| 3c. El mapa no pudo abrirse | Aviso con el motivo; en la tarjeta, "Ya llegué a la recogida" y **Abrir en Google Maps / Waze** (RN-07) | — | Ninguna o 1 solicitud fallida |
 | 4. Se detiene en la recogida (§9) | Panel: **Confirmar llegada** activo | — | Sigue |
 | 5. Confirma y espera al servidor | Panel: "Enviando…" | `TOMADO → ARRIBADO` | Se detiene la guía y se borran los destinos |
 | 6. **Paquete recogido** | Panel | `ARRIBADO → EN_CAMINO` | — |
-| 7. De nuevo **Iniciar navegación** · **Conozco el camino** | Tarjeta | — | Decisión nueva e independiente |
+| 7. De nuevo **Iniciar navegación** · **Conozco el camino**, sin "Ya llegué a la entrega" hasta elegir (RN-08) | Tarjeta | — | Decisión nueva e independiente |
 | 8. Se detiene en la entrega | Panel: **Confirmar entrega** activo | — | Sigue |
 | 9. Confirma y espera al servidor | Panel | `EN_CAMINO → ARRIBADO_A_ENTREGA → ENTREGADO` (o solo el segundo) | Se detiene y se limpia |
 
@@ -320,7 +333,8 @@ En el paso 8 el panel muestra dos botones:
 
 - **Cobré $X y entregué** → `ENTREGADO` (reglas de hoy).
 - **El comprador no pagó** → `EN_REGRESO`, con la confirmación de hoy. El regreso vuelve a ofrecer
-  "Iniciar navegación" · "Conozco el camino" hacia el vendedor (tercer tramo, `REGRESO`).
+  "Iniciar navegación" · "Conozco el camino" hacia el vendedor (tercer tramo, `REGRESO`); "Entregué
+  al vendedor" aparece después de elegir (RN-08).
 
 Mientras uno está en vuelo, los dos quedan desactivados.
 
@@ -339,8 +353,24 @@ Mientras uno está en vuelo, los dos quedan desactivados.
 - **RN-05.** Sin modales para elegir. La elección vive en botones de la tarjeta.
 - **RN-06.** Una cancelación, reasignación o cambio de destino desde el Panel detiene la guía y
   borra los destinos.
-- **RN-07.** En la tarjeta, un enlace secundario "Abrir en Google Maps / Waze" conserva la
-  navegación externa de la 1.5.
+- **RN-08 (D-31).** Con mapa integrado, cada tramo va en dos pasos: primero se elige cómo ir y
+  después se llega. Al empezar el tramo la tarjeta muestra solo "Iniciar navegación" y "Conozco el
+  camino" (y "Cancelar viaje" en la recogida); el botón de llegada del tramo ("Ya llegué a la
+  recogida", "Ya llegué a la entrega", "Entregué al vendedor") aparece en cuanto el conductor elige
+  y se queda el resto del tramo: en la franja con el mapa abierto (sin repetirse en la tarjeta), en
+  la tarjeta tras "Detener navegación" (junto a "Reanudar navegación"), tras "Conozco el camino" o
+  tras un mapa que no pudo abrirse. La elección se guarda en el teléfono por tramo y se olvida al
+  terminarlo; un mapa vivo de ese tramo cuenta como elegido. Sin mapa integrado, la tarjeta es la de
+  la 1.5 ("Navegar" y "Ya llegué" juntos, spec 039). No cambian: la geocerca de 20 m de la entrega
+  (D-07 es de la Etapa 7), los avisos de llegada de la spec 040, las confirmaciones con distancia de
+  la spec 039, "Ir al destino", "Completar entrega" ni "El comprador no pagó".
+- **RN-07 (reescrita, D-30).** "Abrir en Google Maps / Waze" es solo el **respaldo** cuando el mapa
+  integrado no pudo abrirse en ese tramo: rechazo del servidor (tope, apagado, sin destino), sin
+  conexión con Moto Panda, ruta no encontrada, términos o permiso negados, o error del SDK. Aparece
+  en la tarjeta junto al aviso del motivo y se queda mientras dure el tramo, aunque el aviso se vaya;
+  se oculta si después el mapa sí abre, y no pasa al tramo siguiente (RN-00). Al tocarlo funciona
+  como en la 1.5 (elegir Maps o Waze). Con el mapa abierto no hay Maps/Waze a la mano: para salir,
+  "Detener navegación".
 
 ---
 
@@ -358,7 +388,7 @@ Mientras uno está en vuelo, los dos quedan desactivados.
                  ┌──────────────────────── MainActivity (singleTask) ───────────────────────┐
                  │  ┌──────────────── contenedor nativo (FrameLayout) ────────────────┐     │
                  │  │  NavigationFragment (Google)  ◄── NavegacionPlugin.java         │     │
-                 │  │  logotipo, vueltas, carriles, voz: sin tocar                    │     │
+                 │  │  sin encabezado (D-32); logotipo, carriles, voz: sin tocar      │     │
                  │  └─────────────────────────────────────────────────────────────────┘     │
                  │  ┌────────────── WebView (Capacitor + Vue) ────────────────────────┐     │
                  │  │  Panel: destino · distancia · estado · botón principal          │     │
@@ -391,6 +421,7 @@ Mientras uno está en vuelo, los dos quedan desactivados.
 | `estado()` | `idPedido`, `tramo`, si guía, si hay destino vivo, si hay solicitud en vuelo, `vozActiva` | No |
 | `voz({ activa })` | Enciende o apaga la voz; se guarda en el teléfono (RN-52) | No |
 | `alturaMapa({ fraccion })` | Parte de la pantalla que ocupa el mapa (0.3 a 0.85) | No |
+| `circuloConductor({ iniciales })` | Fija las iniciales del círculo del conductor (D-29). El círculo aparece con el mapa y se va con él; es una vista nativa, porque la página no puede pintar sobre el mapa | No |
 
 Errores de `iniciar` (código de Capacitor): `SIN_DESTINO`, `SIN_TRAMO`, `NO_DISPONIBLE` (la app real
 no pide rutas hasta la Etapa 4), `SIN_PERMISO`, `SIN_TERMINOS`, `EN_CURSO` (doble toque: ya hay una
@@ -438,7 +469,7 @@ Todos los eventos llevan `idPedido` y `tramo` y se emiten con `retainUntilConsum
 
 "Iniciar navegación" aparece solo si: bandera efectiva encendida (§11.3), Android ≥ 7, RAM total ≥
 el mínimo de Moto Panda y `!isLowRamDevice()`, Google Play services disponible, OpenGL ES 2.0. Si no,
-la tarjeta muestra "Conozco el camino" y "Abrir en Google Maps / Waze".
+la tarjeta es la de la 1.5: el botón "Navegar" con Google Maps o Waze y "Volver a trazar la ruta".
 
 - **RN-19 (D-17, 2026-12-07).** Mínimo inicial: **4 GB nominales**. Android reporta menos de lo que
   dice la caja, así que el corte en código es ≈ 3.3 GB reportados. Es un parámetro del servidor que
@@ -784,6 +815,11 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-25 | ¿Cuánto control de gastos entra en la Etapa 4? | **Aprobada (opción A) el 2026-12-07:** interruptores, registro de cada solicitud y dos topes: 3 por tramo y 50 por conductor al día. El tope mensual global y de flotilla y la pantalla del Panel quedan en la Etapa 8; mientras, el freno final es la cuota diaria de Google Cloud |
 | D-26 | ¿Cómo se instala la app real con el mapa para probarla? | **Aprobada (opción A) el 2026-12-07:** se desinstala la 1.5.1 de Play del teléfono del dueño y se instala la de desarrollo por USB (mismo paquete; la firma de Play impide instalar encima). Volver = desinstalar y bajar de Play |
 | D-27 | ¿Cuándo sube el servidor de la Etapa 4? | **Aprobada (opción A) el 2026-12-07:** primero el servidor, programado, probado y desplegado con migraciones de solo agregar; luego se encienden en la base solo el interruptor global y el conductor de prueba; después la app. Motivo: diagnóstico más rápido (producción no tiene usuarios todavía) |
+| D-28 | ¿Los botones quedan a la vista con el mapa abierto? | **Aprobada (opción A) el 2026-12-07:** arreglo mínimo en la Etapa 4. Con el mapa abierto, la parte de abajo empieza con una franja fija: hacia dónde va, el botón de acción del tramo ("Ya llegué…", "Entregué al vendedor"), "Detener navegación" y "Voz". La barra morada de Moto Panda (logo, nombre, "En línea") y las tarjetas de monedero y viajes se ocultan mientras el mapa está abierto. La Etapa 5 lo pule |
+| D-29 | ¿Cómo se ve quién es el conductor con el mapa abierto? | **Aprobada (opción A) el 2026-12-07:** solo un círculo flotante con sus iniciales encima del mapa, arriba a la derecha, a 16 dp del borde superior (§5.6). Sin barra ni franja propia. Al principio iba debajo del encabezado verde de Google; con el encabezado apagado (D-32) sube hasta arriba |
+| D-32 | ¿Se quita del mapa la franja verde de la vuelta y el cuadro de "Luego"? | **Aprobada el 2026-12-07:** sí, con el interruptor oficial de Google (`setHeaderEnabled(false)`), para un mapa limpio como el de las apps de viajes. Se van también los avisos que Google pone en esa franja. Se quedan los botones de Google (brújula, recentrar, reportar), el cuadro de tiempo y distancia, el logotipo y la voz apagada por defecto (D-13). **Rechazado:** avisar al conductor que encienda la voz, o encenderla sola; con la voz apagada se guía solo con la línea azul. Se descartó quitar solo el cuadro de "Luego" |
+| D-30 | ¿Qué sentido tiene "Abrir en Google Maps / Waze" con mapa integrado? | **Aprobada (opción A) el 2026-12-07:** solo como respaldo cuando el mapa integrado no pudo abrirse en ese tramo (RN-07). La tarjeta ofrece dos opciones claras: "Iniciar navegación" y "Conozco el camino". Se descartó dejarlo siempre visible (competía con las dos opciones y sacaba al conductor de la app) y quitarlo del todo (sin salida si el mapa falla) |
+| D-31 | ¿"Ya llegué" junto a "Iniciar navegación" y "Conozco el camino"? | **Aprobada (opción A) el 2026-12-07:** no. Primero se elige cómo ir, después aparece el botón de llegada (RN-08). Evita leer el final del tramo antes de empezarlo y el toque accidental; el caso "ya estoy aquí" cuesta un toque más ("Conozco el camino"). Se descartó mostrar "Ya llegué" solo cerca del punto: eso es la detección de la Etapa 6 y la spec 039 mostró que exigir cercanía atora al conductor cuando falla el GPS |
 
 ---
 
@@ -886,6 +922,14 @@ siguiente.
   `navegacion_solicitudes`; `navegacion_integrada` en el login y `GET /conductor/me`;
   `POST`/`PATCH /conductor/navegacion/solicitudes` con RN-43 a RN-45 (D-25). 19 pruebas Pest en
   `NavegacionTest`.
+- **Parte 2, app — interfaz:** en cada tramo, "Iniciar navegación" (o "Reanudar navegación" si la
+  ruta sigue viva) y "Conozco el camino"; "Abrir en Google Maps / Waze" solo si el mapa no pudo
+  abrirse en ese tramo (D-30). El botón de llegada del tramo aparece solo después de elegir (RN-08,
+  D-31). Con el mapa
+  abierto: arriba, el mapa sin el encabezado de Google (D-32) y con el círculo del conductor hasta
+  arriba a la derecha (D-29); abajo, la franja de D-28 y la tarjeta
+  completa debajo. La barra morada y las tarjetas de monedero y viajes se ocultan mientras el mapa
+  está abierto. Sin mapa integrado, la tarjeta es la de la 1.5 ("Navegar" con Maps o Waze).
 
 ### Etapa 5 — Interfaz del conductor
 

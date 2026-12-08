@@ -149,6 +149,9 @@ Migración nueva de tenant: agrega `distancia_metros` después de `longitud`.
 
 - **RN-04.** En `TOMADO`, el botón "Ya llegué a la recogida" está visible siempre. Ya no depende de
   estar a 15 m.
+  > **Nota (2026-12-07):** con el mapa integrado de la 1.6 (spec tenant/041, RN-08), el botón aparece
+  > después de que el conductor elige "Iniciar navegación" o "Conozco el camino"; sigue sin depender
+  > de la distancia. Sin mapa integrado, esta regla queda igual. Lo mismo vale para RN-10.
 - **RN-05.** Al tocarlo se abre la confirmación que ya existe, con este texto:
 
 | Situación (D2) | Texto |
