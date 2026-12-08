@@ -7,7 +7,7 @@
 | ID | SPEC-041 |
 | Módulo | App de repartidores (`panda_expess`): navegación integrada con **Google Navigation SDK for Android** (Java + Capacitor), detección de llegada, botones operativos. Backend: concurrencia en el cambio de estado, banderas, autorización y métricas de navegación |
 | Versión | 1.1 (2026-12-07: cierre de la Etapa 1) |
-| Estado | **Etapa 1 terminada (2026-12-07).** Prueba de concepto aprobada por el dueño tras las pruebas en casa y en la calle (§19). Todas las decisiones D-01 a D-18 tomadas (§17). Siguiente: Etapa 2, que espera la orden "ejecuta" |
+| Estado | **Etapas 1 a 3 terminadas (2026-12-07).** Etapa 1: prueba de concepto aprobada (§19). Etapa 2: protección del backend desplegada (`19374d0`). Etapa 3: puente Java y Capacitor en `panda_expess` (`28148f5`, sin publicar). Decisiones D-01 a D-24 tomadas (§17). Siguiente: Etapa 4, que espera la orden "ejecuta" |
 | Versión de la app | 1.6 (`versionCode 8`). El 7 lo tomó la 1.5.1 (2026-12-06, en prueba interna). Convive con la 1.5.1 y versiones anteriores |
 | Depende de | SPEC tenant/006 (máquina de estados), 013 (conexión con la app), 015 y 030 (prepago y comisión), 021 (live tracking), 028 (microservicio GPS), 036 (APK única en Google Play), 039 (regreso a Moto Panda, llegada sin GPS exacto), 040 (avisos de llegada, "Navegar" sin reiniciar la ruta) |
 | Reemplaza | La versión 0.1 de esta misma spec (ventana flotante sobre Google Maps y Waze), **descartada completa** |
@@ -382,14 +382,20 @@ Mientras uno está en vuelo, los dos quedan desactivados.
 
 | Método | Qué hace | ¿Se cobra? |
 |---|---|---|
-| `aptitud()` | `{ soportado, ramSuficiente, playServices, terminosAceptados, versionSdk }` | No |
-| `aceptarTerminos()` | `showTermsAndConditionsDialog` si faltan | No |
-| `iniciar({ solicitudId, idPedido, tramo, lat, lng, modo })` | Muestra el mapa, `setDestinations` **solo si** el tramo no tiene destino vivo, luego `startGuidance()` | **Sí**, 1 destino, solo si pide ruta |
+| `aptitud()` | `{ soportado, puedePedirRutas, playServices, ramMb, ramBaja, permisoUbicacion, terminosAceptados, claveConfigurada, vozActiva, versionSdk, android }`. Java solo informa; la comparación con el mínimo de RAM la hace Vue (`telefonoApto`, §8.6) | No |
+| `pedirPermisoUbicacion()` / `aceptarTerminos()` | Permiso de ubicación precisa; `showTermsAndConditionsDialog` si faltan | No |
+| `iniciar({ idPedido, tramo, lat, lng, modo, titulo })` | `tramo` es `RECOGIDA`, `ENTREGA` o `REGRESO`. Muestra el mapa; `setDestinations` **solo si** ese pedido y tramo no tiene ya ruta viva al mismo punto y modo; si la tiene, solo `startGuidance()` | **Sí**, 1 destino, solo si pide ruta |
 | `detener()` | `stopGuidance()`, oculta el mapa, conserva el destino | No |
 | `reanudar()` | Muestra el mapa y `startGuidance()` con el destino conservado | No (P-08) |
-| `terminarTramo()` | `stopGuidance()`, `clearDestinations()`, oculta el mapa | No |
-| `estado()` | Tramo, si guía, si hay destino vivo, solicitud en vuelo | No |
-| `alturaPanel(px)` | Ajusta cuánto ocupa el WebView | No |
+| `terminarTramo()` | `stopGuidance()`, `clearDestinations()`, oculta el mapa, olvida el tramo | No |
+| `estado()` | `idPedido`, `tramo`, si guía, si hay destino vivo, si hay solicitud en vuelo, `vozActiva` | No |
+| `voz({ activa })` | Enciende o apaga la voz; se guarda en el teléfono (RN-52) | No |
+| `alturaMapa({ fraccion })` | Parte de la pantalla que ocupa el mapa (0.3 a 0.85) | No |
+
+Errores de `iniciar` (código de Capacitor): `SIN_DESTINO`, `SIN_TRAMO`, `NO_DISPONIBLE` (la app real
+no pide rutas hasta la Etapa 4), `SIN_PERMISO`, `SIN_TERMINOS`, `EN_CURSO` (doble toque: ya hay una
+solicitud en vuelo), `NOT_AUTHORIZED`, `NETWORK_ERROR` y los demás del SDK. En el navegador (PWA) el
+plugin responde `soportado: false` y no lanza errores al preguntar.
 
 | Evento | Cuándo |
 |---|---|
@@ -398,6 +404,8 @@ Mientras uno está en vuelo, los dos quedan desactivados.
 | `distanciaRestante` | Cada 100 m o 60 s |
 | `terminosRechazados` | El conductor no aceptó |
 | `navegacionDetenida` | Por el conductor, por error del SDK o por el sistema |
+
+Todos los eventos llevan `idPedido` y `tramo` y se emiten con `retainUntilConsumed` (§8.4).
 
 ### 8.3 Ciclo de vida
 
@@ -752,6 +760,9 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-19 | ¿Encabezado `Idempotency-Key` (RN-35)? | **Aprobada (opción A) el 2026-12-07: no.** El reintento se reconoce por el estado (RN-32); sin cambios en la app y protege también a la 1.5.1 |
 | D-20 | ¿Cuándo se despliega la Etapa 2? | **Aprobada (opción A) el 2026-12-07:** en cuanto esté programada y probada, con una orden "ejecuta" aparte para el despliegue, seguido de un envío de prueba con la 1.5.1. Arrastra el commit `55a91d8` (versión mínima de la app), que llega apagado (`CONDUCTOR_VERSION_MINIMA=0`) |
 | D-21 | ¿`aceptar` también reconoce el reintento? | **Aprobada (opción A) el 2026-12-07: sí** (RN-36). No estaba en la versión 1.0 de la spec |
+| D-22 | ¿La POC sigue después de la Etapa 1? | **Aprobada (opción A) el 2026-12-07: sí**, como herramienta de pruebas (compilación `.poc`, tope de 50). La app real recibe el puente completo pero no puede pedir rutas (`NO_DISPONIBLE`) hasta que la Etapa 4 conecte la autorización del servidor |
+| D-23 | ¿Qué permisos que agrega el SDK se quitan? | **Aprobada (opción A) el 2026-12-07:** `ACCESS_BACKGROUND_LOCATION` (D-03) y `WRITE_EXTERNAL_STORAGE`, con `tools:node="remove"`. Se conservan Bluetooth, red y Wi-Fi, vibrar y `READ_GSERVICES`, que no son peligrosos. Condición cumplida: una ruta simulada en la POC después de quitarlos (ruta 7, §19.2) |
+| D-24 | ¿Dónde se guarda la elección de voz? | **Aprobada (opción A) el 2026-12-07: en el teléfono**, no en el servidor. Apagada de fábrica (RN-52) |
 
 ---
 
@@ -826,6 +837,19 @@ siguiente.
 - **Pruebas:** candado de solicitud; `estado()` evita solicitudes al remontar; eventos retenidos.
 - **Criterios:** ninguna ruta se pide sin llamada explícita; la PWA sin errores.
 - **Rollback:** bandera apagada; revertir commit.
+- **Resultado (2026-12-07):** el puente conoce pedido y tramo, no pide ruta si el tramo ya la tiene
+  viva, rechaza el doble toque (`EN_CURSO`) y guarda la voz en el teléfono, apagada de fábrica
+  (RN-52). Candado: la app real responde `NO_DISPONIBLE` a toda solicitud de ruta hasta la Etapa 4;
+  la POC conserva su tope de 50. Se quitaron `ACCESS_BACKGROUND_LOCATION` y
+  `WRITE_EXTERNAL_STORAGE` del manifiesto combinado (D-23) y la clave pasó al manifiesto principal,
+  desde `local.properties`. En JavaScript: envoltura con respuesta para el navegador y
+  `telefonoApto` / `tramoDeEstado` en `src/utils/aptitudNavegacion.js`. Pruebas: 7 JVM
+  (`ReglasNavegacionTest`) y 11 de `node --test`; las 117 de JS y 8 de Android anteriores siguen
+  verdes. En el teléfono (rutas 7 y 8 de §19.2): Detener → Reanudar no pidió ruta; la voz enciende y
+  apaga. La ruta 8 se pidió porque la POC se cerró desde recientes entre medio: con `QUIT_SERVICE`
+  el SDK suelta la ruta y volver a iniciar cuesta una nueva (esperado; Etapa 9).
+- **Pendiente para la Etapa 5:** con el mapa arriba, los botones de la POC quedan abajo y hay que
+  deslizar para alcanzarlos; en la app real los controles del conductor se ven sin deslizar.
 
 ### Etapa 4 — Navegación opcional
 
@@ -926,8 +950,10 @@ silencio de la voz se conserva entre viajes.
 | 4 | 2026-12-07 13:48 | ≈ 1 km al norte | Moto, real | Calle: guía real | OK; **"LLEGADA del SDK" no apareció** |
 | 5 | 2026-12-07 14:00 | ≈ 1 km al norte | Moto, real | Calle | OK |
 | 6 | 2026-12-07 14:11 | ≈ 2 km al este | Moto, real | Calle: cambio de destino | OK |
+| 7 | 2026-12-07 18:38 | ≈ 1 km al norte | Moto, simulada | Etapa 3 | OK; Detener → Reanudar sin ruta nueva |
+| 8 | 2026-12-07 18:41 | ≈ 1 km al norte | Moto, simulada | Etapa 3 | OK; nueva porque la POC se cerró desde recientes |
 
-**Total: 6 de 50**, dentro de los 1,000 gratis del mes. En la pantalla de prueba, las rutas 4 a 6
+**Total: 8 de 50** (6 al cerrar la Etapa 1), dentro de los 1,000 gratis del mes. En la pantalla de prueba, las rutas 4 a 6
 quedaron con el propósito "Simulador en casa" porque no se cambió la etiqueta; el registro confirma
 que fueron reales (sin simulador).
 
@@ -972,7 +998,7 @@ nombres de calles sirve poco en México (D-13).
 1. Viaje de ≥ 20 min con pantalla apagada y la guía del SDK con pantalla apagada (condición de D-03).
 2. Por qué no llegó `llegadaSdk` en la ruta real #4 (sí llegó con el simulador). Importa para
    RN-15 y la Etapa 6.
-3. Qué otros permisos del SDK se quitan del manifiesto (§5.3).
+3. ~~Qué otros permisos del SDK se quitan del manifiesto (§5.3).~~ Resuelto en la Etapa 3 (D-23).
 4. Girar el teléfono, botón propio sobre el mapa y que la elección de voz se conserve entre viajes.
 5. P-05 en un teléfono de gama baja durante la beta (D-18).
 6. Tamaño instalado de la app (P-04).
