@@ -65,7 +65,8 @@ mano.
 - Avisos con botones encima de Waze o Maps, burbuja flotante o ventana mini. Quedan para otra spec.
 - Mostrar la distancia de llegada en el Panel (adición 1, opción elegida: solo guardarla).
 - Validar la distancia en el servidor: no bloquea ninguna llegada (asunción 15).
-- Cambiar los radios de 15 m y 20 m, o la llegada automática a la entrega (asunción 10).
+- Cambiar la llegada automática a 20 m de la entrega (asunción 10). El radio de la confirmación sí
+  cambió después: 30 m en los dos puntos desde la 1.6 (D3, spec tenant/041 D-45).
 - Cambiar "Completar entrega", "El comprador no pagó" o "Entregué al vendedor" (asunción 12).
 - Bloquear las APKs viejas. Se hará cuando Moto Panda esté abierta en Google Play (adición 3).
 - Cambios en el Panel o en la app de clientes.
@@ -76,7 +77,7 @@ mano.
 |---|---|---|
 | D1 | `NavAppsPlugin` agrega `Intent.FLAG_ACTIVITY_NEW_TASK` a los intents de Waze y Maps. | Sin esa bandera, Android pone la actividad de Waze en la tarea de Moto Panda. Con ella, Waze vive en su propia tarea, y el ícono de Moto Panda y "apps recientes" regresan siempre a Moto Panda. |
 | D2 | La distancia la calcula la app con la última lectura del GPS, y solo si esa lectura tiene **60 segundos o menos**. Si es más vieja, o no hay lectura, o el pedido no trae coordenadas, la confirmación no menciona distancia. | Una lectura vieja puede mentir: el repartidor ya pudo haberse movido. Es mejor no decir nada que decir "estás a 800 m" cuando ya está en la puerta. |
-| D3 | Se conservan los radios actuales: **15 m** en la recogida y **20 m** en la entrega. Ya no deciden si aparece un botón: deciden qué texto lleva la confirmación y, en la entrega, cuándo avanza solo el viaje. | El caso PED-000061 no se arregla agrandando el radio: 91 m no es un error de GPS. Lo que faltaba era una salida manual. |
+| D3 | Dos radios distintos. **La confirmación:** a **30 m** o menos del punto, en la recogida y en la entrega, no menciona distancia (y desde la 1.6, al deslizar, no pregunta); hasta la 1.5 eran 15 m en la recogida y 20 m en la entrega. **La llegada automática a la entrega:** a menos de **20 m**, sin cambio. Ya no deciden si aparece un botón. | El caso PED-000061 no se arregla agrandando el radio: 91 m no es un error de GPS. Lo que faltaba era una salida manual. Los 30 m (spec tenant/041 D-45, pruebas en campo del 2026-12-08): parado en el punto, la app decía que faltaban 13 a 15 m; el GPS se equivoca de 5 a 20 m en la ciudad, el mapa de Google pega la flecha a la calle y el punto suele estar dentro del predio. 30 m sigue frenando a quien desliza por error a media cuadra |
 | D4 | `POST /conductor/pedidos/{id}/estado` acepta, además de `estado`, cuatro campos opcionales: `latitud`, `longitud`, `distancia_metros` y `forma_llegada` (`BOTON` o `GEOCERCA`). | Las APKs viejas siguen mandando solo `estado` y funcionan igual. |
 | D5 | Cada cambio de estado que hace el conductor por ese endpoint escribe una fila en `pedido_estados`, con o sin ubicación. | La tabla existe desde agosto y nunca se ha usado. Llenarla en todas las transiciones del conductor, no solo en las llegadas, deja el recorrido completo del viaje sin costo extra. |
 | D6 | `pedido_estados` gana una columna, `distancia_metros` (entero sin signo, nulo). `forma_llegada` se guarda en la columna `motivo`, que ya existe. | Es lo mínimo para responder "¿a cuántos metros marcó la llegada?". Si la llegada fue dentro o fuera del radio se deduce comparando con D3. |
@@ -165,8 +166,8 @@ Migración nueva de tenant: agrega `distancia_metros` después de `longitud`.
 
 | Situación (D2) | Texto |
 |---|---|
-| Distancia conocida, mayor a 15 m | *"Estás a {distancia} del punto de recogida. ¿Ya llegaste?"* |
-| Distancia conocida, 15 m o menos | *"¿Ya llegaste a la recogida?"* (como hoy) |
+| Distancia conocida, mayor a 30 m | *"Estás a {distancia} del punto de recogida. ¿Ya llegaste?"* |
+| Distancia conocida, 30 m o menos | *"¿Ya llegaste a la recogida?"* (como hoy) |
 | Sin distancia | *"¿Ya llegaste a la recogida?"* |
 
 - **RN-06.** La distancia se muestra en metros enteros hasta 999 m ("91 m") y en kilómetros con un
@@ -182,8 +183,8 @@ Migración nueva de tenant: agrega `distancia_metros` después de `longitud`.
   `ARRIBADO_A_ENTREGA` y aparece "Completar entrega". La app manda la posición, la distancia y
   `forma_llegada: GEOCERCA`.
 - **RN-10.** En `EN_CAMINO` aparece un botón nuevo, **"Ya llegué a la entrega"**, junto a "Navegar".
-  Abre una confirmación con las mismas reglas que RN-05 y RN-06, con "punto de entrega" y un radio
-  de 20 m.
+  Abre una confirmación con las mismas reglas que RN-05 y RN-06, con "punto de entrega" y el mismo radio
+  de 30 m (D3). La llegada automática sigue en 20 m (RN-09).
 - **RN-11.** Al confirmar, el viaje pasa a `ARRIBADO_A_ENTREGA` y la app manda la posición, la
   distancia y `forma_llegada: BOTON`. Si la geocerca ya lo había avanzado, la confirmación se cierra
   sola, como ya pasa con la de la recogida.
