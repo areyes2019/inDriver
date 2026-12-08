@@ -25,6 +25,9 @@ class Conductor extends Model
         return [
             'fecha_vencimiento_licencia' => 'date',
             'saldo' => 'decimal:2',
+            // spec tenant/041, D-09: nulo = igual que su flotilla. Fuera de Fillable: hasta la
+            // Etapa 8 solo se cambia en la base, a pedido del dueño (D-12).
+            'navegacion_integrada' => 'boolean',
         ];
     }
 

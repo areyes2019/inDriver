@@ -630,14 +630,16 @@ ni datos de la ruta (§5.6).
 
 | Nivel | Dónde | Valor por defecto |
 |---|---|---|
-| Global | Tabla central de configuración (nueva, clave-valor) `navegacion_integrada` | Apagada |
+| Global | `configuraciones_globales.navegacion_integrada` (tabla central clave-valor que ya existía) | Apagada |
 | Flotilla | `configuracion_tenant.navegacion_integrada` | Apagada |
 | Conductor | `conductores.navegacion_integrada` (nulo = hereda, 0 = no, 1 = sí) | Nulo (D-09) |
-| Versión | Solo `X-App-Version` ≥ 7 | — |
+| Versión | Solo `X-App-Version` ≥ 8 (la 1.6; la 7 es la 1.5.1 de Play) | — |
 
 - **RN-40.** Efectiva = global ∧ (valor del conductor si no es nulo; si es nulo, el de la flotilla) ∧
   versión ∧ teléfono apto (D-09). El global apagado gana siempre. Viaja en `GET /conductor/me` y en
-  el login como `navegacion_integrada: { activa, parametros_llegada, modo_viaje }`. La 1.5 lo ignora.
+  el login como `navegacion_integrada: { activa, ram_minima_mb, modo_viaje }`; `parametros_llegada` se
+  agrega en la Etapa 6. La 1.5 lo ignora. Que el teléfono sea apto lo decide la app con
+  `ram_minima_mb` (§8.6).
 - **RN-41.** Se vuelve a evaluar **en cada autorización** (§11.4): apagarla surte efecto al
   siguiente toque, sin publicar APK.
 - **RN-42.** Apagar una bandera no detiene una guía activa ni cambia envíos: solo impide nuevas
@@ -650,9 +652,25 @@ ni datos de la ruta (§5.6).
 1. Verifica que el pedido sea del conductor y que el tramo corresponda al estado (recogida en
    `TOMADO`, entrega en `EN_CAMINO`, regreso en `EN_REGRESO`).
 2. Revisa banderas y límites con bloqueo del contador.
-3. Registra la fila (idempotente por `id`) y responde `{ autorizada, motivo_rechazo, destino }`.
+3. Registra la fila (idempotente por `id`) y responde
+   `{ id, autorizada, motivo_rechazo, destino: { lat, lng, direccion } | null, modo_viaje }`.
 
-`PATCH …/solicitudes/{id}` guarda el `RouteStatus` que devolvió el SDK.
+`PATCH …/solicitudes/{id}` `{ estado_ruta, error? }` guarda el `RouteStatus` que devolvió el SDK y
+marca `facturable_estimado` para `OK`, `NO_ROUTE_FOUND` y `ROUTE_CANCELED` (§10.1). Solo para
+solicitudes autorizadas del mismo conductor.
+
+- **RN-43 (Etapa 4).** Motivos de rechazo: `APAGADA` (interruptores o versión), `SIN_DESTINO` (el
+  pedido no tiene coordenadas), `TOPE_TRAMO`, `TOPE_DIA`. Un rechazo se registra y responde 200 con
+  `destino: null`; la app ofrece Maps/Waze.
+- **RN-44.** Un tramo que no corresponde al estado responde 422 y no se registra; un pedido ajeno,
+  403. La misma `id` repetida devuelve la respuesta original aunque el pedido ya haya avanzado; una
+  `id` de otro conductor, 409.
+- **RN-45.** Los topes cuentan solo solicitudes autorizadas del conductor. El día es el de la hora de
+  operación (Celaya). El conductor se bloquea mientras se cuenta, para que dos preguntas
+  simultáneas no se salten un tope. Valores en `configuraciones_globales`
+  (`navegacion_tope_tramo` = 3, `navegacion_tope_conductor_dia` = 50, `navegacion_ram_minima_mb` =
+  3300); sin fijar, valen esos.
+- El regreso navega a la recogida: el paquete vuelve al vendedor.
 
 El destino (coordenadas) sale del servidor, no del WebView.
 
@@ -763,6 +781,9 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-22 | ¿La POC sigue después de la Etapa 1? | **Aprobada (opción A) el 2026-12-07: sí**, como herramienta de pruebas (compilación `.poc`, tope de 50). La app real recibe el puente completo pero no puede pedir rutas (`NO_DISPONIBLE`) hasta que la Etapa 4 conecte la autorización del servidor |
 | D-23 | ¿Qué permisos que agrega el SDK se quitan? | **Aprobada (opción A) el 2026-12-07:** `ACCESS_BACKGROUND_LOCATION` (D-03) y `WRITE_EXTERNAL_STORAGE`, con `tools:node="remove"`. Se conservan Bluetooth, red y Wi-Fi, vibrar y `READ_GSERVICES`, que no son peligrosos. Condición cumplida: una ruta simulada en la POC después de quitarlos (ruta 7, §19.2) |
 | D-24 | ¿Dónde se guarda la elección de voz? | **Aprobada (opción A) el 2026-12-07: en el teléfono**, no en el servidor. Apagada de fábrica (RN-52) |
+| D-25 | ¿Cuánto control de gastos entra en la Etapa 4? | **Aprobada (opción A) el 2026-12-07:** interruptores, registro de cada solicitud y dos topes: 3 por tramo y 50 por conductor al día. El tope mensual global y de flotilla y la pantalla del Panel quedan en la Etapa 8; mientras, el freno final es la cuota diaria de Google Cloud |
+| D-26 | ¿Cómo se instala la app real con el mapa para probarla? | **Aprobada (opción A) el 2026-12-07:** se desinstala la 1.5.1 de Play del teléfono del dueño y se instala la de desarrollo por USB (mismo paquete; la firma de Play impide instalar encima). Volver = desinstalar y bajar de Play |
+| D-27 | ¿Cuándo sube el servidor de la Etapa 4? | **Aprobada (opción A) el 2026-12-07:** primero el servidor, programado, probado y desplegado con migraciones de solo agregar; luego se encienden en la base solo el interruptor global y el conductor de prueba; después la app. Motivo: diagnóstico más rápido (producción no tiene usuarios todavía) |
 
 ---
 
@@ -860,6 +881,11 @@ siguiente.
   controlador nuevo de navegación, `AuthController.php`.
 - **Criterios:** cada tramo decide por separado; detener no cambia el envío; RN-01 a RN-07.
 - **Rollback:** bandera global apagada.
+- **Parte 1, servidor (2026-12-07):** interruptores en `configuraciones_globales`,
+  `configuraciones_tenant` y `conductores.navegacion_integrada`; tabla central
+  `navegacion_solicitudes`; `navegacion_integrada` en el login y `GET /conductor/me`;
+  `POST`/`PATCH /conductor/navegacion/solicitudes` con RN-43 a RN-45 (D-25). 19 pruebas Pest en
+  `NavegacionTest`.
 
 ### Etapa 5 — Interfaz del conductor
 

@@ -9,6 +9,7 @@ use App\Http\Resources\Tenant\UsuarioResource;
 use App\Models\Tenant\ConductorDispositivo;
 use App\Models\Tenant\Usuario;
 use App\Services\DisponibilidadService;
+use App\Services\NavegacionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -49,7 +50,7 @@ class AuthController extends Controller
 
         return response()->json([
             'token' => $usuario->createToken('panda-express')->plainTextToken,
-            'usuario' => self::usuarioConConductor($usuario),
+            'usuario' => self::usuarioConConductor($usuario, NavegacionController::versionApp($request)),
         ]);
     }
 
@@ -77,7 +78,7 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json(self::usuarioConConductor($request->user('conductor-token')));
+        return response()->json(self::usuarioConConductor($request->user('conductor-token'), NavegacionController::versionApp($request)));
     }
 
     /**
@@ -87,12 +88,16 @@ class AuthController extends Controller
      * de saldo de otro conductor. No se agrega a `UsuarioResource` porque ese recurso también
      * sirve listados del Panel, donde cargar la relación por fila sería una consulta por usuario.
      *
+     * `navegacion_integrada` es el mapa integrado de la 1.6 (spec tenant/041, RN-40); la 1.5.1 lo
+     * ignora.
+     *
      * @return array<string, mixed>
      */
-    public static function usuarioConConductor(Usuario $usuario): array
+    public static function usuarioConConductor(Usuario $usuario, int $versionApp = 0): array
     {
         return (new UsuarioResource($usuario))->resolve() + [
             'id_conductor' => $usuario->conductor?->id_conductor,
+            'navegacion_integrada' => app(NavegacionService::class)->paraLaApp($usuario->conductor, $versionApp),
         ];
     }
 }

@@ -26,6 +26,7 @@ use App\Http\Controllers\Tenant\Conductor\AuthController as ConductorAuthControl
 use App\Http\Controllers\Tenant\Conductor\DispositivoController as ConductorDispositivoController;
 use App\Http\Controllers\Tenant\Conductor\EstadoController as ConductorEstadoController;
 use App\Http\Controllers\Tenant\Conductor\GpsTokenController as ConductorGpsTokenController;
+use App\Http\Controllers\Tenant\Conductor\NavegacionController as ConductorNavegacionController;
 use App\Http\Controllers\Tenant\Conductor\PedidoController as ConductorPedidoController;
 use App\Http\Controllers\Tenant\Conductor\RegistroController as ConductorRegistroController;
 use App\Http\Controllers\Tenant\Conductor\SaldoController as ConductorSaldoController;
@@ -301,6 +302,10 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
         Route::post('/pedidos/{pedido}/estado', [ConductorPedidoController::class, 'cambiarEstado']);
         Route::post('/pedidos/{pedido}/cancelar', [ConductorPedidoController::class, 'cancelar']);
         Route::post('/pedidos/{pedido}/notificado', [ConductorPedidoController::class, 'notificado']);
+
+        // spec tenant/041, §11.4: la app pregunta antes de pedir cada ruta del mapa integrado.
+        Route::post('/navegacion/solicitudes', [ConductorNavegacionController::class, 'solicitar']);
+        Route::patch('/navegacion/solicitudes/{solicitud}', [ConductorNavegacionController::class, 'resultado']);
 
         Route::get('/saldo-viajes', [ConductorSaldoController::class, 'show']);
         Route::get('/saldo', [ConductorSaldoController::class, 'dinero']);
