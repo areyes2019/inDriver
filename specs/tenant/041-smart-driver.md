@@ -258,9 +258,20 @@ y se comprueba en la Etapa 1.
   arriba a la derecha, a 16 dp del borde superior del mapa y 12 dp del derecho, por debajo de la
   barra de hora y batería del teléfono. No responde al toque. Cualquier otra cosa sobre el mapa
   exige una acción del conductor.
+- **Desde la Etapa 5, mapa de fondo (D-35).** Mientras el conductor está en línea, el mapa ocupa
+  toda la pantalla detrás de la app y los menús de Moto Panda van encima. El mapa va todavía más
+  limpio: además del encabezado, se apagan el cuadro de tiempo y kilómetros (`setEtaCardEnabled`),
+  los globitos de tráfico como "1 min más lento" (`setTrafficPromptsEnabled`) y los globitos sobre
+  la ruta como "Segunda…" (`setCalloutInfoDisplayModeOverride`). Se quedan la posición, la línea
+  azul cuando hay ruta, la brújula, recentrar, reportar y el logotipo. Para no tapar nada de Google,
+  la app le dice al mapa cuánto ocupan sus menús (`GoogleMap.setPadding`): la flecha del conductor,
+  el logotipo y los botones de Google se recorren a la parte visible. El círculo nativo de D-29 se
+  quita; las iniciales van en la tira del menú de arriba.
 - Personalización permitida: `setHeaderEnabled` (apagado en Moto Panda, D-32), `setCustomControl`
   (`SECONDARY_HEADER`, `BOTTOM_START_BELOW`, `BOTTOM_END_BELOW`, `FOOTER` en vista previa),
-  `setStylingOptions`, `setForceNightMode`, `setEtaCardEnabled`, `setSpeedLimitIconEnabled`. No cambiar el tamaño de los componentes de Google
+  `setStylingOptions`, `setForceNightMode`, `setEtaCardEnabled`, `setSpeedLimitIconEnabled`,
+  `setTrafficPromptsEnabled`, `setCalloutInfoDisplayModeOverride` y `GoogleMap.setPadding`
+  (verificados en el SDK 8.1.0). No cambiar el tamaño de los componentes de Google
   ni buscarlos con `findViewById`.
 - Voz: `setAudioGuidanceSettings` con tres modos: voz completa (`VOICE_ALERTS_AND_GUIDANCE`), solo
   alertas o silencio. Es la voz de Google, no un asistente propio; no se le puede quitar solo el nombre
@@ -343,14 +354,19 @@ Mientras uno está en vuelo, los dos quedan desactivados.
 - **RN-00 (obligatoria, confirmada por el dueño el 2026-12-04).** El conductor acepta o rechaza la
   navegación integrada **por separado en cada tramo** (recogida, entrega y regreso). Ninguna elección
   se arrastra al tramo siguiente ni se guarda como preferencia que la salte.
-- **RN-01.** Nada se pide al SDK antes de que el conductor toque "Iniciar navegación" en ese tramo.
+- **RN-01.** No se pide ninguna ruta antes de que el conductor elija navegar en ese tramo ("Iniciar
+  navegación" en la Etapa 4; "Continuar con la navegación" desde la Etapa 5). Mostrar el mapa de
+  fondo sin destino no es pedir una ruta (D-35).
 - **RN-02.** Se puede iniciar en cualquier momento del tramo, aunque antes eligiera "Conozco el
   camino".
 - **RN-03.** "Detener navegación" quita el mapa y la guía, y **no** toca el envío. El destino se
   conserva en el `Navigator` mientras siga el mismo tramo y el mismo proceso: reanudar es
   `startGuidance()`, que no se cobra (verificar en P-08).
 - **RN-04.** Botones, estados y validaciones son los mismos con navegación o sin ella.
-- **RN-05.** Sin modales para elegir. La elección vive en botones de la tarjeta.
+- **RN-05.** En la Etapa 4, sin modales para elegir: la elección vive en botones de la tarjeta.
+  Desde la Etapa 5, la elección es la pregunta que aparece después de deslizar para empezar el
+  tramo (D-36); no se puede cerrar sin contestar, y si la app se cierra antes de contestar, al
+  volver aparece otra vez.
 - **RN-06.** Una cancelación, reasignación o cambio de destino desde el Panel detiene la guía y
   borra los destinos.
 - **RN-08 (D-31).** Con mapa integrado, cada tramo va en dos pasos: primero se elige cómo ir y
@@ -371,6 +387,28 @@ Mientras uno está en vuelo, los dos quedan desactivados.
   se oculta si después el mapa sí abre, y no pasa al tramo siguiente (RN-00). Al tocarlo funciona
   como en la 1.5 (elegir Maps o Waze). Con el mapa abierto no hay Maps/Waze a la mano: para salir,
   "Detener navegación".
+
+### 7.4 Desde la Etapa 5: mapa de fondo, deslizar y preguntar (D-35, D-36)
+
+Con mapa integrado disponible (RN-40, RN-19) y el conductor en línea, en la pestaña Inicio:
+
+| Momento | Pantalla |
+|---|---|
+| En línea, sin viaje | Mapa de fondo siguiendo al conductor. Arriba, el menú deslizable hacia abajo: semi oculto, una tira con sus iniciales, "En línea" (siempre a la mano para desconectarse) y la rayita; abierto, el logo, su nombre, el monedero y "Viajes disponibles". Abajo, el menú deslizable hacia arriba: semi oculto, "Viajes disponibles N", la flecha de recargar y la rayita; abierto, la lista con "Aceptar". La barra inferior de la app se ve |
+| Acepta un viaje | El menú de abajo pasa a ser el panel del viaje (D-34) con la tarjeta mínima (D-33). Semi oculto: solo el deslizable **"Iniciar viaje"**. Abierto: además el dinero, el contacto y, abajo de todo, "Cancelar viaje" (disponible desde el principio). La barra inferior se oculta |
+| Desliza "Iniciar viaje" | No cambia el estado del envío. Aparece la pregunta: **"¿Continuar con la navegación o seguir por tu cuenta?"** |
+| "Continuar con la navegación" | Se autoriza y se pide la ruta (§11.4), y Google guía. En el panel aparece el botón de llegada del tramo (RN-08) |
+| "Seguir por mi cuenta" | Sin ruta. El mapa sigue de fondo con un pin en el destino del tramo (sin costo). En el panel, el botón de llegada, "Vas a: …" y el enlace "Iniciar navegación" (RN-02) |
+| Llega a la recogida | Igual que hoy (spec 039). Luego el deslizable **"Ir al destino"** (este sí pasa el envío a `EN_CAMINO`) y la misma pregunta |
+| Regreso (`EN_REGRESO`) | El deslizable **"Regresar con el vendedor"** y la misma pregunta |
+
+- El deslizable se dispara cerca del final del recorrido; soltado antes, regresa solo. Vibra al
+  completarse. Con TalkBack se activa con doble toque.
+- "Abrir en Google Maps / Waze" sigue siendo el respaldo si la ruta no pudo pedirse (RN-07).
+- Sin mapa integrado (teléfono no apto, interruptor apagado, app 1.5) la pantalla es la de la
+  Etapa 4, con botones normales y Maps o Waze, **sin** deslizable (D-36): es la red de seguridad.
+- Monedero y Perfil se abren a pantalla completa encima del mapa, como hoy; el mapa se pausa
+  mientras tanto. Fuera de línea no hay mapa de fondo.
 
 ---
 
@@ -399,11 +437,28 @@ Mientras uno está en vuelo, los dos quedan desactivados.
                  └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Pantalla dividida, sin superposición**: el mapa ocupa la parte de arriba (≈ 65 %) y el WebView
-  se reduce a un panel abajo. Nada tapa la guía de Google (§5.6) y no se necesita un WebView
-  transparente sobre el mapa.
+- **Pantalla dividida, sin superposición**: el mapa ocupa la parte de arriba y el WebView se reduce
+  a un panel abajo. Nada tapa la guía de Google (§5.6) y no se necesita un WebView transparente sobre
+  el mapa. El panel es deslizable (D-34): semi oculto, el mapa ocupa casi toda la pantalla; abierto,
+  el mapa se encoge. Como la página no puede pintar sobre el mapa, al deslizar no se superpone: al
+  arrastrar solo se mueve el panel y, al soltarlo, `alturaMapa` acomoda el mapa una vez, con una
+  animación corta. En las dos posiciones quedan a la vista el cuadro de tiempo y distancia de
+  Google y su logotipo.
+- **Desde la Etapa 5, mapa de fondo con la página encima (D-35).** El mapa ocupa toda la pantalla
+  detrás del WebView, que es transparente donde no hay menús. Los toques se reparten: la página le
+  manda a Java los rectángulos que ocupan sus menús cada vez que cambian; un toque dentro de ellos
+  va a la página y uno fuera va al mapa (mover, acercar, brújula, recentrar, reportar). Es la misma
+  técnica del plugin oficial de mapas de Capacitor. Los menús se enciman sobre el mapa; ya no se
+  encoge (`alturaMapa` queda solo para la Etapa 4). Un solo mapa durante toda la conexión: se crea
+  al ponerse en línea y se quita al desconectarse o salir; las rutas se ponen y quitan sobre él, sin
+  parpadeo. Se pausa con la app en segundo plano o con Monedero o Perfil abiertos. Si el mapa no
+  carga (sin servicios de Google, sin red al arrancar, error), la app muestra las pantallas de hoy
+  con su fondo normal; nunca una pantalla vacía.
 - **Una sola actividad**: el `Navigator` vive en el proceso de Moto Panda; con los `configChanges`
   actuales, girar el teléfono no recrea la actividad ni pide otra ruta.
+- **Alternativa revisada**: en la Etapa 4 se descartó el WebView transparente sobre el mapa porque
+  la pantalla dividida bastaba. Con el mapa de fondo de la Etapa 5 (D-35) pasa a ser la elegida:
+  los menús tienen que vivir encima del mapa.
 - **Alternativa evaluada y descartada**: una `NavigacionActivity` aparte. Duplicaría los botones en
   nativo o los mandaría por el puente a una actividad en pausa, y complica volver de Ajustes, avisos y
   recientes.
@@ -421,7 +476,11 @@ Mientras uno está en vuelo, los dos quedan desactivados.
 | `estado()` | `idPedido`, `tramo`, si guía, si hay destino vivo, si hay solicitud en vuelo, `vozActiva` | No |
 | `voz({ activa })` | Enciende o apaga la voz; se guarda en el teléfono (RN-52) | No |
 | `alturaMapa({ fraccion })` | Parte de la pantalla que ocupa el mapa (0.3 a 0.85) | No |
-| `circuloConductor({ iniciales })` | Fija las iniciales del círculo del conductor (D-29). El círculo aparece con el mapa y se va con él; es una vista nativa, porque la página no puede pintar sobre el mapa | No |
+| `circuloConductor({ iniciales })` | Solo Etapa 4. Fija las iniciales del círculo nativo del conductor (D-29); en la Etapa 5 se quita y las iniciales van en el menú de arriba | No |
+| `mapaFondo({ activo })` | Etapa 5. Crea o quita el mapa de fondo a pantalla completa, sin ruta, siguiendo al conductor (D-35) | No (por confirmar, §10.1) |
+| `zonasDeToque({ zonas })` | Etapa 5. Rectángulos que ocupan los menús; los toques dentro van a la página y fuera al mapa | No |
+| `relleno({ arriba, abajo })` | Etapa 5. Cuánto tapan los menús, para `setPadding` del mapa (§5.6) | No |
+| `pinDestino({ lat, lng })` / `quitarPin()` | Etapa 5. Pin del destino del tramo cuando va "por su cuenta" (D-36) | No |
 
 Errores de `iniciar` (código de Capacitor): `SIN_DESTINO`, `SIN_TRAMO`, `NO_DISPONIBLE` (la app real
 no pide rutas hasta la Etapa 4), `SIN_PERMISO`, `SIN_TERMINOS`, `EN_CURSO` (doble toque: ya hay una
@@ -546,7 +605,10 @@ solicitud**.
 
 **No confirmado** (se asume lo más caro hasta medirlo): repetir `setDestinations` con el mismo
 destino **se cobra otra vez**; `stopGuidance` + `startGuidance` sobre el mismo destino no se cobra;
-mostrar el mapa sin destino no está en la tabla de precios.
+mostrar el mapa sin destino no está en la tabla de precios. **Condición de la Etapa 5 (D-35):**
+antes de dejar el mapa de fondo para todas las flotillas, pasar un día en línea con el mapa sin
+ruta y revisar el informe de facturación de Google Cloud por SKU: no debe aparecer ningún cobro
+fuera de "Navigation Request".
 
 ### 10.2 Precio (lista global, pago por uso)
 
@@ -815,9 +877,14 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-25 | ¿Cuánto control de gastos entra en la Etapa 4? | **Aprobada (opción A) el 2026-12-07:** interruptores, registro de cada solicitud y dos topes: 3 por tramo y 50 por conductor al día. El tope mensual global y de flotilla y la pantalla del Panel quedan en la Etapa 8; mientras, el freno final es la cuota diaria de Google Cloud |
 | D-26 | ¿Cómo se instala la app real con el mapa para probarla? | **Aprobada (opción A) el 2026-12-07:** se desinstala la 1.5.1 de Play del teléfono del dueño y se instala la de desarrollo por USB (mismo paquete; la firma de Play impide instalar encima). Volver = desinstalar y bajar de Play |
 | D-27 | ¿Cuándo sube el servidor de la Etapa 4? | **Aprobada (opción A) el 2026-12-07:** primero el servidor, programado, probado y desplegado con migraciones de solo agregar; luego se encienden en la base solo el interruptor global y el conductor de prueba; después la app. Motivo: diagnóstico más rápido (producción no tiene usuarios todavía) |
-| D-28 | ¿Los botones quedan a la vista con el mapa abierto? | **Aprobada (opción A) el 2026-12-07:** arreglo mínimo en la Etapa 4. Con el mapa abierto, la parte de abajo empieza con una franja fija: hacia dónde va, el botón de acción del tramo ("Ya llegué…", "Entregué al vendedor"), "Detener navegación" y "Voz". La barra morada de Moto Panda (logo, nombre, "En línea") y las tarjetas de monedero y viajes se ocultan mientras el mapa está abierto. La Etapa 5 lo pule |
-| D-29 | ¿Cómo se ve quién es el conductor con el mapa abierto? | **Aprobada (opción A) el 2026-12-07:** solo un círculo flotante con sus iniciales encima del mapa, arriba a la derecha, a 16 dp del borde superior (§5.6). Sin barra ni franja propia. Al principio iba debajo del encabezado verde de Google; con el encabezado apagado (D-32) sube hasta arriba |
+| D-28 | ¿Los botones quedan a la vista con el mapa abierto? | **Aprobada (opción A) el 2026-12-07; vigente en la Etapa 4. En la Etapa 5 la reemplaza D-34 (D-37)** (la franja queda tapada por la barra inferior de la app). Decía: arreglo mínimo en la Etapa 4. Con el mapa abierto, la parte de abajo empieza con una franja fija: hacia dónde va, el botón de acción del tramo ("Ya llegué…", "Entregué al vendedor"), "Detener navegación" y "Voz". La barra morada de Moto Panda (logo, nombre, "En línea") y las tarjetas de monedero y viajes se ocultan mientras el mapa está abierto. La Etapa 5 lo pule |
+| D-29 | ¿Cómo se ve quién es el conductor con el mapa abierto? | **Aprobada (opción A) el 2026-12-07:** solo un círculo flotante con sus iniciales encima del mapa, arriba a la derecha, a 16 dp del borde superior (§5.6). Sin barra ni franja propia. Al principio iba debajo del encabezado verde de Google; con el encabezado apagado (D-32) sube hasta arriba. **Solo Etapa 4:** en la Etapa 5 el círculo nativo se quita y las iniciales van en la tira del menú de arriba (D-35) |
 | D-32 | ¿Se quita del mapa la franja verde de la vuelta y el cuadro de "Luego"? | **Aprobada el 2026-12-07:** sí, con el interruptor oficial de Google (`setHeaderEnabled(false)`), para un mapa limpio como el de las apps de viajes. Se van también los avisos que Google pone en esa franja. Se quedan los botones de Google (brújula, recentrar, reportar), el cuadro de tiempo y distancia, el logotipo y la voz apagada por defecto (D-13). **Rechazado:** avisar al conductor que encienda la voz, o encenderla sola; con la voz apagada se guía solo con la línea azul. Se descartó quitar solo el cuadro de "Luego" |
+| D-33 | ¿Qué muestra la pantalla del viaje ya aceptado? | **Aprobada el 2026-12-07:** lo mínimo, porque las direcciones y el pago ya se leyeron al aceptar. Arriba, el número de orden y "Pago estimado" (lo que gana el viaje), sin el letrero de estado ("En recogida"…). Se quitan las filas de recogida y entrega con sus direcciones. Se queda lo que hay que hacer con el dinero en ese tramo (adelantar al vendedor, cobrar al comprador o al vendedor, con su desglose en el regreso). El contacto va en una sola fila: solo el primer nombre del destinatario, sin icono ("Verónica Aguilar Ruiz" → "Verónica"; "María José" → "María"), siempre completo: si no cabe, la letra se hace más chica, nunca se corta con "…"; a su derecha WhatsApp y Llamar solo con icono (nombre oculto para TalkBack); en el regreso dice "Vendedor" y llaman al vendedor; sin teléfono no hay botones, sin nombre dice "Destinatario". La dirección del tramo en que va aparece en letra pequeña ("Vas a: …") solo cuando eligió "Conozco el camino" o el mapa no pudo abrirse: en esos casos no hay mapa en pantalla. El estado se lee en el botón principal y, con el mapa abierto, en la franja. Los botones de abajo siguen con texto por ahora |
+| D-34 | ¿Cómo se acomodan los controles con el mapa abierto, si la barra inferior tapaba el botón de la franja? | **Aprobada el 2026-12-07:** la franja fija de D-28 se vuelve un panel deslizable con dos posiciones. **Semi oculto** (con el que empieza al abrir el mapa): una rayita para jalar con una flecha ˄/˅, "Vas a la recogida" (o el tramo que toque) y el botón principal del tramo ("Ya llegué…", "Entregué al vendedor"), siempre a la mano. **Abierto:** además la dirección, "Detener navegación", "Voz", el dinero, el contacto (WhatsApp y Llamar), "Cancelar viaje" cuando aplica, y el lugar para opciones futuras. Se mueve arrastrando con el dedo o con la flecha; soltado a medio camino va a la posición más cercana, o a la que apunta si se lanza rápido. La flecha dice "Abrir panel" o "Bajar panel" a TalkBack. Mientras el mapa está abierto se oculta la barra inferior de la app (Inicio, Envíos, Monedero, Perfil), como en Uber o DiDi; vuelve al cerrar el mapa. Va en la Etapa 5 (D-37), encima del mapa de fondo (D-35): el panel se encima y el mapa recorre su logotipo y botones con `setPadding`; ya no encoge el mapa. Sin mapa integrado, la pantalla no cambia |
+| D-35 | ¿Dónde vive el mapa de Google? | **Aprobada el 2026-12-07:** de fondo, a pantalla completa, todo el tiempo que el conductor está en línea en la pestaña Inicio, con o sin viaje; sin viaje lo sigue. Mapa limpio: sin encabezado, sin cuadro de tiempo y kilómetros y sin globitos (§5.6). Menú de arriba deslizable hacia abajo (semi oculto: iniciales, "En línea", rayita; abierto: logo, nombre, monedero, viajes disponibles) y menú de abajo deslizable hacia arriba (semi oculto: "Viajes disponibles N", recargar, rayita; abierto: la lista), los dos con el dedo o con un botoncito, como D-34. Con viaje, el menú de abajo es el panel del viaje. La barra inferior se queda sin viaje y se oculta con viaje; Monedero y Perfil, a pantalla completa encima. Página transparente encima del mapa con reparto de toques (§8.1); el círculo nativo se quita. Fuera de línea, teléfono no apto o interruptor apagado: sin mapa de fondo, como en la Etapa 4. Motivo: el mapa sin ruta no pide destinos; condición de medir su costo (§10.1) y la batería en una hora en línea (§19.4) |
+| D-36 | ¿Cómo empieza cada tramo con el mapa de fondo? | **Aprobada el 2026-12-07:** deslizando con el dedo de izquierda a derecha, tipo Uber, en cada tramo: "Iniciar viaje" (recogida, no cambia el estado), "Ir al destino" (entrega) y "Regresar con el vendedor" (regreso). Luego la pregunta en la página: "¿Continuar con la navegación o seguir por tu cuenta?" (reemplaza los botones "Iniciar navegación" y "Conozco el camino"; RN-05). "Por tu cuenta" deja un pin en el destino. "Cancelar viaje" está disponible desde el principio, abajo de todo en el panel abierto (opción B: no obliga a fingir que empezó el viaje para cancelarlo). Sin mapa integrado, sin deslizable: la pantalla de la Etapa 4 es la red de seguridad (§7.4) |
+| D-37 | ¿En qué orden y en qué etapa entran los cambios de interfaz? | **Aprobada el 2026-12-07:** la Etapa 4 se cierra con los cambios 1 a 5 y el 7 del lote (D-29 a D-33 y el primer nombre). La Etapa 5 lleva el mapa de fondo (D-35), el panel deslizable ya encima del mapa (D-34) y deslizar y preguntar (D-36), programados en ese orden, para no programar dos veces el panel. Si algo sale mal, apagar el interruptor regresa la pantalla de la Etapa 4 |
 | D-30 | ¿Qué sentido tiene "Abrir en Google Maps / Waze" con mapa integrado? | **Aprobada (opción A) el 2026-12-07:** solo como respaldo cuando el mapa integrado no pudo abrirse en ese tramo (RN-07). La tarjeta ofrece dos opciones claras: "Iniciar navegación" y "Conozco el camino". Se descartó dejarlo siempre visible (competía con las dos opciones y sacaba al conductor de la app) y quitarlo del todo (sin salida si el mapa falla) |
 | D-31 | ¿"Ya llegué" junto a "Iniciar navegación" y "Conozco el camino"? | **Aprobada (opción A) el 2026-12-07:** no. Primero se elige cómo ir, después aparece el botón de llegada (RN-08). Evita leer el final del tramo antes de empezarlo y el toque accidental; el caso "ya estoy aquí" cuesta un toque más ("Conozco el camino"). Se descartó mostrar "Ya llegué" solo cerca del punto: eso es la detección de la Etapa 6 y la spec 039 mostró que exigir cercanía atora al conductor cuando falla el GPS |
 
@@ -927,16 +994,26 @@ siguiente.
   abrirse en ese tramo (D-30). El botón de llegada del tramo aparece solo después de elegir (RN-08,
   D-31). Con el mapa
   abierto: arriba, el mapa sin el encabezado de Google (D-32) y con el círculo del conductor hasta
-  arriba a la derecha (D-29); abajo, la franja de D-28 y la tarjeta
-  completa debajo. La barra morada y las tarjetas de monedero y viajes se ocultan mientras el mapa
-  está abierto. Sin mapa integrado, la tarjeta es la de la 1.5 ("Navegar" con Maps o Waze).
+  arriba a la derecha (D-29); abajo, la franja fija de D-28 y la tarjeta. La barra morada y las
+  tarjetas de monedero y viajes se ocultan mientras el mapa está abierto. Limitación conocida: la
+  barra inferior de la app tapa parte de la franja; la resuelve el panel de D-34 en la Etapa 5. La tarjeta del viaje aceptado es mínima (D-33): número de orden y "Pago
+  estimado" arriba, sin letrero de estado ni direcciones; lo que hay que hacer con el dinero; una
+  fila con el primer nombre del destinatario y los iconos de WhatsApp y Llamar; y "Vas a: …" solo tras "Conozco el
+  camino" o un mapa que no abrió. Sin mapa integrado, la tarjeta es la de la 1.5 ("Navegar" con Maps o Waze).
 
 ### Etapa 5 — Interfaz del conductor
 
-- **Objetivo:** pantalla dividida, panel compacto y expandido, estilos de Moto Panda, licencias.
-- **Criterios:** nada tapa la guía ni el logotipo de Google; panel compacto en movimiento; legible en
-  pantallas de 5".
-- **Rollback:** bandera apagada.
+- **Objetivo:** la pantalla del conductor en línea sobre el mapa de Google (D-37), en este orden:
+  1. Mapa de fondo con la página transparente encima y el reparto de toques (D-35, §8.1).
+  2. Menús deslizables: el de arriba, el de la lista de viajes y el panel del viaje (D-34), con el
+     dedo o con el botoncito.
+  3. Deslizar para empezar cada tramo y la pregunta de navegación (D-36, §7.4).
+  4. Estilos de Moto Panda y licencias.
+- **Criterios:** nada tapa la flecha del conductor ni el logotipo de Google en ninguna posición de
+  los menús; un toque fuera de los menús siempre mueve el mapa; sin ruta no se pide ningún destino
+  (RN-01); el costo del mapa sin ruta medido en el informe de Google Cloud (§10.1); batería medida en
+  una hora en línea (§19.4); legible en pantallas de 5".
+- **Rollback:** interruptor apagado: vuelve la pantalla de la Etapa 4.
 
 ### Etapa 6 — Detección de llegada
 
@@ -1072,6 +1149,8 @@ nombres de calles sirve poco en México (D-13).
 4. Girar el teléfono, botón propio sobre el mapa y que la elección de voz se conserve entre viajes.
 5. P-05 en un teléfono de gama baja durante la beta (D-18).
 6. Tamaño instalado de la app (P-04).
+7. Etapa 5: batería y datos en una hora en línea con el mapa de fondo, y el costo del mapa sin ruta
+   en el informe de Google Cloud (D-35, §10.1).
 
 ## 20. Fuentes consultadas (2026-12-04)
 
