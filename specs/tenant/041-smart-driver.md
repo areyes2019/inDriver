@@ -320,34 +320,37 @@ correctas, sin sentidos contrarios ni calles inexistentes.
 
 ### 7.1 Envío normal
 
+Flujo de la 1.6 (D-38, D-39), tipo DiDi: el objetivo es el seguimiento del viaje y de sus rutas,
+no el control de entregas ni de cobros. Al aceptar, el conductor contesta cómo ir; después marca
+tres momentos con el dedo: "Llegué a la recogida", "Iniciar viaje a la entrega" y "Entrega
+concluida". La llegada a la entrega la anota el GPS en silencio; la de la recogida también, como
+respaldo del deslizable.
+
 | Paso | Pantalla | Estado | Navegación |
 |---|---|---|---|
-| 1. Acepta | Tarjeta del envío | `PUBLICADO → TOMADO` | Nada se pide al SDK |
-| 2. Ve la recogida y dos botones: **Iniciar navegación** · **Conozco el camino** (y "Cancelar viaje"). Todavía **no** ve "Ya llegué" (RN-08) | Tarjeta | — | — |
-| 3a. Iniciar navegación | Mapa arriba; abajo la franja con "Ya llegué a la recogida" | — | 1 solicitud (1 destino) |
-| 3b. Conozco el camino | Tarjeta con "Ya llegué a la recogida" y el enlace "Iniciar navegación" (RN-02) | — | Ninguna |
-| 3c. El mapa no pudo abrirse | Aviso con el motivo; en la tarjeta, "Ya llegué a la recogida" y **Abrir en Google Maps / Waze** (RN-07) | — | Ninguna o 1 solicitud fallida |
-| 4. Se detiene en la recogida (§9) | Panel: **Confirmar llegada** activo | — | Sigue |
-| 5. Confirma y espera al servidor | Panel: "Enviando…" | `TOMADO → ARRIBADO` | Se detiene la guía y se borran los destinos |
-| 6. **Paquete recogido** | Panel | `ARRIBADO → EN_CAMINO` | — |
-| 7. De nuevo **Iniciar navegación** · **Conozco el camino**, sin "Ya llegué a la entrega" hasta elegir (RN-08) | Tarjeta | — | Decisión nueva e independiente |
-| 8. Se detiene en la entrega | Panel: **Confirmar entrega** activo | — | Sigue |
-| 9. Confirma y espera al servidor | Panel | `EN_CAMINO → ARRIBADO_A_ENTREGA → ENTREGADO` (o solo el segundo) | Se detiene y se limpia |
+| 1. Acepta | Panel del viaje con la tarjeta mínima (D-33) y, en cuanto el servidor confirma, la pregunta de cómo ir (D-39). Sin mapa integrado no hay pregunta: "Navegar" (Maps o Waze) como en la 1.5 | `PUBLICADO → TOMADO` | 1 solicitud si elige navegar; ninguna si va por su cuenta |
+| 2. Va a la recogida | Panel: el deslizable **"Llegué a la recogida"**, desde que contesta, a cualquier distancia (sin mapa integrado, un botón normal) | — | Sigue |
+| 3. Entra a 50 m de la recogida | **No cambia nada en pantalla**: el GPS anota la llegada en silencio (respaldo). Si está en otra app, sale el aviso de la spec 040 | `TOMADO → ARRIBADO` (`GEOCERCA`) | Sigue: la llegada por GPS no cierra la guía |
+| 4. Desliza **"Llegué a la recogida"** (lejos, primero la confirmación con la distancia de la spec 039) | Panel: el deslizable **"Iniciar viaje a la entrega"** | `TOMADO → ARRIBADO` (`BOTON`; si el GPS ya la anotó, no manda nada y solo avanza la pantalla) | Se detiene la guía y se borran los destinos; el mapa queda de fondo siguiéndolo |
+| 5. Recibe el paquete (unos 2–3 minutos) y desliza **"Iniciar viaje a la entrega"** | Panel, y la pregunta del tramo nuevo | `ARRIBADO → EN_CAMINO` | Decisión nueva e independiente (RN-00) |
+| 6. Entra a 20 m de la entrega | **No cambia nada en pantalla**: el GPS anota la llegada. Si está en otra app, sale el aviso de la spec 040 | `EN_CAMINO → ARRIBADO_A_ENTREGA` (`GEOCERCA`) | Sigue |
+| 7. Entrega, cobra lo que toque y desliza **"Entrega concluida"** (lejos de la entrega, primero la confirmación con la distancia) | Panel | `EN_CAMINO → ARRIBADO_A_ENTREGA` (`BOTON`, solo si el GPS no la anotó) `→ ENTREGADO` | Se detiene y se limpia |
 
-Toques operativos: aceptar, elegir modo (×2), confirmar llegada, paquete recogido, confirmar entrega.
-Los términos de Google se aceptan **una sola vez por teléfono**, la primera vez que toca "Iniciar
-navegación".
+Toques operativos: aceptar, la pregunta, "Llegué a la recogida", "Iniciar viaje a la entrega", la
+pregunta, "Entrega concluida". Los términos de Google se aceptan **una sola vez por teléfono**, la
+primera vez que elige navegar.
 
 ### 7.2 Contra entrega
 
-En el paso 8 el panel muestra dos botones:
+- Se termina igual, con **"Entrega concluida"**; lo que hay que cobrar se lee en la tarjeta (D-33).
+- **"El comprador no pagó"** vive en el panel abierto, como "Cancelar viaje", durante **todo** el
+  tramo de la entrega y solo en envíos contra entrega, con la confirmación de hoy (D-38). Si el GPS
+  todavía no había anotado la llegada a la entrega, la app la manda antes (`BOTON`) y luego
+  `EN_REGRESO`.
+- El regreso no se simplifica: deslizar "Regresar con el vendedor", la pregunta y "Entregué al
+  vendedor" (tercer tramo, `REGRESO`).
 
-- **Cobré $X y entregué** → `ENTREGADO` (reglas de hoy).
-- **El comprador no pagó** → `EN_REGRESO`, con la confirmación de hoy. El regreso vuelve a ofrecer
-  "Iniciar navegación" · "Conozco el camino" hacia el vendedor (tercer tramo, `REGRESO`); "Entregué
-  al vendedor" aparece después de elegir (RN-08).
-
-Mientras uno está en vuelo, los dos quedan desactivados.
+Mientras un cambio de estado está en vuelo, los dos quedan desactivados.
 
 ### 7.3 Navegación opcional
 
@@ -364,22 +367,32 @@ Mientras uno está en vuelo, los dos quedan desactivados.
   `startGuidance()`, que no se cobra (verificar en P-08).
 - **RN-04.** Botones, estados y validaciones son los mismos con navegación o sin ella.
 - **RN-05.** En la Etapa 4, sin modales para elegir: la elección vive en botones de la tarjeta.
-  Desde la Etapa 5, la elección es la pregunta que aparece después de deslizar para empezar el
-  tramo (D-36); no se puede cerrar sin contestar, y si la app se cierra antes de contestar, al
+  Desde la Etapa 5, la elección es la pregunta que aparece al aceptar el viaje (tramo de la
+  recogida, D-39) y después de deslizar para empezar los tramos siguientes ("Iniciar viaje a la
+  entrega", "Regresar con el vendedor"; D-36); no se puede cerrar sin contestar, y si la app se cierra antes de contestar, al
   volver aparece otra vez.
 - **RN-06.** Una cancelación, reasignación o cambio de destino desde el Panel detiene la guía y
   borra los destinos.
-- **RN-08 (D-31).** Con mapa integrado, cada tramo va en dos pasos: primero se elige cómo ir y
-  después se llega. Al empezar el tramo la tarjeta muestra solo "Iniciar navegación" y "Conozco el
-  camino" (y "Cancelar viaje" en la recogida); el botón de llegada del tramo ("Ya llegué a la
-  recogida", "Ya llegué a la entrega", "Entregué al vendedor") aparece en cuanto el conductor elige
-  y se queda el resto del tramo: en la franja con el mapa abierto (sin repetirse en la tarjeta), en
-  la tarjeta tras "Detener navegación" (junto a "Reanudar navegación"), tras "Conozco el camino" o
-  tras un mapa que no pudo abrirse. La elección se guarda en el teléfono por tramo y se olvida al
-  terminarlo; un mapa vivo de ese tramo cuenta como elegido. Sin mapa integrado, la tarjeta es la de
-  la 1.5 ("Navegar" y "Ya llegué" juntos, spec 039). No cambian: la geocerca de 20 m de la entrega
-  (D-07 es de la Etapa 7), los avisos de llegada de la spec 040, las confirmaciones con distancia de
-  la spec 039, "Ir al destino", "Completar entrega" ni "El comprador no pagó".
+- **RN-08 (D-31, D-38, D-39).** Con mapa integrado, primero se elige cómo ir y después aparece el
+  deslizable que sigue, en la parte visible del panel:
+  - **Recogida:** **"Llegué a la recogida"** desde que contesta, a cualquier distancia. Al
+    completarlo, el envío pasa a `ARRIBADO` (`BOTON`), se detiene la guía, se borran los destinos y
+    el mapa queda de fondo siguiéndolo. Si el GPS ya había anotado la llegada a 50 m, no se manda
+    nada repetido: solo avanza la pantalla. En su lugar aparece **"Iniciar viaje a la entrega"**, que
+    pasa a `EN_CAMINO` y abre la pregunta del tramo nuevo (RN-00).
+  - **Entrega:** **"Entrega concluida"** durante todo el tramo. No hay "Ya llegué a la entrega" ni
+    "Completar entrega": la llegada la anota el GPS en silencio a 20 m sin cambiar nada en pantalla;
+    si no la anotó, al deslizar la app manda la llegada (`BOTON`) y luego `ENTREGADO`; si el segundo
+    falla, al reintentar solo manda el que faltó (el servidor ya responde los reintentos sin repetir
+    efectos).
+  - **Regreso:** "Entregué al vendedor", sin cambios.
+
+  La elección se guarda en el teléfono por tramo y se olvida al terminarlo; un mapa vivo de ese
+  tramo cuenta como elegido. La llegada por GPS a la recogida (50 m) sigue como respaldo y para el
+  aviso de la spec 040, pero **no mueve nada en pantalla**. Lejos del punto, "Llegué a la recogida" y
+  "Entrega concluida" abren primero la confirmación con la distancia de la spec 039. Sin mapa
+  integrado, la misma secuencia y los mismos nombres con botones normales. El servidor no cambia:
+  las APKs viejas siguen con sus botones.
 - **RN-07 (reescrita, D-30).** "Abrir en Google Maps / Waze" es solo el **respaldo** cuando el mapa
   integrado no pudo abrirse en ese tramo: rechazo del servidor (tope, apagado, sin destino), sin
   conexión con Moto Panda, ruta no encontrada, términos o permiso negados, o error del SDK. Aparece
@@ -394,19 +407,33 @@ Con mapa integrado disponible (RN-40, RN-19) y el conductor en línea, en la pes
 
 | Momento | Pantalla |
 |---|---|
-| En línea, sin viaje | Mapa de fondo siguiendo al conductor. Arriba, el menú deslizable hacia abajo: semi oculto, una tira con sus iniciales, "En línea" (siempre a la mano para desconectarse) y la rayita; abierto, el logo, su nombre, el monedero y "Viajes disponibles". Abajo, el menú deslizable hacia arriba: semi oculto, "Viajes disponibles N", la flecha de recargar y la rayita; abierto, la lista con "Aceptar". La barra inferior de la app se ve |
-| Acepta un viaje | El menú de abajo pasa a ser el panel del viaje (D-34) con la tarjeta mínima (D-33). Semi oculto: solo el deslizable **"Iniciar viaje"**. Abierto: además el dinero, el contacto y, abajo de todo, "Cancelar viaje" (disponible desde el principio). La barra inferior se oculta |
-| Desliza "Iniciar viaje" | No cambia el estado del envío. Aparece la pregunta: **"¿Continuar con la navegación o seguir por tu cuenta?"** |
-| "Continuar con la navegación" | Se autoriza y se pide la ruta (§11.4), y Google guía. En el panel aparece el botón de llegada del tramo (RN-08) |
-| "Seguir por mi cuenta" | Sin ruta. El mapa sigue de fondo con un pin en el destino del tramo (sin costo). En el panel, el botón de llegada, "Vas a: …" y el enlace "Iniciar navegación" (RN-02) |
-| Llega a la recogida | Igual que hoy (spec 039). Luego el deslizable **"Ir al destino"** (este sí pasa el envío a `EN_CAMINO`) y la misma pregunta |
-| Regreso (`EN_REGRESO`) | El deslizable **"Regresar con el vendedor"** y la misma pregunta |
+| En línea, sin viaje | Mapa de fondo siguiendo al conductor. Arriba, el menú deslizable hacia abajo: semi oculto, una tira con sus iniciales, "En línea" (siempre a la mano para desconectarse) y la rayita; abierto, el logo, su nombre, el monedero y "Viajes disponibles". Abajo ya no hay menú con la lista (D-40): las ofertas llegan **de una en una** en una ficha flotante, justo encima de la barra inferior (unos 8 dp), con las 4 esquinas redondeadas. **Tocar** cualquier parte de la ficha = acepto. **Deslizarla hacia la izquierda** = no me interesa y entra la siguiente de la cola. Sin ofertas no hay ficha: el mapa queda libre. La barra inferior de la app se ve |
+| Acepta un viaje (toca la ficha) | La ficha se va y abajo aparece el panel del viaje (D-34) con la tarjeta mínima (D-33), semi oculto; abierto muestra además el dinero, el contacto y, abajo de todo, "Cancelar viaje" (disponible desde el principio). La barra inferior se oculta. En cuanto el servidor confirma que el viaje es suyo, aparece directo, sin deslizar nada, la pregunta: **"¿Continuar con la navegación o seguir por tu cuenta?"** (D-39). Si la aceptación falla, no sale |
+| "Continuar con la navegación" | La pregunta desaparece de inmediato (no espera la ruta) y el panel y el menú de arriba bajan a semi ocultos. Se autoriza y se pide la ruta (§11.4); mientras tanto, la parte visible del panel dice "Abriendo el mapa…". Google guía con el mapa de fondo, sin franja arriba: en la parte visible del panel, hacia dónde va y la acción que termina el tramo (RN-08); en el panel abierto, "Detener navegación" y "Voz" (D-34). Si la ruta no pudo pedirse, sale el aviso con el motivo y el panel se abre solo para mostrar "Abrir en Google Maps / Waze" (RN-07) |
+| "Seguir por mi cuenta" | La pregunta desaparece y el panel y el menú de arriba bajan a semi ocultos. Sin ruta. El mapa sigue de fondo con un pin en el destino del tramo (sin costo). En la parte visible del panel, la acción que termina el tramo; en el panel abierto, "Vas a: …" y el enlace "Iniciar navegación" (RN-02) |
+| Va a la recogida | Ya contestó: en la parte visible del panel, el deslizable **"Llegué a la recogida"**, a cualquier distancia. A 50 m el GPS anota la llegada en silencio como respaldo; en pantalla no cambia nada |
+| Desliza "Llegué a la recogida" | `ARRIBADO` (`BOTON`; si el GPS ya la anotó, no se manda nada). Lejos, primero la confirmación con la distancia. Se detiene la guía y se borran los destinos; el mapa sigue de fondo siguiéndolo. En la parte visible del panel queda el deslizable **"Iniciar viaje a la entrega"** mientras le dan el paquete |
+| Desliza "Iniciar viaje a la entrega" | `EN_CAMINO`. El panel y el menú de arriba bajan de inmediato y aparece la misma pregunta (RN-00) |
+| Va a la entrega | En la parte visible del panel, el deslizable **"Entrega concluida"**; en el panel abierto, "El comprador no pagó" si es contra entrega (§7.2). A 20 m el GPS anota la llegada en silencio |
+| Desliza "Entrega concluida" | `ENTREGADO` (antes la llegada si faltaba; lejos, la confirmación con la distancia) |
+| Regreso (`EN_REGRESO`) | El deslizable **"Regresar con el vendedor"**: al completarse, los dos menús bajan y aparece la misma pregunta |
 
 - El deslizable se dispara cerca del final del recorrido; soltado antes, regresa solo. Vibra al
-  completarse. Con TalkBack se activa con doble toque.
+  completarse. Con TalkBack se activa con doble toque. Al completarse cualquiera de los dos
+  deslizables que empiezan un tramo ("Iniciar viaje a la entrega", "Regresar con el vendedor") el
+  panel baja a semi oculto antes de que aparezca la pregunta. El primer tramo no tiene deslizable
+  de inicio: la pregunta sale al aceptar (D-39).
+- **Mapa a la vista (D-36):** al contestar la pregunta y al completar un deslizable, el panel del
+  viaje y el menú de arriba bajan a semi ocultos, para que el conductor se guíe con el mapa. Si
+  después abre el panel con el dedo o la flecha, se queda abierto hasta que lo baje o hasta el
+  siguiente de esos momentos. La única excepción es la ruta que no pudo pedirse: el panel se abre
+  solo para mostrar el respaldo.
 - "Abrir en Google Maps / Waze" sigue siendo el respaldo si la ruta no pudo pedirse (RN-07).
-- Sin mapa integrado (teléfono no apto, interruptor apagado, app 1.5) la pantalla es la de la
-  Etapa 4, con botones normales y Maps o Waze, **sin** deslizable (D-36): es la red de seguridad.
+- Sin mapa integrado (teléfono no apto o interruptor apagado) la pantalla es la de la Etapa 4, con
+  botones normales y Maps o Waze, **sin** deslizable (D-36): es la red de seguridad. El flujo
+  de la 1.6 (D-38, D-39) vale también ahí, con botones: "Llegué a la recogida", "Iniciar viaje a la
+  entrega" y "Entrega concluida". La app
+  1.5 y anteriores siguen con sus botones de siempre.
 - Monedero y Perfil se abren a pantalla completa encima del mapa, como hoy; el mapa se pausa
   mientras tanto. Fuera de línea no hay mapa de fondo.
 
@@ -446,8 +473,9 @@ Con mapa integrado disponible (RN-40, RN-19) y el conductor en línea, en la pes
   Google y su logotipo.
 - **Desde la Etapa 5, mapa de fondo con la página encima (D-35).** El mapa ocupa toda la pantalla
   detrás del WebView, que es transparente donde no hay menús. Los toques se reparten: la página le
-  manda a Java los rectángulos que ocupan sus menús cada vez que cambian; un toque dentro de ellos
-  va a la página y uno fuera va al mapa (mover, acercar, brújula, recentrar, reportar). Es la misma
+  manda a Java los rectángulos donde se ve el mapa cada vez que cambian (`zonasMapa`); un toque
+  dentro de ellos va al mapa (mover, acercar, brújula, recentrar, reportar) y uno fuera va a la
+  página. Por defecto todo va a la página: un error en las zonas nunca deja un botón sin respuesta. Es la misma
   técnica del plugin oficial de mapas de Capacitor. Los menús se enciman sobre el mapa; ya no se
   encoge (`alturaMapa` queda solo para la Etapa 4). Un solo mapa durante toda la conexión: se crea
   al ponerse en línea y se quita al desconectarse o salir; las rutas se ponen y quitan sobre él, sin
@@ -477,9 +505,8 @@ Con mapa integrado disponible (RN-40, RN-19) y el conductor en línea, en la pes
 | `voz({ activa })` | Enciende o apaga la voz; se guarda en el teléfono (RN-52) | No |
 | `alturaMapa({ fraccion })` | Parte de la pantalla que ocupa el mapa (0.3 a 0.85) | No |
 | `circuloConductor({ iniciales })` | Solo Etapa 4. Fija las iniciales del círculo nativo del conductor (D-29); en la Etapa 5 se quita y las iniciales van en el menú de arriba | No |
-| `mapaFondo({ activo })` | Etapa 5. Crea o quita el mapa de fondo a pantalla completa, sin ruta, siguiendo al conductor (D-35) | No (por confirmar, §10.1) |
-| `zonasDeToque({ zonas })` | Etapa 5. Rectángulos que ocupan los menús; los toques dentro van a la página y fuera al mapa | No |
-| `relleno({ arriba, abajo })` | Etapa 5. Cuánto tapan los menús, para `setPadding` del mapa (§5.6) | No |
+| `mapaFondo({ activo, visible })` | Etapa 5. Crea o quita el mapa de fondo a pantalla completa, sin ruta, siguiendo al conductor (D-35). `visible: false` lo esconde sin destruirlo (Monedero, Perfil). Pide permiso, términos y clave; si falta algo, rechaza y la app queda como en la Etapa 4 | No (por confirmar, §10.1) |
+| `zonasMapa({ zonas })` | Etapa 5. Rectángulos de la página (píxeles CSS) donde se ve el mapa: un toque dentro va al mapa y fuera a la página. Sin zonas (por ejemplo, con una ventana de confirmación abierta), todo va a la página. La primera zona fija también el relleno del mapa (`setPadding`, §5.6) | No |
 | `pinDestino({ lat, lng })` / `quitarPin()` | Etapa 5. Pin del destino del tramo cuando va "por su cuenta" (D-36) | No |
 
 Errores de `iniciar` (código de Capacitor): `SIN_DESTINO`, `SIN_TRAMO`, `NO_DISPONIBLE` (la app real
@@ -881,10 +908,13 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-29 | ¿Cómo se ve quién es el conductor con el mapa abierto? | **Aprobada (opción A) el 2026-12-07:** solo un círculo flotante con sus iniciales encima del mapa, arriba a la derecha, a 16 dp del borde superior (§5.6). Sin barra ni franja propia. Al principio iba debajo del encabezado verde de Google; con el encabezado apagado (D-32) sube hasta arriba. **Solo Etapa 4:** en la Etapa 5 el círculo nativo se quita y las iniciales van en la tira del menú de arriba (D-35) |
 | D-32 | ¿Se quita del mapa la franja verde de la vuelta y el cuadro de "Luego"? | **Aprobada el 2026-12-07:** sí, con el interruptor oficial de Google (`setHeaderEnabled(false)`), para un mapa limpio como el de las apps de viajes. Se van también los avisos que Google pone en esa franja. Se quedan los botones de Google (brújula, recentrar, reportar), el cuadro de tiempo y distancia, el logotipo y la voz apagada por defecto (D-13). **Rechazado:** avisar al conductor que encienda la voz, o encenderla sola; con la voz apagada se guía solo con la línea azul. Se descartó quitar solo el cuadro de "Luego" |
 | D-33 | ¿Qué muestra la pantalla del viaje ya aceptado? | **Aprobada el 2026-12-07:** lo mínimo, porque las direcciones y el pago ya se leyeron al aceptar. Arriba, el número de orden y "Pago estimado" (lo que gana el viaje), sin el letrero de estado ("En recogida"…). Se quitan las filas de recogida y entrega con sus direcciones. Se queda lo que hay que hacer con el dinero en ese tramo (adelantar al vendedor, cobrar al comprador o al vendedor, con su desglose en el regreso). El contacto va en una sola fila: solo el primer nombre del destinatario, sin icono ("Verónica Aguilar Ruiz" → "Verónica"; "María José" → "María"), siempre completo: si no cabe, la letra se hace más chica, nunca se corta con "…"; a su derecha WhatsApp y Llamar solo con icono (nombre oculto para TalkBack); en el regreso dice "Vendedor" y llaman al vendedor; sin teléfono no hay botones, sin nombre dice "Destinatario". La dirección del tramo en que va aparece en letra pequeña ("Vas a: …") solo cuando eligió "Conozco el camino" o el mapa no pudo abrirse: en esos casos no hay mapa en pantalla. El estado se lee en el botón principal y, con el mapa abierto, en la franja. Los botones de abajo siguen con texto por ahora |
-| D-34 | ¿Cómo se acomodan los controles con el mapa abierto, si la barra inferior tapaba el botón de la franja? | **Aprobada el 2026-12-07:** la franja fija de D-28 se vuelve un panel deslizable con dos posiciones. **Semi oculto** (con el que empieza al abrir el mapa): una rayita para jalar con una flecha ˄/˅, "Vas a la recogida" (o el tramo que toque) y el botón principal del tramo ("Ya llegué…", "Entregué al vendedor"), siempre a la mano. **Abierto:** además la dirección, "Detener navegación", "Voz", el dinero, el contacto (WhatsApp y Llamar), "Cancelar viaje" cuando aplica, y el lugar para opciones futuras. Se mueve arrastrando con el dedo o con la flecha; soltado a medio camino va a la posición más cercana, o a la que apunta si se lanza rápido. La flecha dice "Abrir panel" o "Bajar panel" a TalkBack. Mientras el mapa está abierto se oculta la barra inferior de la app (Inicio, Envíos, Monedero, Perfil), como en Uber o DiDi; vuelve al cerrar el mapa. Va en la Etapa 5 (D-37), encima del mapa de fondo (D-35): el panel se encima y el mapa recorre su logotipo y botones con `setPadding`; ya no encoge el mapa. Sin mapa integrado, la pantalla no cambia |
-| D-35 | ¿Dónde vive el mapa de Google? | **Aprobada el 2026-12-07:** de fondo, a pantalla completa, todo el tiempo que el conductor está en línea en la pestaña Inicio, con o sin viaje; sin viaje lo sigue. Mapa limpio: sin encabezado, sin cuadro de tiempo y kilómetros y sin globitos (§5.6). Menú de arriba deslizable hacia abajo (semi oculto: iniciales, "En línea", rayita; abierto: logo, nombre, monedero, viajes disponibles) y menú de abajo deslizable hacia arriba (semi oculto: "Viajes disponibles N", recargar, rayita; abierto: la lista), los dos con el dedo o con un botoncito, como D-34. Con viaje, el menú de abajo es el panel del viaje. La barra inferior se queda sin viaje y se oculta con viaje; Monedero y Perfil, a pantalla completa encima. Página transparente encima del mapa con reparto de toques (§8.1); el círculo nativo se quita. Fuera de línea, teléfono no apto o interruptor apagado: sin mapa de fondo, como en la Etapa 4. Motivo: el mapa sin ruta no pide destinos; condición de medir su costo (§10.1) y la batería en una hora en línea (§19.4) |
-| D-36 | ¿Cómo empieza cada tramo con el mapa de fondo? | **Aprobada el 2026-12-07:** deslizando con el dedo de izquierda a derecha, tipo Uber, en cada tramo: "Iniciar viaje" (recogida, no cambia el estado), "Ir al destino" (entrega) y "Regresar con el vendedor" (regreso). Luego la pregunta en la página: "¿Continuar con la navegación o seguir por tu cuenta?" (reemplaza los botones "Iniciar navegación" y "Conozco el camino"; RN-05). "Por tu cuenta" deja un pin en el destino. "Cancelar viaje" está disponible desde el principio, abajo de todo en el panel abierto (opción B: no obliga a fingir que empezó el viaje para cancelarlo). Sin mapa integrado, sin deslizable: la pantalla de la Etapa 4 es la red de seguridad (§7.4) |
+| D-34 | ¿Cómo se acomodan los controles con el mapa abierto, si la barra inferior tapaba el botón de la franja? | **Aprobada el 2026-12-07:** la franja fija de D-28 se vuelve un panel deslizable con dos posiciones. **Semi oculto** (con el que empieza al abrir el mapa): una rayita para jalar con una flecha ˄/˅, "Vas a la recogida" (o el tramo que toque) y el deslizable que toca ("Llegué a la recogida", "Iniciar viaje a la entrega", "Entrega concluida", "Entregué al vendedor"; D-38, D-39), siempre a la mano. **Abierto:** además la dirección, "Detener navegación", "Voz", el dinero, el contacto (WhatsApp y Llamar), "Cancelar viaje" cuando aplica, "El comprador no pagó" en la entrega contra entrega, y el lugar para opciones futuras. Se mueve arrastrando con el dedo o con la flecha; soltado a medio camino va a la posición más cercana, o a la que apunta si se lanza rápido. La flecha dice "Abrir panel" o "Bajar panel" a TalkBack. Mientras el mapa está abierto se oculta la barra inferior de la app (Inicio, Envíos, Monedero, Perfil), como en Uber o DiDi; vuelve al cerrar el mapa. Va en la Etapa 5 (D-37), encima del mapa de fondo (D-35): el panel se encima y el mapa recorre su logotipo y botones con `setPadding`; ya no encoge el mapa. **Con el mapa de fondo no hay franja arriba** (la de D-28 desaparece): los controles de la guía viven solo en el panel, la acción del tramo en la parte visible y "Detener navegación" y "Voz" en la abierta, así el mapa gana toda la parte de arriba (aprobado el 2026-12-07). Sin mapa integrado, la pantalla no cambia |
+| D-35 | ¿Dónde vive el mapa de Google? | **Aprobada el 2026-12-07:** de fondo, a pantalla completa, todo el tiempo que el conductor está en línea en la pestaña Inicio, con o sin viaje; sin viaje lo sigue. Mapa limpio: sin encabezado, sin cuadro de tiempo y kilómetros y sin globitos (§5.6). Menú de arriba deslizable hacia abajo (semi oculto: iniciales, "En línea", rayita; abierto: logo, nombre, monedero, viajes disponibles) y menú de abajo deslizable hacia arriba (semi oculto: "Viajes disponibles N", recargar, rayita; abierto: la lista), los dos con el dedo o con un botoncito, como D-34. **Revisada por D-40 (2026-12-08):** sin viaje, el menú de abajo con la lista se quita y las ofertas llegan de una en una en la ficha flotante. Con viaje, abajo va el panel del viaje. La barra inferior se queda sin viaje y se oculta con viaje; Monedero y Perfil, a pantalla completa encima. Página transparente encima del mapa con reparto de toques (§8.1); el círculo nativo se quita. Fuera de línea, teléfono no apto o interruptor apagado: sin mapa de fondo, como en la Etapa 4. Motivo: el mapa sin ruta no pide destinos; condición de medir su costo (§10.1) y la batería en una hora en línea (§19.4) |
+| D-36 | ¿Cómo empieza cada tramo con el mapa de fondo? | **Aprobada el 2026-12-07:** deslizando con el dedo de izquierda a derecha, tipo Uber, en cada tramo. **Revisada por D-39 (2026-12-08):** la recogida ya no tiene deslizable de inicio ("Iniciar viaje" se quita): la pregunta sale al aceptar; la entrega empieza con "Iniciar viaje a la entrega" (antes "Ir a la entrega") y el regreso con "Regresar con el vendedor". Luego la pregunta en la página: "¿Continuar con la navegación o seguir por tu cuenta?" (reemplaza los botones "Iniciar navegación" y "Conozco el camino"; RN-05). "Por tu cuenta" deja un pin en el destino. "Cancelar viaje" está disponible desde el principio, abajo de todo en el panel abierto (opción B: no obliga a fingir que empezó el viaje para cancelarlo). **Mapa a la vista (aprobado el 2026-12-07):** al completar un deslizable y al contestar la pregunta, la pregunta desaparece de inmediato y el panel del viaje y el menú de arriba bajan a semi ocultos; mientras se pide la ruta, la parte visible del panel dice "Abriendo el mapa…"; si la ruta falla, el panel se abre solo para mostrar Maps o Waze (§7.4). Sin mapa integrado, sin deslizable: la pantalla de la Etapa 4 es la red de seguridad (§7.4) |
 | D-37 | ¿En qué orden y en qué etapa entran los cambios de interfaz? | **Aprobada el 2026-12-07:** la Etapa 4 se cierra con los cambios 1 a 5 y el 7 del lote (D-29 a D-33 y el primer nombre). La Etapa 5 lleva el mapa de fondo (D-35), el panel deslizable ya encima del mapa (D-34) y deslizar y preguntar (D-36), programados en ese orden, para no programar dos veces el panel. Si algo sale mal, apagar el interruptor regresa la pantalla de la Etapa 4 |
+| D-38 | ¿Hace falta marcar la llegada y luego terminar? | **Aprobada el 2026-12-07:** no. El objetivo de la app es el seguimiento del viaje y sus rutas, no el control de entregas ni de cobros (el conductor compra su saldo por adelantado). **Entrega (opción A):** se quitan "Ya llegué a la entrega" y "Completar entrega"; queda solo el deslizable **"Terminar entrega"**; la llegada la anota el GPS en silencio a 20 m y, si no, la app la manda al deslizar antes de `ENTREGADO`. **Recogida (opción A):** se quita "Ya llegué a la recogida"; el deslizable **"Ir a la entrega"** quiere decir "ya recogí"; la llegada la anota el GPS en silencio a 50 m (nuevo: la spec 040 la dejaba solo con botón) y, si no, la app la manda al deslizar. Lejos del punto, deslizar abre la confirmación con la distancia de la spec 039. **"El comprador no pagó" (opción A):** se queda, en el panel abierto todo el tramo de la entrega, solo contra entrega; el regreso no cambia. La llegada se registra `GEOCERCA` o `BOTON`, como hoy, y el Panel sigue mostrando los mismos estados. Sin mapa integrado, lo mismo con botones normales. Sin cambios en el servidor: las APKs viejas siguen con sus botones. Se descartó quitar el paso también en el servidor (se perdía la hora y el lugar de llegada y había que desplegar). **Revisada por D-39 (2026-12-08):** la recogida vuelve a tener llegada explícita ("Llegué a la recogida") y "Ir a la entrega" pasa a ser "Iniciar viaje a la entrega"; "Terminar entrega" pasa a ser "Entrega concluida". La entrega sigue sin "Ya llegué a la entrega" |
+| D-39 | ¿Cómo queda el flujo del conductor con el mapa de fondo, tipo DiDi? | **Aprobada el 2026-12-08 (cambio 12 del lote):** 1) **Al aceptar**, en cuanto el servidor confirma, sale directo la pregunta "¿Continuar con la navegación o seguir por tu cuenta?"; se quita el deslizable "Iniciar viaje". 2) Desde que contesta, el deslizable **"Llegué a la recogida"**, a cualquier distancia (lejos, confirmación de la spec 039): pasa a `ARRIBADO` (`BOTON`, o nada si el GPS ya la anotó a 50 m), detiene la guía y borra los destinos; el mapa sigue de fondo. 3) Mientras le dan el paquete (2–3 min), el deslizable **"Iniciar viaje a la entrega"**: `EN_CAMINO` y otra vez la pregunta (RN-00 se mantiene). 4) En la entrega, solo el deslizable **"Entrega concluida"** (llegada por GPS a 20 m en silencio o `BOTON` al deslizar). Contra entrega, cancelar, regreso y el respaldo de Maps/Waze no cambian. Sin mapa integrado, la misma secuencia y nombres con botones normales, sin pregunta. La pregunta pendiente se guarda en el teléfono y vuelve a salir si la app se cierra. Servidor sin cambios ni deploy; APKs viejas intactas. Efecto aparte: casi desaparece el caso de pedir el mapa a la recogida después de una llegada por GPS (el servidor solo autoriza esa ruta en `TOMADO`) |
+| D-40 | ¿Cómo ve el conductor los viajes disponibles con el mapa de fondo? | **Aprobada el 2026-12-08 (cambio 13 del lote):** de **uno en uno**, para dejar el mapa a la vista (motociclistas y mandados). **Ficha:** flotante unos 8 dp arriba de la barra inferior (Envíos, Monedero, Perfil), las 4 esquinas redondeadas, margen a los lados; muestra compacto lo de la tarjeta de hoy: pago, de dónde a dónde (colonias), distancia y si es contra entrega. **Tocar** cualquier parte = acepto, al instante, sin confirmar (sigue la pregunta de D-39). **Deslizar hacia la izquierda** = no me interesa: se manda el rechazo que ya existe (`POST /conductor/pedidos/{id}/rechazar`, no penaliza, spec 020 RN-07) y entra la siguiente; no se le vuelve a ofrecer salvo que sea el único libre en la última ronda (020 RN-05). Se descartó derecha porque en esta app deslizar a la derecha confirma ("Llegué a la recogida", "Entrega concluida"). **Cola:** la que ya manda el servidor, el envío que más lleva esperando primero (026 RN-08); el servidor sigue ofreciendo cada envío a todos los libres a la vez y gana el primero que toca (020 RN-01); se descartó por ahora el reparto uno por uno desde el servidor (por cercanía y turnos), que puede llegar después sin cambiar la ficha. **Tiempo:** barrita en la orilla de la ficha que se vacía en los 45 s de la oferta (020 RN-03); al vencer entra la siguiente. **Más en cola:** un "+N" pequeño en una esquina, sin lista. **Otro la ganó:** la ficha se cambia por la siguiente sin mensaje de error (020 RN-08). **Sin ofertas:** no hay ficha. **Detalles:** toque = sin moverse más de ~10 px; soltar antes de la mitad regresa la ficha; la ficha no acepta toques en sus primeros ~0.6 s (para no aceptar una que acaba de reemplazar a otra); la ficha es zona de la página, no del mapa (§8.1); sin saldo, la ficha se ve y al tocarla avisa que recargue, como hoy; el sonido y la vibración salen cuando entra una ficha, no por cada oferta. **Sin mapa integrado** (teléfono no apto o interruptor apagado) se queda la lista de hoy, como red de seguridad. La pestaña **"Envíos"** se queda con la lista completa. Servidor sin cambios ni deploy |
 | D-30 | ¿Qué sentido tiene "Abrir en Google Maps / Waze" con mapa integrado? | **Aprobada (opción A) el 2026-12-07:** solo como respaldo cuando el mapa integrado no pudo abrirse en ese tramo (RN-07). La tarjeta ofrece dos opciones claras: "Iniciar navegación" y "Conozco el camino". Se descartó dejarlo siempre visible (competía con las dos opciones y sacaba al conductor de la app) y quitarlo del todo (sin salida si el mapa falla) |
 | D-31 | ¿"Ya llegué" junto a "Iniciar navegación" y "Conozco el camino"? | **Aprobada (opción A) el 2026-12-07:** no. Primero se elige cómo ir, después aparece el botón de llegada (RN-08). Evita leer el final del tramo antes de empezarlo y el toque accidental; el caso "ya estoy aquí" cuesta un toque más ("Conozco el camino"). Se descartó mostrar "Ya llegué" solo cerca del punto: eso es la detección de la Etapa 6 y la spec 039 mostró que exigir cercanía atora al conductor cuando falla el GPS |
 
@@ -1005,12 +1035,17 @@ siguiente.
 
 - **Objetivo:** la pantalla del conductor en línea sobre el mapa de Google (D-37), en este orden:
   1. Mapa de fondo con la página transparente encima y el reparto de toques (D-35, §8.1).
-  2. Menús deslizables: el de arriba, el de la lista de viajes y el panel del viaje (D-34), con el
-     dedo o con el botoncito.
-  3. Deslizar para empezar cada tramo y la pregunta de navegación (D-36, §7.4).
+  2. Menús deslizables: el de arriba y el panel del viaje (D-34), con el dedo o con el botoncito.
+     Sin viaje, en lugar de la lista, la ficha flotante con las ofertas de una en una (D-40).
+  3. La pregunta de navegación al aceptar y deslizar en cada paso (D-36, D-39, §7.4); los menús
+     bajan solos al deslizar y al contestar, y los controles de la guía pasan de la franja de arriba
+     al panel (D-34). El flujo de la 1.6 (D-38, D-39): "Llegué a la recogida", "Iniciar viaje a la
+     entrega" y "Entrega concluida", con la llegada a la entrega por GPS en silencio y la de la
+     recogida como respaldo; también sin mapa integrado, con botones.
   4. Estilos de Moto Panda y licencias.
 - **Criterios:** nada tapa la flecha del conductor ni el logotipo de Google en ninguna posición de
-  los menús; un toque fuera de los menús siempre mueve el mapa; sin ruta no se pide ningún destino
+  los menús; un toque fuera de los menús siempre mueve el mapa; mientras Google guía, nada de la app
+  tapa la parte de arriba del mapa; sin ruta no se pide ningún destino
   (RN-01); el costo del mapa sin ruta medido en el informe de Google Cloud (§10.1); batería medida en
   una hora en línea (§19.4); legible en pantallas de 5".
 - **Rollback:** interruptor apagado: vuelve la pantalla de la Etapa 4.

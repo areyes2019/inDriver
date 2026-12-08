@@ -161,6 +161,10 @@ recarga su pool una sola vez.
 - **RN-08:** El pool `GET /conductor/pedidos/disponibles` se ordena por antigüedad del **pedido**
   (`pedidos.created_at` ascendente), no por la hora de la oferta: en una reactivación todas las
   ofertas nacen en el mismo instante y ese orden no diría nada.
+  > **Nota (2026-12-08, spec tenant/041 D-40):** desde la 1.6, con el mapa de fondo, la App no
+  > muestra el pool en lista: toma el primero de este orden en una ficha flotante, con un "+N" de los
+  > que siguen. Al aceptarlo, rechazarlo (deslizar a la izquierda), vencer o perderlo, entra el
+  > siguiente. Sin mapa integrado y en la pestaña "Envíos" sigue la lista.
 - **RN-09:** La reactivación emite un único `conductor.cola-reactivada`. Tres pedidos en cola no
   pueden significar tres sonidos, tres vibraciones y tres notificaciones del navegador.
 - **RN-10:** Si dos conductores quedan libres a la vez, ambos reciben las mismas ofertas. La carrera

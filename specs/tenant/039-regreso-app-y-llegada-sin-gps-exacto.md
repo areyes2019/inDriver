@@ -152,6 +152,15 @@ Migración nueva de tenant: agrega `distancia_metros` después de `longitud`.
   > **Nota (2026-12-07):** con el mapa integrado de la 1.6 (spec tenant/041, RN-08), el botón aparece
   > después de que el conductor elige "Iniciar navegación" o "Conozco el camino"; sigue sin depender
   > de la distancia. Sin mapa integrado, esta regla queda igual. Lo mismo vale para RN-10.
+  >
+  > **Nota (2026-12-08, spec tenant/041 D-38 y D-39):** desde la 1.6, la llegada a la recogida es el
+  > deslizable **"Llegué a la recogida"** (con mapa integrado) o el botón del mismo nombre (sin él).
+  > Aparece en cuanto el conductor contesta cómo ir (la pregunta sale al aceptar el viaje) y sigue sin
+  > depender de la distancia. El GPS además anota la llegada en silencio a 50 m como respaldo; si ya la
+  > anotó, deslizar no manda nada repetido y solo avanza la pantalla; si no, la app la manda con
+  > `forma_llegada: BOTON` (RN-08). Lejos del punto, primero la confirmación de RN-05 con su texto de
+  > siempre. Después aparece **"Iniciar viaje a la entrega"**, que pasa a `EN_CAMINO`. Hasta la 1.5,
+  > esta regla queda igual.
 - **RN-05.** Al tocarlo se abre la confirmación que ya existe, con este texto:
 
 | Situación (D2) | Texto |
@@ -180,6 +189,16 @@ Migración nueva de tenant: agrega `distancia_metros` después de `longitud`.
   sola, como ya pasa con la de la recogida.
 - **RN-12.** "Completar entrega" y "El comprador no pagó" siguen apareciendo solo en
   `ARRIBADO_A_ENTREGA`.
+
+> **Nota (2026-12-08, spec tenant/041 D-38 y D-39):** desde la 1.6, RN-10 a RN-12 cambian. No hay "Ya
+> llegué a la entrega" ni "Completar entrega": queda solo el deslizable **"Entrega concluida"** (sin
+> mapa integrado, un botón del mismo nombre) durante todo el tramo. La
+> geocerca de 20 m (RN-09) sigue anotando la llegada, pero en pantalla no cambia nada. Si no la anotó,
+> al terminar la app manda `ARRIBADO_A_ENTREGA` con `forma_llegada: BOTON` y luego `ENTREGADO`; lejos
+> del punto, primero la confirmación con las reglas de RN-05 y RN-06 (*"Estás a {distancia} de la
+> entrega. ¿Ya entregaste?"*). "El comprador no pagó" está en el panel abierto todo el tramo, solo
+> contra entrega; si falta la llegada, la manda antes de `EN_REGRESO`. Hasta la 1.5, estas reglas
+> quedan igual.
 
 ### Registro
 

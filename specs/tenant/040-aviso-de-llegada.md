@@ -57,7 +57,9 @@ que baja encima del mapa y que, al tocarlo, trae Moto Panda al frente.
   app queda quieta en segundo plano y Android la cierra cuando necesita memoria.
 - Botones de acción dentro del aviso ("Completar entrega", "Ya llegué"). El aviso solo avisa y abre
   Moto Panda.
-- Marcar sola la llegada a la recogida. Sigue siendo con el botón "Ya llegué" (asunción 3).
+- Marcar sola la llegada a la recogida. Sigue siendo con el botón "Ya llegué" (asunción 3). **Desde
+  la 1.6 el GPS también la anota sola**, en silencio, como respaldo del deslizable "Llegué a la
+  recogida" (spec tenant/041, D-38 y D-39).
 - Avisos por el servidor (Firebase). El aviso lo crea el teléfono, sin internet (adición 1).
 - Burbujas o ventanas flotantes encima del mapa (descartadas en SPEC-039 por pedir permisos).
 - Cambios en el backend o en el Panel (asunción 14).
@@ -101,6 +103,10 @@ los viajes nuevos. Si el repartidor lo negó, no salen avisos y todo funciona co
   - Texto: **"Toca para abrir Moto Panda"**
 - **RN-02.** El aviso no marca la llegada. La llegada sigue siendo con "Ya llegué a la recogida"
   (SPEC-039, RN-04).
+  > **Nota (2026-12-08, spec tenant/041 D-38 y D-39):** desde la 1.6, a los mismos 50 m el GPS además
+  > anota la llegada en silencio (`TOMADO → ARRIBADO`, `forma_llegada: GEOCERCA`), una sola vez por
+  > tramo, sin cambiar nada en pantalla ni cerrar la guía. La pantalla cambia solo cuando el conductor
+  > desliza **"Llegué a la recogida"**. El aviso sale igual y lleva a ese deslizable.
 - **RN-03.** Si el pedido no trae coordenadas de recogida, no hay aviso.
 
 ### Aviso de entrega
@@ -109,8 +115,11 @@ los viajes nuevos. Si el repartidor lo negó, no salen avisos y todo funciona co
   como hoy. Cuando el servidor lo acepta, y con Moto Panda en segundo plano, sale el aviso:
   - Título: **"Llegaste a la entrega"**
   - Texto: **"Toca para completarla en Moto Panda"**
+  > **Nota (2026-12-08, spec tenant/041 D-38 y D-39):** desde la 1.6, al tocarlo Moto Panda abre con
+  > el deslizable "Entrega concluida" (ya no hay "Completar entrega").
 - **RN-05.** Si la llegada se marca con el botón "Ya llegué a la entrega", no hay aviso: el repartidor
-  ya está en la app.
+  ya está en la app. (Desde la 1.6 ese botón no existe; la llegada por botón la manda "Entrega
+  concluida" y tampoco lleva aviso.)
 - **RN-06.** Al mismo tiempo se programa la repetición, con el mismo título y texto, para 2 minutos
   después (D7).
 
@@ -245,7 +254,8 @@ los viajes nuevos. Si el repartidor lo negó, no salen avisos y todo funciona co
 
 1. El aviso sale solo con Moto Panda en segundo plano.
 2. Entrega: a 20 m el viaje avanza solo y sale "Llegaste a la entrega".
-3. Recogida: a 50 m sale "Estás llegando a la recogida". No marca la llegada.
+3. Recogida: a 50 m sale "Estás llegando a la recogida". No marca la llegada. *(Desde la 1.6 la marca
+   en silencio, como respaldo del deslizable "Llegué a la recogida"; spec tenant/041, D-38 y D-39.)*
 4. Un solo aviso por punto en cada viaje.
 5. Baja encima del mapa con sonido y vibración, y respeta el modo silencio.
 6. Al tocarlo, Moto Panda pasa al frente con el viaje.

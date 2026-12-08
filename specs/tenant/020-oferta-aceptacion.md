@@ -93,6 +93,7 @@ RN-04: Si un envío expira sin aceptación, se reofrece hasta 3 veces. A la terc
 RN-05: Un repartidor no recibe dos veces la misma oferta si ya la rechazó o la perdió, salvo que sea el único disponible en la reoferta final.
 RN-06: Un repartidor con envío activo no recibe ofertas. Un solo envío a la vez.
 RN-07: Rechazar es explícito y no penaliza. Dejar expirar sin responder tres veces seguidas apaga el modo en línea con reason: TIMEOUT (SPEC-019, RN-05).
+> Nota (2026-12-08, spec tenant/041 D-40): desde la 1.6, con el mapa de fondo, la App muestra las ofertas de una en una en una ficha flotante. Deslizar la ficha hacia la izquierda manda este rechazo explícito y entra la siguiente oferta. El servidor no cambia: sigue ofreciendo a todos los libres a la vez (RN-01).
 RN-08: Aceptar un envío ya asignado devuelve 409 con el motivo, no un error genérico. La App cierra la tarjeta de oferta sin mostrar error rojo: perder una carrera es normal, no es una falla.
 RN-09: Si el repartidor cancela en En recogida, el envío regresa a `PUBLICADO` y se reoferta a los demás repartidores elegibles, con `veces_ofertado` en 0. Su oferta queda `RECHAZADA`: no se le vuelve a ofrecer, salvo que sea el único disponible en la reoferta final (RN-05).
 
