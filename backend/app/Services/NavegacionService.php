@@ -155,10 +155,13 @@ class NavegacionService
             return 'SIN_DESTINO';
         }
 
+        // RN-45 (D-41): cuentan las que Google cobró y las que aún no tienen resultado; un "sí" que
+        // terminó sin cobro (NO_PEDIDA, sin red, GPS apagado…) no gasta tope.
         $autorizadas = NavegacionSolicitud::query()
             ->where('id_tenant', tenant()->getTenantKey())
             ->where('id_conductor', $conductor->id_conductor)
-            ->where('autorizada', true);
+            ->where('autorizada', true)
+            ->where(fn ($q) => $q->whereNull('estado_ruta')->orWhere('facturable_estimado', true));
 
         $topeTramo = (int) ConfiguracionGlobal::obtener(ConfiguracionGlobal::NAVEGACION_TOPE_TRAMO, (string) self::TOPE_TRAMO);
         if ((clone $autorizadas)->where('id_pedido', $pedido->id_pedido)->where('tramo', $tramo)->count() >= $topeTramo) {

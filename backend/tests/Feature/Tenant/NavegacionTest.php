@@ -243,6 +243,29 @@ it('stops at 3 routes for the same leg (D-25)', function () {
     expect(NavegacionSolicitud::where('autorizada', true)->count())->toBe(3);
 });
 
+it('counts toward the caps only routes Google billed or that have no result yet (D-41)', function (?string $estadoRuta, bool $bloquea) {
+    $e = navEscenario();
+
+    foreach (range(1, 3) as $vez) {
+        $id = navPreguntar($e)->assertJsonPath('autorizada', true)->json('id');
+        if ($estadoRuta !== null) {
+            $this->withHeader('Authorization', "Bearer {$e['token']}")
+                ->patchJson("/api/v1/t/cafe-luna/conductor/navegacion/solicitudes/{$id}", ['estado_ruta' => $estadoRuta])
+                ->assertOk();
+        }
+    }
+
+    navPreguntar($e)
+        ->assertJsonPath('autorizada', ! $bloquea)
+        ->assertJsonPath('motivo_rechazo', $bloquea ? 'TOPE_TRAMO' : null);
+})->with([
+    'never requested' => ['NO_PEDIDA', false],
+    'no network' => ['NETWORK_ERROR', false],
+    'billed' => ['OK', true],
+    'billed without route' => ['NO_ROUTE_FOUND', true],
+    'no result yet' => [null, true],
+]);
+
 it('stops at 50 routes per conductor in the Celaya day (D-25)', function () {
     config(['app.timezone_operacion' => 'America/Mexico_City']);
     Carbon::setTestNow(Carbon::parse('2026-12-08 12:00', 'America/Mexico_City'));
@@ -256,6 +279,15 @@ it('stops at 50 routes per conductor in the Celaya day (D-25)', function () {
     navPreguntar($e)->assertJsonPath('autorizada', false)->assertJsonPath('motivo_rechazo', 'TOPE_DIA');
 
     Carbon::setTestNow();
+});
+
+it('does not count unbilled routes toward the daily cap (D-41)', function () {
+    $e = navEscenario();
+
+    navAutorizadasPrevias($e, 50, now()->utc());
+    NavegacionSolicitud::query()->update(['estado_ruta' => 'NO_PEDIDA', 'facturable_estimado' => false]);
+
+    navPreguntar($e)->assertJsonPath('autorizada', true);
 });
 
 it('answers a repeated question the same way and counts it once, even after the state moved on', function () {
