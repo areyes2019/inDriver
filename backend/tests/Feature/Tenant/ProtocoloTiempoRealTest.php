@@ -1,12 +1,16 @@
 <?php
 
+use App\Console\Commands\ApagarConductoresInactivos;
+use App\Events\Tenant\PedidoDisponible;
 use App\Events\Tenant\PedidoReprogramado;
 use App\Events\Tenant\SaldoAcreditado;
 use App\Events\Tenant\UbicacionActualizada;
+use App\Listeners\EnviarPushSiEsCritico;
 use App\Models\Tenant;
 use App\Models\Tenant\CompraPaquete;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorDispositivo;
+use App\Models\Tenant\ConductorEstado;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoOferta;
@@ -440,4 +444,97 @@ it('dispatches UbicacionActualizada when the conductor sends its location', func
     Event::assertDispatched(UbicacionActualizada::class, fn ($event) => $event->idConductor === $datos['conductor']->id_conductor
         && $event->latitud === 19.4326
         && $event->longitud === -99.1332);
+});
+
+/**
+ * Conductor en línea con un teléfono registrado y FCM de mentira; regresa la ruta de las credenciales.
+ *
+ * @param  array<string, mixed>  $estado
+ */
+function protocoloConductorConTelefono(Tenant $tenant, array $estado): array
+{
+    $ruta = protocoloFcmCredenciales();
+    config(['services.fcm.project_id' => 'demo-project', 'services.fcm.credentials_path' => $ruta]);
+    Cache::flush();
+
+    $datos = protocoloCrearConductor($tenant);
+
+    tenancy()->initialize($tenant);
+    ConductorDispositivo::create(['id_conductor' => $datos['conductor']->id_conductor, 'fcm_token' => 'token-de-beto']);
+    ConductorEstado::create(array_merge(['id_conductor' => $datos['conductor']->id_conductor, 'estado' => 'ONLINE', 'ultima_conexion' => now()], $estado));
+    tenancy()->end();
+
+    Http::fake([
+        'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.fake-token']),
+        'fcm.googleapis.com/*' => Http::response(['name' => 'projects/demo-project/messages/1']),
+    ]);
+
+    return ['datos' => $datos, 'ruta' => $ruta];
+}
+
+function protocoloPedidoPublicado(): Pedido
+{
+    return Pedido::create([
+        'numero_pedido' => 'PED-200001', 'nombre_solicitante' => 'Mario', 'telefono_solicitante' => '5511223344',
+        'direccion_recogida' => 'Av. Reforma 100', 'latitud_recogida' => 19.4326, 'longitud_recogida' => -99.1332,
+        'direccion_entrega' => 'Av. Insurgentes 200', 'latitud_entrega' => 19.4200, 'longitud_entrega' => -99.1600,
+        'fecha_servicio' => now()->toDateString(), 'lo_antes_posible' => true,
+        'modalidad_pago' => 'RECEPTOR_PAGA_ENVIO', 'importe_envio' => 45, 'estado' => 'PUBLICADO',
+    ]);
+}
+
+// spec tenant/018, RN-04b; spec tenant/041, D-49.
+it('sends the trip offer push in its own channel with pay and distance to the pickup', function () {
+    $tenant = protocoloTenant();
+    // ≈ 2.2 km al norte de la recogida, leída hace 2 minutos.
+    $prueba = protocoloConductorConTelefono($tenant, [
+        'ultima_latitud' => 19.4526, 'ultima_longitud' => -99.1332, 'ultima_posicion_en' => now()->subMinutes(2),
+    ]);
+
+    tenancy()->initialize($tenant);
+    $pedido = protocoloPedidoPublicado();
+    app(EnviarPushSiEsCritico::class)->handle(new PedidoDisponible($pedido, 'cafe-luna'));
+    tenancy()->end();
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'messages:send')
+        && $request['message']['notification']['title'] === 'Nuevo viaje'
+        && $request['message']['notification']['body'] === '$45 · 2.2 km a la recogida'
+        && $request['message']['data']['id_pedido'] === (string) $pedido->id_pedido
+        && $request['message']['android']['priority'] === 'HIGH'
+        && $request['message']['android']['ttl'] === '45s'
+        && $request['message']['android']['notification']['channel_id'] === 'ofertas-viaje'
+        && $request['message']['android']['notification']['tag'] === 'oferta-viaje');
+
+    File::delete($prueba['ruta']);
+});
+
+it('leaves the distance out of the offer push when the position is old', function () {
+    $tenant = protocoloTenant();
+    $prueba = protocoloConductorConTelefono($tenant, [
+        'ultima_latitud' => 19.4526, 'ultima_longitud' => -99.1332, 'ultima_posicion_en' => now()->subMinutes(30),
+    ]);
+
+    tenancy()->initialize($tenant);
+    app(EnviarPushSiEsCritico::class)->handle(new PedidoDisponible(protocoloPedidoPublicado(), 'cafe-luna'));
+    tenancy()->end();
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'messages:send')
+        && $request['message']['notification']['body'] === '$45');
+
+    File::delete($prueba['ruta']);
+});
+
+// spec tenant/019, RN-04; spec tenant/041, D-48.
+it('pushes the lost signal notice when the conductor is turned off for inactivity', function () {
+    $tenant = protocoloTenant();
+    $prueba = protocoloConductorConTelefono($tenant, ['ultima_actualizacion' => now()->subMinutes(11)]);
+
+    $this->artisan(ApagarConductoresInactivos::class)->assertExitCode(0);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'messages:send')
+        && $request['message']['token'] === 'token-de-beto'
+        && $request['message']['notification']['title'] === 'Te desconectamos por falta de señal'
+        && $request['message']['data']['tipo'] === 'conductor.desconectado');
+
+    File::delete($prueba['ruta']);
 });

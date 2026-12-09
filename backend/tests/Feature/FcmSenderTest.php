@@ -99,3 +99,26 @@ it('does nothing when the credentials file is missing', function () {
 
     Http::assertNothingSent();
 });
+
+// spec tenant/018, RN-04b: canal, prioridad, vida y etiqueta del aviso de oferta.
+it('adds the android block only when it is given', function () {
+    $ruta = fcmCredencialesFalsas();
+    config(['services.fcm.project_id' => 'demo-project', 'services.fcm.credentials_path' => $ruta]);
+
+    Http::fake([
+        'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.fake-token']),
+        'fcm.googleapis.com/*' => Http::response(['name' => 'projects/demo-project/messages/1']),
+    ]);
+
+    $fcm = new FcmSender;
+    $fcm->enviar('token-con-canal', 'Nuevo viaje', '$45', [], ['ttl' => '45s', 'notification' => ['channel_id' => 'ofertas-viaje']]);
+    $fcm->enviar('token-sin-canal', 'Saldo actualizado', 'Tu saldo cambió');
+
+    Http::assertSent(fn ($request) => ($request['message']['token'] ?? null) === 'token-con-canal'
+        && $request['message']['android']['ttl'] === '45s'
+        && $request['message']['android']['notification']['channel_id'] === 'ofertas-viaje');
+    Http::assertSent(fn ($request) => ($request['message']['token'] ?? null) === 'token-sin-canal'
+        && ! array_key_exists('android', $request['message']));
+
+    File::delete($ruta);
+});

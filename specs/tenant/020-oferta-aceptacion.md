@@ -113,4 +113,5 @@ COURIER_NOT_AVAILABLE	409	Está fuera de línea o ya tiene envío activo
 - Si el repartidor cancela en En recogida, otro repartidor elegible recibe la oferta y quien canceló no.
 - El payload de NEW_DELIVERY_AVAILABLE no contiene teléfono ni dirección exacta del cliente.
 - Con la app cerrada, la oferta llega como push (SPEC-018, RN-04) y al abrir la app la tarjeta sigue vigente si no ha expirado.
+- Desde la 1.6 (spec tenant/041, D-49): el push sale en el canal "Ofertas de viaje" (flota, suena, se ve con la pantalla bloqueada), dice "Nuevo viaje" con el pago y la distancia a la recogida, nunca llega después de los 45 s y hay uno solo a la vez (SPEC-018, RN-04b). Al tocarlo, la app abre Inicio con esa oferta primero en la ficha si sigue vigente; si ya expiró o la ganó otro, abre sin error con la siguiente oferta o sin ficha. Al abrir la app se quitan los avisos de ofertas que queden en la barra. Con la app en pantalla el aviso no se muestra: avisa la ficha.
 - Un repartidor del tenant A recibe 404 al aceptar un envío del tenant B.

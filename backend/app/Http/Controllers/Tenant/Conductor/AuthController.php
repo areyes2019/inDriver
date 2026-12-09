@@ -6,7 +6,9 @@ namespace App\Http\Controllers\Tenant\Conductor;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Tenant\UsuarioResource;
+use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorDispositivo;
+use App\Models\Tenant\ConductorEstado;
 use App\Models\Tenant\Usuario;
 use App\Services\DisponibilidadService;
 use App\Services\NavegacionService;
@@ -63,7 +65,7 @@ class AuthController extends Controller
         if ($conductor) {
             // Al cerrar sesión se desconecta siempre (spec tenant/019, RN-05), aunque tenga un
             // pedido en curso: a diferencia de `PUT /estado`, aquí no hay a quién devolverle un error.
-            $this->disponibilidad->desconectar($conductor, forzar: true);
+            $this->disponibilidad->desconectar($conductor, forzar: true, motivo: ConductorEstado::MOTIVO_CIERRE_SESION);
 
             // spec tenant/036, RN-09: con una sola app para todas las flotillas, el mismo teléfono
             // puede entrar después a otra flotilla. Si su token de push se quedara aquí, esta
@@ -78,7 +80,30 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json(self::usuarioConConductor($request->user('conductor-token'), NavegacionController::versionApp($request)));
+        $usuario = $request->user('conductor-token');
+
+        return response()->json(self::usuarioConConductor($usuario, NavegacionController::versionApp($request)) + [
+            'conexion' => self::conexion($usuario->conductor),
+        ]);
+    }
+
+    /**
+     * Estado real de conexión según el servidor (spec tenant/013; spec tenant/019, RN-10): la App
+     * 1.6 lo pide al abrir y al volver para no mostrar un "en línea" que aquí ya no existe, y para
+     * avisar "Te desconectamos por falta de señal" cuando el motivo fue la inactividad (RN-04).
+     *
+     * @return array{estado: string, motivo_desconexion: ?string, desde: ?string}
+     */
+    private static function conexion(?Conductor $conductor): array
+    {
+        $estado = $conductor ? ConductorEstado::where('id_conductor', $conductor->id_conductor)->first() : null;
+        $enLinea = $estado?->estado === 'ONLINE';
+
+        return [
+            'estado' => $enLinea ? 'ONLINE' : 'OFFLINE',
+            'motivo_desconexion' => $enLinea ? null : $estado?->motivo_desconexion,
+            'desde' => ($enLinea ? $estado?->ultima_conexion : $estado?->ultima_desconexion)?->toIso8601String(),
+        ];
     }
 
     /**

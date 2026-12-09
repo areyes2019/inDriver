@@ -22,9 +22,13 @@ class FcmSender
      * Si FCM no está configurado (`.env` sin credenciales), no manda nada y no revienta al
      * llamador — mismo criterio que `realtime.js` cuando Reverb no está configurado.
      *
+     * `$android` es el bloque `android` del mensaje v1 (canal, prioridad, ttl, tag; spec tenant/018,
+     * RN-04b). Vacío, el mensaje sale como siempre.
+     *
      * @param  array<string, string>  $datos
+     * @param  array<string, mixed>  $android
      */
-    public function enviar(string $fcmToken, string $titulo, string $cuerpo, array $datos = []): void
+    public function enviar(string $fcmToken, string $titulo, string $cuerpo, array $datos = [], array $android = []): void
     {
         $projectId = config('services.fcm.project_id');
         $credentialsPath = config('services.fcm.credentials_path');
@@ -39,14 +43,18 @@ class FcmSender
             return;
         }
 
+        $mensaje = [
+            'token' => $fcmToken,
+            'notification' => ['title' => $titulo, 'body' => $cuerpo],
+            'data' => $datos,
+        ];
+
+        if ($android !== []) {
+            $mensaje['android'] = $android;
+        }
+
         Http::withToken($accessToken)
-            ->post("https://fcm.googleapis.com/v1/projects/{$projectId}/messages:send", [
-                'message' => [
-                    'token' => $fcmToken,
-                    'notification' => ['title' => $titulo, 'body' => $cuerpo],
-                    'data' => $datos,
-                ],
-            ]);
+            ->post("https://fcm.googleapis.com/v1/projects/{$projectId}/messages:send", ['message' => $mensaje]);
     }
 
     /**

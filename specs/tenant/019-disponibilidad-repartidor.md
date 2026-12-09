@@ -27,14 +27,18 @@ tareas.
 
 ## Modelo de datos
 
-No hay tabla nueva ni columna nueva: se usan las dos representaciones que la spec `013` ya dejó
-creadas, y **esta spec las declara equivalentes** (RN-06).
+Se usan las dos representaciones que la spec `013` ya dejó creadas, y **esta spec las declara
+equivalentes** (RN-06). Desde la spec `041` (D-48) `conductor_estado` lleva además el motivo de la
+última desconexión.
 
 **`conductor_estado`** (una fila por conductor, se crea al primer encendido):
 
 - `id_conductor` — FK a `conductores`
 - `estado` — enum; de esta spec solo se usan `ONLINE` y `OFFLINE`
 - `ultima_conexion` / `ultima_desconexion` — timestamps
+- `motivo_desconexion` — `MANUAL | INACTIVIDAD | CIERRE_SESION`, nulo mientras está en línea y en las
+  filas anteriores a la spec `041` (D-48). Migración de solo agregar. Lo escribe
+  `DisponibilidadService::desconectar()` y lo lee la app al abrir (RN-10)
 - `ultima_actualizacion` — timestamp; lo refresca cada `POST /conductor/ubicacion` (spec `021`) y cada
   `GET /conductor/sync` (spec `018`). Es lo que distingue "en línea de verdad" de "se le acabó la
   batería".
@@ -159,27 +163,46 @@ no se mueve y no dice nada es indistinguible de una app rota.
   el envío regresa a `PUBLICADO`. En En entrega debe entregarlo o, en una emergencia, pedir al Panel
   el cierre por incidencia. Se rechaza con `HAS_ACTIVE_DELIVERY`.
 - **RN-04**: Si pasan más de 10 minutos sin señales (`ultima_actualizacion`), una tarea programada lo
-  apaga y emite el evento al Panel.
+  apaga con motivo `INACTIVIDAD`, emite el evento al Panel y le manda al conductor el aviso push "Te
+  desconectamos por falta de señal" (spec `018`, RN-04; spec `041`, D-48). Es para quien de verdad
+  perdió la señal (teléfono apagado, sin batería, sin internet): desde la 1.6 salir de la app no deja
+  de mandar señales (RN-09).
 - **RN-05**: Al cerrar sesión el conductor queda fuera de línea siempre, aunque tenga un envío en
   curso — única excepción a RN-03.
 - **RN-06**: `conductor_estado.estado` y `conductores.disponibilidad` se escriben en una sola
   transacción. Nunca puede quedar una sin la otra.
 - **RN-07**: El rechazo se le muestra al conductor en pantalla, con su motivo. No basta con devolverlo
   en la respuesta HTTP.
+- **RN-09** (spec `041`, D-48, app 1.6): **en línea siempre.** El conductor sigue en línea hasta que
+  él se desconecta, cierra sesión o se cumple RN-04. Minimizar la app, abrir otra, apagar la pantalla
+  o quitarla de recientes no lo desconecta: mientras está en línea corre el servicio en primer plano
+  con la notificación fija "Estás en línea · Recibiendo viajes" ("Viaje en curso" durante un envío),
+  que sigue mandando la ubicación y la señal de vida aunque esté quieto. **Fuera de línea el GPS queda
+  apagado del todo**, aunque la app esté abierta: el Panel no lo muestra y el mapa de fondo es solo en
+  línea.
+- **RN-10** (spec `041`, D-48): **el celular y el Panel dicen lo mismo.** Al abrir la app y al volver a
+  ella, la app consulta su estado real (`GET /conductor/me`, spec `013`). Si el teléfono lo tenía en
+  línea y el servidor lo desconectó por `INACTIVIDAD`, muestra "Te desconectamos por falta de señal"
+  con el botón "Conectarme"; **no** se reconecta sola. Si está fuera de línea por otro motivo, se ve
+  fuera de línea sin aviso. Nunca muestra un "en línea" que el servidor no tiene.
 - **RN-08**: El Panel refleja el cambio en vivo en todas las vistas donde aparece la disponibilidad
   (menú lateral, tabla de conductores, mapa), sin que el usuario pierda su búsqueda ni su página.
 
 ## Backend (Laravel)
 
-- **`App\Services\DisponibilidadService`** — `conectar()` / `desconectar($conductor, forzar: bool)`.
-  Valida RN-02/RN-03, escribe en transacción (RN-06) y emite el evento post-commit protegido.
+- **`App\Services\DisponibilidadService`** — `conectar()` / `desconectar($conductor, forzar: bool,
+  motivo)`. Valida RN-02/RN-03, escribe en transacción (RN-06) con `motivo_desconexion` (`MANUAL` por
+  defecto; `conectar()` lo deja nulo) y emite el evento post-commit protegido.
 - **`Conductor\EstadoController@actualizar`** — valida `estado` contra `ONLINE|OFFLINE` y delega en el
   servicio.
-- **`Conductor\AuthController@logout`** — llama a `desconectar(forzar: true)` (RN-05).
+- **`Conductor\AuthController@logout`** — llama a `desconectar(forzar: true)` con motivo
+  `CIERRE_SESION` (RN-05).
 - **Evento** `ConductorDisponibilidadCambiada` (`conductor.disponibilidad-cambiada`), con `event_id` y
   `ShouldBroadcastNow` (spec `018`, RN-08).
 - **Comando** `conductor:apagar-inactivos`, agendado cada minuto en `routes/console.php`: recorre los
-  tenants activos y apaga a quien lleva más de 10 minutos sin `ultima_actualizacion` (RN-04). **Si el
+  tenants activos y apaga con motivo `INACTIVIDAD` a quien lleva más de 10 minutos sin
+  `ultima_actualizacion` (RN-04), y dispara `ConductorDesconectadoPorInactividad` (push al conductor,
+  spec `018`). **Si el
   cron del servidor no ejecuta `schedule:run`, esta regla simplemente no ocurre** y un conductor sin
   batería queda marcado como disponible indefinidamente.
 
@@ -187,6 +210,11 @@ no se mueve y no dice nada es indistinguible de una app rota.
 
 - Interruptor en la barra superior; cada sesión arranca fuera de línea (spec `013`): el estado no se
   hereda del login.
+- Desde la 1.6 (spec `041`, D-48): el servicio en primer plano se enciende al ponerse en línea y se
+  apaga al ponerse fuera de línea o cerrar sesión (RN-09); fuera de línea no corre ningún GPS. Al abrir
+  y al volver a la app se pide `GET /conductor/me` y el interruptor toma el estado del servidor; con
+  motivo `INACTIVIDAD` sale el aviso "Te desconectamos por falta de señal" con "Conectarme" (RN-10).
+  Las versiones anteriores ignoran los datos nuevos y siguen igual.
 - El error del cambio de estado se guarda y se muestra como aviso flotante con el motivo traducido
   (RN-07). Nunca se descarta en silencio.
 - Mientras la petición está en curso el interruptor queda deshabilitado, para no encadenar dos cambios.
@@ -227,7 +255,13 @@ de entorno, y así debe diagnosticarse.
   coinciden; no existe ninguna ruta que escriba una sin la otra.
 - Con el broker de tiempo real apagado, encender responde `200`, el cambio queda guardado y el fallo
   del aviso aparece como `warning` en la bitácora.
-- Un repartidor sin señales por 10 minutos aparece como no disponible en el Panel.
+- Un repartidor sin señales por 10 minutos aparece como no disponible en el Panel, con motivo
+  `INACTIVIDAD`, y le llega el aviso push "Te desconectamos por falta de señal".
+- Con la 1.6, en línea, con la app cerrada y el teléfono quieto 30 minutos con la pantalla apagada, el
+  Panel lo muestra en línea todo el tiempo (RN-09).
+- Con la 1.6, si el servidor lo desconectó por inactividad, al abrir la app ve el aviso y el
+  interruptor fuera de línea; al tocar "Conectarme" vuelve a estar en línea en el Panel (RN-10).
+- Con la 1.6, fuera de línea y con la app abierta, el teléfono no usa el GPS (RN-09).
 - Al cerrar sesión y volver a entrar, el repartidor aparece fuera de línea.
 
 ## Supuestos asumidos (registro completo)

@@ -231,7 +231,11 @@ existen en el esquema, ninguna se modifica.
     ningún aviso dirigido — nunca mostrarlos todos.
   - `AuthController@me` — `GET /conductor/me`, mismo contenido de `usuario` que devuelve el login,
     `id_conductor` incluido. Es lo que la app vuelve a pedir al abrir para refrescar una sesión
-    guardada de una versión anterior.
+    guardada de una versión anterior. Desde la spec `041` (D-48) trae además `conexion`:
+    `{ estado: "ONLINE" | "OFFLINE", motivo_desconexion: "MANUAL" | "INACTIVIDAD" | "CIERRE_SESION" |
+    null, desde }`, leído de `conductor_estado` (spec `019`). La 1.6 lo pide al abrir y al volver a la
+    app para que el interruptor muestre el estado real (019, RN-10); las versiones anteriores lo
+    ignoran.
   - `AuthController@logout` — revoca el token actual (`$request->user('conductor-token')
     ->currentAccessToken()->delete()`).
   - `EstadoController@actualizar` — `POST /conductor/estado`, body `{ estado: 'ONLINE'|'OFFLINE' }`.

@@ -570,8 +570,10 @@ Todos los eventos llevan `idPedido` y `tramo` y se emiten con `retainUntilConsum
 
 ### 8.5 GPS
 
-- **Rastreo**: el de hoy (`BackgroundLocation` + servicio en primer plano + Go). Sin cambios en los
-  dos modos.
+- **Rastreo**: el de hoy (`BackgroundLocation` + servicio en primer plano + Go), pero **desde que el
+  conductor se pone en línea**, no solo con viaje (D-48): notificación fija "Estás en línea · Recibiendo
+  viajes", y "Viaje en curso" durante un envío. Fuera de línea no corre ningún GPS, ni el del WebView.
+  Igual en los dos modos.
 - El SDK usa su propia ubicación para guiar. Moto Panda **no** se suscribe a
   `RoadSnappedLocationProvider` para rastrear: sería duplicar.
 - Durante la navegación hay **dos servicios en primer plano** (el del plugin GPS y el del SDK) y dos
@@ -607,40 +609,24 @@ la tarjeta es la de la 1.5: el botón "Navegar" con Google Maps o Waze y "Volver
 
 ## 9. Detección de llegada
 
-Función pura `evaluarLlegada()` en `src/utils/deteccionLlegada.js`, sin Vue ni Capacitor, probada con
-`node --test`. Se alimenta de las lecturas de `useRealTracking` **y de un reloj**: con
-`distanceFilter: 3` un conductor quieto no produce lecturas, pero la falta de lecturas **no** se toma
-como prueba de que está detenido.
+**Reescrita por D-50 (2026-12-08).** El detector que activaba los botones (función
+`evaluarLlegada()` en `deteccionLlegada.js`, con permanencia, histéresis y siete parámetros desde el
+servidor) **se descarta sin programarse**: con D-38, D-39 y D-45 los deslizables funcionan a cualquier
+distancia y lejos del punto solo preguntan "¿Ya llegaste? Estás a X m", así que ya no hay un botón que
+encender o apagar. También se descartan usar `llegadaSdk` (no llegó en la ruta real #4, §19) y el panel
+compacto en movimiento (el panel ya baja solo, D-36). Las antiguas RN-10 a RN-18 de esta sección dejan
+de aplicar; sus números no se reutilizan.
 
-| Parámetro | Inicial | Ajustable desde el servidor |
-|---|---|---|
-| `radio_llegada_m` | 30 | Sí |
-| `velocidad_max_kmh` | 3 | Sí |
-| `permanencia_s` | 5 | Sí |
-| `precision_max_m` | 25 | Sí |
-| `antiguedad_max_s` | 15 | Sí |
-| `radio_salida_m` | 45 | Sí |
-| `velocidad_movimiento_kmh` | 8 | Sí |
+Lo que queda es la **llegada en silencio** de D-38, en `src/utils/llegada.js`:
 
-- **RN-10.** Una lectura cuenta si su precisión ≤ `precision_max_m`, su antigüedad ≤
-  `antiguedad_max_s`, está a ≤ `radio_llegada_m` del punto del tramo y no es simulada.
-- **RN-11.** Velocidad: la del GPS si viene; si no, la calculada con las dos últimas lecturas.
-- **RN-12.** Sin lecturas nuevas, la última vale solo mientras no pase de `antiguedad_max_s`. Pasado
-  ese tiempo, el estado es "desconocido", **no** "detenido".
-- **RN-13.** "Llegó" = lecturas que cuentan con velocidad < `velocidad_max_kmh` durante
-  `permanencia_s`.
-- **RN-14.** Sale de "llegó" al pasar de `radio_salida_m` o al superar `velocidad_movimiento_kmh`
-  durante 3 s.
-- **RN-15.** `llegadaSdk` **adelanta** el aviso visual ("Estás llegando") y puede contar como
-  cercanía si el GPS propio está viejo, pero **nunca** activa el botón por sí sola ni cambia un
-  estado.
-- **RN-16.** La detección **nunca** cambia el estado del pedido. Solo activa o desactiva botones.
-- **RN-17.** Laravel conserva sus validaciones. `forma_llegada` acepta `DETECTADA` (botón activado
-  por el detector) además de `BOTON` y `GEOCERCA`.
-- **RN-18.** En movimiento (> `velocidad_movimiento_kmh`) el panel queda compacto: destino y
-  distancia, sin botones grandes.
-
----
+- **RN-10b.** El GPS anota solo la llegada a la recogida a 50 m (`TOMADO` → `ARRIBADO`) y a la entrega a
+  20 m (`EN_CAMINO` → `ARRIBADO_A_ENTREGA`), como `GEOCERCA`, una vez por tramo.
+- **RN-11b (D-50).** Para esas dos llegadas solo cuentan lecturas con precisión de **25 m o menos**
+  (`PRECISION_LLEGADA_METROS`). Una lectura peor se ignora y se espera la siguiente; una lectura sin
+  precisión conocida tampoco cuenta. El envío de la ubicación al servidor y al Panel no cambia: ahí
+  siguen valiendo lecturas de hasta 500 m.
+- **RN-12b.** Si la llegada no se anotó (señal mala), la app la manda al deslizar, como `BOTON`
+  (D-38). La detección **nunca** termina un viaje.
 
 ## 10. Costos y operaciones facturables
 
@@ -766,9 +752,10 @@ ni datos de la ruta (§5.6).
 
 ### 11.2 Validaciones nuevas
 
-- `forma_llegada` acepta `DETECTADA`.
+- ~~`forma_llegada` acepta `DETECTADA`.~~ Descartado por D-50: sin detector, la llegada sigue siendo
+  `GEOCERCA` o `BOTON`. Nunca se programó.
 - `modo_tramo` opcional (`SDK`, `CONOZCO`, `EXTERNO`) guardado en `pedido_estados`.
-- `llegada_detectada_en` opcional (fecha y hora en que el detector vio al conductor detenido en el
+- ~~`llegada_detectada_en`~~ (descartado por D-50, nunca se programó) opcional (fecha y hora en que el detector vio al conductor detenido en el
   punto), guardado en `pedido_estados` (columna nula nueva). Mide la espera en la puerta aunque el
   estado cambie al confirmar (D-07).
 
@@ -847,7 +834,7 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | Versión | `versionCode 8`, `versionName "1.6"`. Mismo `applicationId`, misma llave de subida |
 | Nivel de API | targetSdk 36 (P-01: la 8.1.0 no exige 37) |
 | Ubicación en segundo plano | Se quita `ACCESS_BACKGROUND_LOCATION` (D-03, aprobada): no hay declaración de ubicación en segundo plano |
-| Servicio en primer plano | El del SDK es tipo `location` (P-06): actualizar la declaración existente con navegación iniciada por el conductor y video nuevo. Este trámite **no** lo evita D-03 |
+| Servicio en primer plano | El del SDK es tipo `location` (P-06): actualizar la declaración existente con navegación iniciada por el conductor y video nuevo. El video muestra también ponerse en línea y la notificación fija "Estás en línea" (D-48). Este trámite **no** lo evita D-03 |
 | Declaración de propósito de ubicación | La nota de la 8.0.0 pide declarar "Navigation". Verificar en Play Console |
 | Seguridad de los datos | La ubicación precisa también se comparte con Google para navegar. Actualizar el formulario y la política de privacidad (motopanda.mx/privacidad) |
 | Términos y licencias | Diálogo de términos de Google; pantalla "Licencias" en Perfil (D-46) |
@@ -950,6 +937,9 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-45 | ¿Desde qué distancia se pregunta "¿Ya llegaste?" al deslizar o tocar la llegada? | **Aprobada el 2026-12-08 (pruebas en campo):** a más de **30 m** del punto, en la recogida y en la entrega (antes 15 m y 20 m, spec 039 D3). Parado en el punto, la app decía que faltaban 13 a 15 m: el GPS del teléfono se equivoca de 5 a 20 m en la ciudad, Google pega la flecha a la calle (en el mapa se ve en el punto, la app mide con el GPS crudo) y el punto suele estar dentro del predio. Vale con y sin mapa integrado. La llegada automática a 20 m de la entrega (039 RN-09) y la anotación en silencio a 50 m de la recogida no cambian. Se descartaron por ahora usar la precisión del GPS de cada lectura (opción B) y confiar en el aviso de llegada de Google (opción C; no llegó en la ruta real #4, se revisa en la Etapa 6). Solo la app (1.6); servidor sin cambios |
 | D-46 | ¿Dónde muestra la app las licencias del Navigation SDK que Google exige (§5)? | **Aprobada el 2026-12-08:** en **Perfil**, un renglón discreto "Licencias" entre "Cerrar sesión" y "Eliminar mi cuenta", que abre una pantalla propia con título y flecha para regresar. La ven todos los conductores, con o sin mapa integrado, porque el SDK va dentro de la app para todos. Muestra primero el `NOTICE.txt` y después el `LICENSE` (≈ 2.9 MB) cargado por partes conforme baja el conductor, para no trabar teléfonos modestos. Los dos archivos se copian del `.aar` de la versión del SDK en uso con un paso de la compilación (no se pegan a mano), así que funcionan sin internet y se actualizan solos al cambiar de versión. Se descartó una sección "Acerca de" con versión, términos y licencias juntos (opción B). Solo la app (1.6); servidor y Panel sin cambios |
 | D-47 | ¿Qué es "Estilos de Moto Panda" en la Etapa 5? | **Aprobada el 2026-12-08:** un repaso de las piezas nuevas de las Etapas 4 y 5 (ficha de ofertas, panel deslizable, pregunta de navegación, franja, tarjeta del viaje, deslizables, renglón del destino y Licencias) para que se vean como el resto de la app, sin diseño nuevo ni cambio de funcionamiento. Cinco ajustes: 1) precios y títulos con la letra de la marca (`--font-titulo`, Outfit): el pago de la ficha, el título de la pregunta, los minutos del renglón del destino y el título de Licencias; 2) sombras con el tono morado de la app (`--shadow-tarjeta`, `--shadow-flotante`) en lugar de gris o negro en la ficha, el panel, la pregunta y la franja; 3) esquinas de 28 px, como las tarjetas de siempre, en la ficha (antes 20), el panel y la pregunta (antes 24); los botones siguen en 16; 4) colores de la paleta: el aviso de dinero de la ficha ("Debes entregar $X al recoger"; antes texto café anaranjado) como la pastilla amarilla de la lista de envíos (`.order-advance`), y la línea de Licencias en `--color-border`. En el repaso se le llamó por error "aviso de saldo" y se propuso rojo; al programar se vio que es el aviso de dinero por adelantar y se igualó a la lista, porque en rojo parecería un error; 5) el "+N" y el aviso de dinero de la ficha a 14 px (antes 12), legibles al sol en 5". Se dejan a propósito los colores de los deslizables de D-42 (más oscuros que la paleta para que se lea la letra blanca) y el verde de WhatsApp (color de su marca). Se descartaron pintar el mapa de Google con colores de la marca (opción A; se revisa después de la beta) y darlo por hecho sin repaso (opción C). Solo la app (1.6) |
+| D-48 | ¿Cómo se mantiene en línea un conductor con la app cerrada, y cómo coinciden el celular y el Panel? | **Aprobada el 2026-12-08:** hasta la 1.6, sin viaje, la app solo mandaba la ubicación con la app en pantalla; a los 10 min el servidor lo desconectaba (019, RN-04), el teléfono seguía mostrando "en línea" (lo guardaba en el teléfono y nunca preguntaba) y había que apagar y prender para volver a salir en el Panel; tampoco le llegaban avisos de viajes nuevos. **En línea siempre** (019, RN-09): el servicio en primer plano corre desde que se pone en línea, con la notificación fija "Estás en línea · Recibiendo viajes", y sigue mandando ubicación y señal de vida aunque esté quieto; solo se apaga al ponerse fuera de línea o cerrar sesión. **Fuera de línea, GPS apagado del todo**, aunque la app esté abierta. **Mismo estado en los dos lados** (019, RN-10): `conductor_estado.motivo_desconexion` (`MANUAL`, `INACTIVIDAD`, `CIERRE_SESION`; migración de solo agregar) y `conexion` en `GET /conductor/me` (013); al abrir y al volver, la app toma el estado del servidor y, si fue por `INACTIVIDAD`, muestra "Te desconectamos por falta de señal" con "Conectarme" (no se reconecta sola, a pedido del dueño). Push `ConductorDesconectadoPorInactividad` al desconectarlo (018, RN-04). Los 10 min del servidor no cambian. Requiere deploy; APKs viejas intactas. Riesgo: batería en línea, se mide en la hora de prueba de la Etapa 5. Prueba en la calle: 30 min quieto con app cerrada y pantalla apagada, en línea en el Panel todo el tiempo |
+| D-49 | ¿Cómo se entera el conductor de un viaje nuevo con la app cerrada? | **Aprobada el 2026-12-08:** hasta la 1.6 el push de `PedidoDisponible` salía en el canal por defecto de Android (sonaba pero no flotaba) con "Pedido 123 listo para tomar". Ahora: canal propio "Ofertas de viaje" de importancia máxima (flota arriba, suena, vibra, se ve con la pantalla bloqueada), prioridad alta, vida de 45 s (nunca llega tarde), uno solo a la vez (el nuevo reemplaza al anterior), texto "Nuevo viaje · $45 · 2.3 km a la recogida" (018, RN-04b). Al tocarlo abre Inicio con esa oferta primero en la ficha; si ya no existe, abre sin error. Al abrir la app se limpian los avisos de ofertas. Con la app en pantalla no sale (avisa la ficha). Con la app cerrada Android no deja quitar el aviso cuando otro gana el viaje; lo cubren los 45 s y la limpieza al abrir. Sin pantalla completa tipo llamada (Play la reserva a llamadas y alarmas). Requiere deploy (mismo que D-48); APKs viejas siguen con el canal por defecto (020) |
+| D-50 | ¿Qué queda de la Etapa 6 (detección de llegada)? | **Aprobada el 2026-12-08 (opción A):** solo un filtro: la llegada en silencio de D-38 cuenta únicamente lecturas con precisión ≤ 25 m (§9, RN-11b); hoy aceptaba hasta 500 m y una lectura mala podía anotar una llegada falsa en el Panel. Se descartan el detector completo (`deteccionLlegada.js`, permanencia de 5 s, histéresis, parámetros desde el servidor), `DETECTADA` y `llegada_detectada_en` (§11.2), `llegadaSdk` y el panel compacto en movimiento: D-38, D-39 y D-45 ya los hicieron innecesarios. Se descartaron también cerrar la etapa sin cambios (B) y hacerla completa (C). Solo la app (1.6); servidor sin cambios |
 | D-30 | ¿Qué sentido tiene "Abrir en Google Maps / Waze" con mapa integrado? | **Aprobada (opción A) el 2026-12-07:** solo como respaldo cuando el mapa integrado no pudo abrirse en ese tramo (RN-07). La tarjeta ofrece dos opciones claras: "Iniciar navegación" y "Conozco el camino". Se descartó dejarlo siempre visible (competía con las dos opciones y sacaba al conductor de la app) y quitarlo del todo (sin salida si el mapa falla) |
 | D-31 | ¿"Ya llegué" junto a "Iniciar navegación" y "Conozco el camino"? | **Aprobada (opción A) el 2026-12-07:** no. Primero se elige cómo ir, después aparece el botón de llegada (RN-08). Evita leer el final del tramo antes de empezarlo y el toque accidental; el caso "ya estoy aquí" cuesta un toque más ("Conozco el camino"). Se descartó mostrar "Ya llegué" solo cerca del punto: eso es la detección de la Etapa 6 y la spec 039 mostró que exigir cercanía atora al conductor cuando falla el GPS |
 
@@ -1090,11 +1080,11 @@ siguiente.
 
 ### Etapa 6 — Detección de llegada
 
-- **Objetivo:** `deteccionLlegada.js` + `llegadaSdk` (§9).
-- **Pruebas:** llega a 30 m detenido 5 s; no llega con precisión de 40 m, lectura vieja, 35 m,
-  10 km/h ni ubicación simulada; sin lecturas no se toma como detenido; histéresis; señal del SDK
-  sola no activa el botón.
-- **Rollback:** parámetros desde el servidor o bandera.
+- **Objetivo (reducido por D-50):** la llegada en silencio solo con lecturas de precisión ≤ 25 m
+  (§9, RN-11b). El detector completo y `llegadaSdk` se descartan.
+- **Pruebas:** con 24 m de precisión a 15 m de la entrega, anota; con 40 m de precisión o sin precisión,
+  no anota; el envío de la ubicación al servidor no cambia.
+- **Rollback:** volver a la regla de la 1.6 sin filtro (una línea).
 
 ### Etapa 7 — Botones operativos
 
@@ -1216,8 +1206,7 @@ nombres de calles sirve poco en México (D-13).
 ### 19.4 Pendientes que pasan a la 1.6
 
 1. Viaje de ≥ 20 min con pantalla apagada y la guía del SDK con pantalla apagada (condición de D-03).
-2. Por qué no llegó `llegadaSdk` en la ruta real #4 (sí llegó con el simulador). Importa para
-   RN-15 y la Etapa 6.
+2. ~~Por qué no llegó `llegadaSdk` en la ruta real #4.~~ Ya no importa: D-50 descarta usarlo.
 3. ~~Qué otros permisos del SDK se quitan del manifiesto (§5.3).~~ Resuelto en la Etapa 3 (D-23).
 4. Girar el teléfono, botón propio sobre el mapa y que la elección de voz se conserve entre viajes.
 5. P-05 en un teléfono de gama baja durante la beta (D-18).

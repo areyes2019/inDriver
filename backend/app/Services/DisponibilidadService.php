@@ -52,7 +52,7 @@ class DisponibilidadService
      * @throws ValidationException con `HAS_ACTIVE_DELIVERY` si tiene un pedido en curso y no se
      *                             fuerza la desconexión (RN-03).
      */
-    public function desconectar(Conductor $conductor, bool $forzar = false): ConductorEstado
+    public function desconectar(Conductor $conductor, bool $forzar = false, string $motivo = ConductorEstado::MOTIVO_MANUAL): ConductorEstado
     {
         if (! $forzar && $conductor->tienePedidoActivo()) {
             throw ValidationException::withMessages([
@@ -60,7 +60,7 @@ class DisponibilidadService
             ]);
         }
 
-        return $this->guardar($conductor, 'OFFLINE');
+        return $this->guardar($conductor, 'OFFLINE', $motivo);
     }
 
     /**
@@ -93,13 +93,16 @@ class DisponibilidadService
      * socket falla (Reverb apagado, cola sin tabla), el conductor igual quedó conectado y solo se
      * pierde el refresco en vivo — se registra en el log y la petición responde 200.
      */
-    private function guardar(Conductor $conductor, string $estado): ConductorEstado
+    private function guardar(Conductor $conductor, string $estado, ?string $motivo = null): ConductorEstado
     {
         $disponibilidad = $estado === 'ONLINE' ? 'DISPONIBLE' : 'FUERA_DE_SERVICIO';
 
-        $conductorEstado = DB::transaction(function () use ($conductor, $estado, $disponibilidad) {
+        $conductorEstado = DB::transaction(function () use ($conductor, $estado, $disponibilidad, $motivo) {
             $conductorEstado = ConductorEstado::firstOrNew(['id_conductor' => $conductor->id_conductor]);
             $conductorEstado->estado = $estado;
+            // spec tenant/019, RN-10: la App 1.6 lee el motivo al abrir para avisar "Te desconectamos
+            // por falta de señal" solo cuando fue por inactividad. En línea no hay motivo.
+            $conductorEstado->motivo_desconexion = $estado === 'ONLINE' ? null : $motivo;
             $conductorEstado->{$estado === 'ONLINE' ? 'ultima_conexion' : 'ultima_desconexion'} = now();
 
             // Conectarse ES una señal de vida (spec tenant/019, RN-04). Sin esto, un conductor que

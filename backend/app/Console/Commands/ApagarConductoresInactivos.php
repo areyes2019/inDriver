@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Events\Tenant\ConductorDesconectadoPorInactividad;
 use App\Models\Tenant as TenantCentral;
 use App\Models\Tenant\ConductorEstado;
 use App\Services\DisponibilidadService;
@@ -39,7 +40,8 @@ class ApagarConductoresInactivos extends Command
                 ->get()
                 ->each(function (ConductorEstado $estado) use ($disponibilidad) {
                     if ($estado->conductor) {
-                        $disponibilidad->desconectar($estado->conductor, forzar: true);
+                        $disponibilidad->desconectar($estado->conductor, forzar: true, motivo: ConductorEstado::MOTIVO_INACTIVIDAD);
+                        ConductorDesconectadoPorInactividad::dispatch($estado->conductor->id_conductor);
                     }
                 });
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\ApagarConductoresInactivos;
+use App\Events\Tenant\ConductorDesconectadoPorInactividad;
 use App\Events\Tenant\ConductorDisponibilidadCambiada;
 use App\Models\Tenant;
 use App\Models\Tenant\Conductor;
@@ -178,6 +179,7 @@ it('forces the conductor offline on logout even with an active delivery', functi
 
     tenancy()->initialize($tenant);
     expect(Conductor::find($datos['conductor']->id_conductor)->disponibilidad)->toBe('FUERA_DE_SERVICIO');
+    expect(ConductorEstado::first()->motivo_desconexion)->toBe('CIERRE_SESION');
     tenancy()->end();
 });
 
@@ -199,7 +201,67 @@ it('turns off conductores inactive for more than 10 minutes', function () {
     tenancy()->initialize($tenant);
     expect(Conductor::find($datos['conductor']->id_conductor)->disponibilidad)->toBe('FUERA_DE_SERVICIO');
     expect(ConductorEstado::first()->estado)->toBe('OFFLINE');
+    expect(ConductorEstado::first()->motivo_desconexion)->toBe('INACTIVIDAD');
     tenancy()->end();
+});
+
+// spec tenant/019, RN-04; spec tenant/041, D-48: el conductor se entera por push aunque no abra la App.
+it('announces the inactivity disconnection so the conductor gets a push', function () {
+    Event::fake([ConductorDesconectadoPorInactividad::class]);
+
+    $tenant = disponibilidadTenant();
+    $datos = disponibilidadCrearConductor($tenant, ['disponibilidad' => 'DISPONIBLE']);
+
+    tenancy()->initialize($tenant);
+    ConductorEstado::create([
+        'id_conductor' => $datos['conductor']->id_conductor,
+        'estado' => 'ONLINE',
+        'ultima_conexion' => now()->subMinutes(20),
+        'ultima_actualizacion' => now()->subMinutes(11),
+    ]);
+    tenancy()->end();
+
+    $this->artisan(ApagarConductoresInactivos::class)->assertExitCode(0);
+
+    Event::assertDispatched(ConductorDesconectadoPorInactividad::class, fn ($event) => $event->idConductor === $datos['conductor']->id_conductor);
+});
+
+// spec tenant/019, RN-10: la App 1.6 toma el estado del servidor al abrir y al volver.
+it('tells the app its real connection state and why it went offline', function () {
+    $tenant = disponibilidadTenant();
+    $datos = disponibilidadCrearConductor($tenant, ['disponibilidad' => 'DISPONIBLE']);
+
+    tenancy()->initialize($tenant);
+    ConfiguracionTenant::establecer(ConfiguracionTenant::MODALIDAD, 'Comision');
+    ConductorEstado::create([
+        'id_conductor' => $datos['conductor']->id_conductor,
+        'estado' => 'ONLINE',
+        'ultima_conexion' => now()->subMinutes(20),
+        'ultima_actualizacion' => now()->subMinutes(11),
+    ]);
+    tenancy()->end();
+
+    $token = disponibilidadToken($datos['usuario']->email, $datos['password']);
+
+    $this->artisan(ApagarConductoresInactivos::class)->assertExitCode(0);
+
+    $this->withToken($token)->getJson('/api/v1/t/cafe-luna/conductor/me')
+        ->assertOk()
+        ->assertJsonPath('conexion.estado', 'OFFLINE')
+        ->assertJsonPath('conexion.motivo_desconexion', 'INACTIVIDAD');
+
+    $this->withToken($token)->postJson('/api/v1/t/cafe-luna/conductor/estado', ['estado' => 'ONLINE'])->assertOk();
+
+    $this->withToken($token)->getJson('/api/v1/t/cafe-luna/conductor/me')
+        ->assertOk()
+        ->assertJsonPath('conexion.estado', 'ONLINE')
+        ->assertJsonPath('conexion.motivo_desconexion', null);
+
+    $this->withToken($token)->postJson('/api/v1/t/cafe-luna/conductor/estado', ['estado' => 'OFFLINE'])->assertOk();
+
+    $this->withToken($token)->getJson('/api/v1/t/cafe-luna/conductor/me')
+        ->assertJsonPath('conexion.estado', 'OFFLINE')
+        ->assertJsonPath('conexion.motivo_desconexion', 'MANUAL');
 });
 
 it('leaves recently active conductores online', function () {

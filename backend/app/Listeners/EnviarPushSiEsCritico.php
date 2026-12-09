@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Listeners;
 
+use App\Events\Tenant\ConductorDesconectadoPorInactividad;
 use App\Events\Tenant\PedidoCanceladoParaConductor;
 use App\Events\Tenant\PedidoCerradoPorIncidencia;
 use App\Events\Tenant\PedidoDisponible;
@@ -12,7 +13,10 @@ use App\Events\Tenant\SaldoAcreditado;
 use App\Events\Tenant\SaldoCambiado;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorDispositivo;
+use App\Models\Tenant\ConductorEstado;
+use App\Models\Tenant\Pedido;
 use App\Services\FcmSender;
+use App\Services\RutaService;
 
 /**
  * Respaldo de push nativo para los eventos que un conductor no puede perderse (spec tenant/018,
@@ -22,16 +26,37 @@ use App\Services\FcmSender;
  */
 class EnviarPushSiEsCritico
 {
-    public function __construct(private readonly FcmSender $fcm) {}
+    /** Canal de Android que la App 1.6 crea al iniciar (spec tenant/018, RN-04b; spec tenant/041, D-49). */
+    public const CANAL_OFERTAS = 'ofertas-viaje';
 
-    public function handle(PedidoDisponible|PedidoCanceladoParaConductor|PedidoCerradoPorIncidencia|PedidoReprogramado|SaldoAcreditado|SaldoCambiado $event): void
+    /** Una sola notificación de oferta a la vez: la nueva reemplaza a la anterior (RN-04b). */
+    public const ETIQUETA_OFERTA = 'oferta-viaje';
+
+    /** Ventana de la oferta (spec tenant/020, RN-03): pasado esto FCM la descarta y no llega tarde. */
+    public const VIDA_OFERTA = '45s';
+
+    /** Una posición más vieja que esto ya no dice a cuánto está el conductor de la recogida. */
+    private const MINUTOS_POSICION_VIGENTE = 10;
+
+    public function __construct(
+        private readonly FcmSender $fcm,
+        private readonly RutaService $rutas,
+    ) {}
+
+    public function handle(PedidoDisponible|PedidoCanceladoParaConductor|PedidoCerradoPorIncidencia|PedidoReprogramado|SaldoAcreditado|SaldoCambiado|ConductorDesconectadoPorInactividad $event): void
     {
+        if ($event instanceof PedidoDisponible) {
+            $this->avisarOferta($event);
+
+            return;
+        }
+
         [$idsConductor, $titulo, $cuerpo, $datos] = match (true) {
-            $event instanceof PedidoDisponible => [
-                Conductor::where('disponibilidad', 'DISPONIBLE')->pluck('id_conductor')->all(),
-                'Nuevo pedido disponible',
-                "Pedido {$event->pedido->numero_pedido} listo para tomar.",
-                ['event_id' => $event->eventId, 'tipo' => 'pedido.disponible'],
+            $event instanceof ConductorDesconectadoPorInactividad => [
+                [$event->idConductor],
+                'Te desconectamos por falta de señal',
+                'Abre la app para volver a conectarte.',
+                ['event_id' => $event->eventId, 'tipo' => 'conductor.desconectado'],
             ],
             $event instanceof PedidoCanceladoParaConductor => [
                 [$event->idConductor],
@@ -70,5 +95,68 @@ class EnviarPushSiEsCritico
         foreach ($tokens as $token) {
             $this->fcm->enviar($token, $titulo, $cuerpo, $datos);
         }
+    }
+
+    /**
+     * Oferta a cada conductor en línea, con su propia distancia a la recogida (spec tenant/018,
+     * RN-04b; spec tenant/041, D-49): "Nuevo viaje" y "$45 · 2.3 km a la recogida" en el canal
+     * "Ofertas de viaje", que flota y suena aunque la App esté cerrada.
+     */
+    private function avisarOferta(PedidoDisponible $event): void
+    {
+        $pedido = $event->pedido;
+        $idsConductor = Conductor::where('disponibilidad', 'DISPONIBLE')->pluck('id_conductor')->all();
+        $tokensPorConductor = ConductorDispositivo::whereIn('id_conductor', $idsConductor)->get()->groupBy('id_conductor');
+
+        if ($tokensPorConductor->isEmpty()) {
+            return;
+        }
+
+        $estados = ConductorEstado::whereIn('id_conductor', $tokensPorConductor->keys())->get()->keyBy('id_conductor');
+        $datos = ['event_id' => $event->eventId, 'tipo' => 'pedido.disponible', 'id_pedido' => (string) $pedido->id_pedido];
+        $android = [
+            'priority' => 'HIGH',
+            'ttl' => self::VIDA_OFERTA,
+            'notification' => [
+                'channel_id' => self::CANAL_OFERTAS,
+                'tag' => self::ETIQUETA_OFERTA,
+                'sound' => 'default',
+                'default_vibrate_timings' => true,
+                'notification_priority' => 'PRIORITY_MAX',
+                'visibility' => 'PUBLIC',
+            ],
+        ];
+
+        foreach ($tokensPorConductor as $idConductor => $dispositivos) {
+            $cuerpo = $this->cuerpoOferta($pedido, $estados->get($idConductor));
+
+            foreach ($dispositivos as $dispositivo) {
+                $this->fcm->enviar($dispositivo->fcm_token, 'Nuevo viaje', $cuerpo, $datos, $android);
+            }
+        }
+    }
+
+    /**
+     * "$45 · 2.3 km a la recogida"; sin distancia si no hay posición reciente del conductor o la
+     * recogida no tiene coordenadas.
+     */
+    private function cuerpoOferta(Pedido $pedido, ?ConductorEstado $estado): string
+    {
+        $importe = (float) $pedido->importe_envio;
+        $pago = '$'.number_format($importe, fmod($importe, 1.0) === 0.0 ? 0 : 2);
+
+        $posicionVigente = $estado?->ultima_latitud !== null
+            && $estado->ultima_posicion_en?->greaterThan(now()->subMinutes(self::MINUTOS_POSICION_VIGENTE));
+
+        if (! $posicionVigente || $pedido->latitud_recogida === null || $pedido->longitud_recogida === null) {
+            return $pago;
+        }
+
+        $metros = $this->rutas->haversineM(
+            ['lat' => (float) $estado->ultima_latitud, 'lng' => (float) $estado->ultima_longitud],
+            ['lat' => (float) $pedido->latitud_recogida, 'lng' => (float) $pedido->longitud_recogida],
+        );
+
+        return $pago.' · '.number_format($metros / 1000, 1).' km a la recogida';
     }
 }

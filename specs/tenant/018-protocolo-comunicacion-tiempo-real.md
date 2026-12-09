@@ -196,7 +196,20 @@ conductores, y a duplicar la autorización. El costo real del filtro es una comp
 - **RN-04**: Los eventos que el conductor no puede perderse (`PedidoDisponible`,
   `PedidoCanceladoParaConductor`, `PedidoReprogramado`, `SaldoAcreditado`) se emiten por socket y por
   FCM al mismo tiempo. No hay reintentos: si llegan los dos, la app descarta el segundo por
-  `event_id`. `PedidoCanceladoSinConductor` (SPEC-022, RN-01) queda fuera de esta regla: no tiene un
+  `event_id`. Desde la spec `041` (D-48) se suma `ConductorDesconectadoPorInactividad` (tipo
+  `conductor.desconectado`, "Te desconectamos por falta de señal. Abre la app para volver a
+  conectarte."), solo por FCM: lo dispara `conductor:apagar-inactivos` (spec `019`, RN-04) y llega
+  cuando el teléfono recupera internet.
+- **RN-04b** (spec `041`, D-49): el push de `PedidoDisponible` va con `android.notification.channel_id
+  = "ofertas-viaje"` (canal que la app 1.6 crea al iniciar, importancia máxima: flota arriba, suena,
+  vibra y se ve en la pantalla de bloqueo), `android.priority = HIGH`, `android.ttl = 45s` (la ventana
+  de la oferta, spec `020` RN-03: si no se entrega a tiempo, FCM lo descarta y nunca llega tarde) y
+  `android.notification.tag = "oferta-viaje"` (el aviso nuevo reemplaza al anterior: uno solo a la
+  vez). Título "Nuevo viaje"; cuerpo con el pago y la distancia a la recogida ("$45 · 2.3 km a la
+  recogida"; sin distancia si no hay posición reciente del conductor). En `data`, además de `event_id` y
+  `tipo`, `id_pedido`. Las versiones anteriores a la 1.6 no tienen el canal: Android usa el canal por
+  defecto, como hoy. Sin pantalla completa tipo llamada (`USE_FULL_SCREEN_INTENT`): Play la reserva a
+  llamadas y alarmas. `PedidoCanceladoSinConductor` (SPEC-022, RN-01) queda fuera de esta regla: no tiene un
   conductor afectado, así que va solo por socket, igual que `PedidoYaTomado`. `PedidoDevuelto` también
   va solo por socket, porque quien canceló ya lo sabe. `PedidoCerradoPorIncidencia` sí sigue esta
   regla, porque el conductor no puede perdérselo.
