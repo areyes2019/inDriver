@@ -241,8 +241,9 @@ y se comprueba en la Etapa 1.
   `areTermsAccepted(application)` y `resetTermsAccepted()` (solo pruebas). La app debe recordar que
   el conductor use su propio criterio y que es responsable de costos como casetas.
 - **Atribución**: no ocultar, tapar ni alterar el logotipo y la atribución de Google (16–19 dp, con
-  10 dp de margen arriba y a los lados y 5 dp abajo). Las licencias (`NOTICE.txt`, `LICENSES.txt`)
-  van en un menú propio o en "Acerca de".
+  10 dp de margen arriba y a los lados y 5 dp abajo). Las licencias van en **Perfil → Licencias**
+  (D-46): el `NOTICE.txt` (corto) y el `LICENSE` (≈ 2.9 MB, licencias de terceros) que trae el
+  `.aar` del SDK, copiados dentro de la app al compilar.
 - **Mapa limpio, al estilo de las apps de viajes (D-32).** El encabezado de Google se apaga con su
   interruptor oficial, `setHeaderEnabled(false)`: no se ve la franja verde de la vuelta (flecha,
   "en dirección a…"), ni el cuadro de "Luego", ni los avisos que Google pone en ella
@@ -849,7 +850,7 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | Servicio en primer plano | El del SDK es tipo `location` (P-06): actualizar la declaración existente con navegación iniciada por el conductor y video nuevo. Este trámite **no** lo evita D-03 |
 | Declaración de propósito de ubicación | La nota de la 8.0.0 pide declarar "Navigation". Verificar en Play Console |
 | Seguridad de los datos | La ubicación precisa también se comparte con Google para navegar. Actualizar el formulario y la política de privacidad (motopanda.mx/privacidad) |
-| Términos y licencias | Diálogo de términos de Google; pantalla "Licencias" en Perfil |
+| Términos y licencias | Diálogo de términos de Google; pantalla "Licencias" en Perfil (D-46) |
 | Prueba cerrada | La 1.6 pasa por prueba cerrada (12 testers × 14 días con la cuenta personal), igual que la 1.5 |
 | APKs instaladas a mano | No se actualizan desde Play (Play App Signing). Siguen con su versión y el servidor las atiende igual |
 
@@ -947,6 +948,7 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-43 | ¿Cómo sabe el conductor que el botón se desliza? | **Aprobada el 2026-12-08 (pruebas en campo):** las flechas se mueven solas hacia la derecha: la del círculo da un empujoncito cada segundo y medio y tres flechitas ››› junto al círculo se encienden en secuencia. Se detienen al arrastrar, con "Abriendo el mapa…" y al completarse; quietas con "Quitar animaciones". Solo `transform` y `opacity`. TalkBack sin cambios. Solo la app (1.6) (§7.4) |
 | D-44 | ¿Cómo sabe el conductor a dónde va y cuánto le falta, sin perder pantalla? | **Aprobada el 2026-12-08 (pruebas en campo):** en un renglón de la parte visible del panel del viaje, donde antes decía "Vas a la recogida", sin hacer más alto el panel. Izquierda: "Estás yendo al punto de recogida", "Estás yendo al punto de entrega" o "Estás regresando con el vendedor" y la dirección corta (calle, número, colonia; "…" si no cabe). Derecha: minutos enteros en grande ("4 min"… "Menos de 1 min") y kilómetros chiquitos. Datos del aviso `distanciaRestante` que el mapa ya manda (60 s / 100 m) y de la dirección del envío: sin costo ni cambios en el servidor. Sin ruta, solo frase y dirección. Se descartaron la pastilla flotante arriba del mapa (tapa mapa y vueltas) y los medios minutos (más avisos por poco) (§7.4) |
 | D-45 | ¿Desde qué distancia se pregunta "¿Ya llegaste?" al deslizar o tocar la llegada? | **Aprobada el 2026-12-08 (pruebas en campo):** a más de **30 m** del punto, en la recogida y en la entrega (antes 15 m y 20 m, spec 039 D3). Parado en el punto, la app decía que faltaban 13 a 15 m: el GPS del teléfono se equivoca de 5 a 20 m en la ciudad, Google pega la flecha a la calle (en el mapa se ve en el punto, la app mide con el GPS crudo) y el punto suele estar dentro del predio. Vale con y sin mapa integrado. La llegada automática a 20 m de la entrega (039 RN-09) y la anotación en silencio a 50 m de la recogida no cambian. Se descartaron por ahora usar la precisión del GPS de cada lectura (opción B) y confiar en el aviso de llegada de Google (opción C; no llegó en la ruta real #4, se revisa en la Etapa 6). Solo la app (1.6); servidor sin cambios |
+| D-46 | ¿Dónde muestra la app las licencias del Navigation SDK que Google exige (§5)? | **Aprobada el 2026-12-08:** en **Perfil**, un renglón discreto "Licencias" entre "Cerrar sesión" y "Eliminar mi cuenta", que abre una pantalla propia con título y flecha para regresar. La ven todos los conductores, con o sin mapa integrado, porque el SDK va dentro de la app para todos. Muestra primero el `NOTICE.txt` y después el `LICENSE` (≈ 2.9 MB) cargado por partes conforme baja el conductor, para no trabar teléfonos modestos. Los dos archivos se copian del `.aar` de la versión del SDK en uso con un paso de la compilación (no se pegan a mano), así que funcionan sin internet y se actualizan solos al cambiar de versión. Se descartó una sección "Acerca de" con versión, términos y licencias juntos (opción B). Solo la app (1.6); servidor y Panel sin cambios |
 | D-30 | ¿Qué sentido tiene "Abrir en Google Maps / Waze" con mapa integrado? | **Aprobada (opción A) el 2026-12-07:** solo como respaldo cuando el mapa integrado no pudo abrirse en ese tramo (RN-07). La tarjeta ofrece dos opciones claras: "Iniciar navegación" y "Conozco el camino". Se descartó dejarlo siempre visible (competía con las dos opciones y sacaba al conductor de la app) y quitarlo del todo (sin salida si el mapa falla) |
 | D-31 | ¿"Ya llegué" junto a "Iniciar navegación" y "Conozco el camino"? | **Aprobada (opción A) el 2026-12-07:** no. Primero se elige cómo ir, después aparece el botón de llegada (RN-08). Evita leer el final del tramo antes de empezarlo y el toque accidental; el caso "ya estoy aquí" cuesta un toque más ("Conozco el camino"). Se descartó mostrar "Ya llegué" solo cerca del punto: eso es la detección de la Etapa 6 y la spec 039 mostró que exigir cercanía atora al conductor cuando falla el GPS |
 
@@ -1076,7 +1078,7 @@ siguiente.
      recogida como respaldo; también sin mapa integrado, con botones. Cada deslizable con su
      color (D-42) y flechas en movimiento (D-43). Arriba del deslizable, el renglón del destino con
      la dirección y los minutos que faltan (D-44).
-  4. Estilos de Moto Panda y licencias.
+  4. Estilos de Moto Panda y la pantalla "Licencias" en Perfil (D-46).
 - **Criterios:** nada tapa la flecha del conductor ni el logotipo de Google en ninguna posición de
   los menús; un toque fuera de los menús siempre mueve el mapa; mientras Google guía, nada de la app
   tapa la parte de arriba del mapa; sin ruta no se pide ningún destino
