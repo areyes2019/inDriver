@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Solo las páginas públicas que robots.txt deja indexar. /pide/ queda fuera a
+  propósito (robots.txt la bloquea), igual que los paneles de las flotillas.
+  Al cambiar una de estas páginas, actualizar su lastmod.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://motopanda.mx/</loc>
+    <lastmod>2026-11-28</lastmod>
+  </url>
+  <url>
+    <loc>https://motopanda.mx/privacidad/</loc>
+    <lastmod>2026-12-08</lastmod>
+  </url>
+</urlset>
