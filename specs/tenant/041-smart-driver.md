@@ -940,6 +940,7 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-48 | ¿Cómo se mantiene en línea un conductor con la app cerrada, y cómo coinciden el celular y el Panel? | **Aprobada el 2026-12-08:** hasta la 1.6, sin viaje, la app solo mandaba la ubicación con la app en pantalla; a los 10 min el servidor lo desconectaba (019, RN-04), el teléfono seguía mostrando "en línea" (lo guardaba en el teléfono y nunca preguntaba) y había que apagar y prender para volver a salir en el Panel; tampoco le llegaban avisos de viajes nuevos. **En línea siempre** (019, RN-09): el servicio en primer plano corre desde que se pone en línea, con la notificación fija "Estás en línea · Recibiendo viajes", y sigue mandando ubicación y señal de vida aunque esté quieto; solo se apaga al ponerse fuera de línea o cerrar sesión. **Fuera de línea, GPS apagado del todo**, aunque la app esté abierta. **Mismo estado en los dos lados** (019, RN-10): `conductor_estado.motivo_desconexion` (`MANUAL`, `INACTIVIDAD`, `CIERRE_SESION`; migración de solo agregar) y `conexion` en `GET /conductor/me` (013); al abrir y al volver, la app toma el estado del servidor y, si fue por `INACTIVIDAD`, muestra "Te desconectamos por falta de señal" con "Conectarme" (no se reconecta sola, a pedido del dueño). Push `ConductorDesconectadoPorInactividad` al desconectarlo (018, RN-04). Los 10 min del servidor no cambian. Requiere deploy; APKs viejas intactas. Riesgo: batería en línea, se mide en la hora de prueba de la Etapa 5. Prueba en la calle: 30 min quieto con app cerrada y pantalla apagada, en línea en el Panel todo el tiempo |
 | D-49 | ¿Cómo se entera el conductor de un viaje nuevo con la app cerrada? | **Aprobada el 2026-12-08:** hasta la 1.6 el push de `PedidoDisponible` salía en el canal por defecto de Android (sonaba pero no flotaba) con "Pedido 123 listo para tomar". Ahora: canal propio "Ofertas de viaje" de importancia máxima (flota arriba, suena, vibra, se ve con la pantalla bloqueada), prioridad alta, vida de 45 s (nunca llega tarde), uno solo a la vez (el nuevo reemplaza al anterior), texto "Nuevo viaje · $45 · 2.3 km a la recogida" (018, RN-04b). Al tocarlo abre Inicio con esa oferta primero en la ficha; si ya no existe, abre sin error. Al abrir la app se limpian los avisos de ofertas. Con la app en pantalla no sale (avisa la ficha). Con la app cerrada Android no deja quitar el aviso cuando otro gana el viaje; lo cubren los 45 s y la limpieza al abrir. Sin pantalla completa tipo llamada (Play la reserva a llamadas y alarmas). Requiere deploy (mismo que D-48); APKs viejas siguen con el canal por defecto (020) |
 | D-50 | ¿Qué queda de la Etapa 6 (detección de llegada)? | **Aprobada el 2026-12-08 (opción A):** solo un filtro: la llegada en silencio de D-38 cuenta únicamente lecturas con precisión ≤ 25 m (§9, RN-11b); hoy aceptaba hasta 500 m y una lectura mala podía anotar una llegada falsa en el Panel. Se descartan el detector completo (`deteccionLlegada.js`, permanencia de 5 s, histéresis, parámetros desde el servidor), `DETECTADA` y `llegada_detectada_en` (§11.2), `llegadaSdk` y el panel compacto en movimiento: D-38, D-39 y D-45 ya los hicieron innecesarios. Se descartaron también cerrar la etapa sin cambios (B) y hacerla completa (C). Solo la app (1.6); servidor sin cambios |
+| D-51 | ¿Qué queda de la Etapa 7 (botones operativos)? | **Aprobada el 2026-12-09 (opción A):** nada por programar. Los deslizables de D-38 y D-39 ya hacen lo que pedía: "Llegué a la recogida", "Iniciar viaje a la entrega", "Entrega concluida" y "El comprador no pagó" (solo contra entrega), cada uno esperando la respuesta del servidor y con botones normales sin mapa integrado. D-07 y D-08 quedaron superadas por D-38, D-39 y D-45. Los dos caminos sin probar en la calle con la 1.6 ("El comprador no pagó" y regreso al vendedor) pasan a la prueba cerrada en lugar de frenar la subida. Se descartó una salida a la calle dedicada antes de subir (opción B) |
 | D-30 | ¿Qué sentido tiene "Abrir en Google Maps / Waze" con mapa integrado? | **Aprobada (opción A) el 2026-12-07:** solo como respaldo cuando el mapa integrado no pudo abrirse en ese tramo (RN-07). La tarjeta ofrece dos opciones claras: "Iniciar navegación" y "Conozco el camino". Se descartó dejarlo siempre visible (competía con las dos opciones y sacaba al conductor de la app) y quitarlo del todo (sin salida si el mapa falla) |
 | D-31 | ¿"Ya llegué" junto a "Iniciar navegación" y "Conozco el camino"? | **Aprobada (opción A) el 2026-12-07:** no. Primero se elige cómo ir, después aparece el botón de llegada (RN-08). Evita leer el final del tramo antes de empezarlo y el toque accidental; el caso "ya estoy aquí" cuesta un toque más ("Conozco el camino"). Se descartó mostrar "Ya llegué" solo cerca del punto: eso es la detección de la Etapa 6 y la spec 039 mostró que exigir cercanía atora al conductor cuando falla el GPS |
 
@@ -1088,10 +1089,14 @@ siguiente.
 
 ### Etapa 7 — Botones operativos
 
-- **Objetivo:** Confirmar llegada, Paquete recogido, Confirmar entrega, Cobré y entregué, El comprador
-  no pagó, con espera del servidor; D-07 y D-08.
-- **Criterios:** ninguna etapa avanza sin respuesta del servidor; los dos modos usan los mismos
+- **Cerrada el 2026-12-09 sin programar (D-51):** la cumplen los deslizables de la Etapa 5 (D-38,
+  D-39), ya probados en la calle. Equivalencias: "Confirmar llegada" → **"Llegué a la recogida"**;
+  "Paquete recogido" → **"Iniciar viaje a la entrega"**; "Confirmar entrega" y "Cobré y entregué" →
+  **"Entrega concluida"**; **"El comprador no pagó"** se queda en el panel, solo contra entrega. Cada
+  deslizable queda ocupado hasta que responde el servidor; sin mapa integrado, la misma secuencia con
   botones.
+- **Pendiente para la prueba cerrada (Etapa 11):** un envío contra entrega con "El comprador no pagó"
+  y otro con regreso al vendedor, los dos caminos que la 1.6 aún no recorre en la calle.
 - **Rollback:** bandera; la 1.5 sigue igual.
 
 ### Etapa 8 — Control de costos
@@ -1117,7 +1122,9 @@ siguiente.
 ### Etapa 11 — Beta y Google Play
 
 - **Objetivo:** APK y AAB 1.6 (8), bandera solo para los conductores de la beta, 12 conductores en la
-  prueba cerrada, declaraciones de §13.
+  prueba cerrada, declaraciones de §13. Recorridos que deben hacer los testers: los de D-48 (en línea
+  con la app cerrada, aviso de falta de señal), D-49 (aviso de viaje) y los dos caminos de D-51
+  ("El comprador no pagó" y regreso al vendedor).
 - **Criterios:** Play acepta la versión; 14 días sin incidencias graves; costo real dentro del
   presupuesto. Antes de la prueba cerrada se cumplen las pruebas que dejó la Etapa 1 (§19.4).
 - **Rollback:** pausar el lanzamiento en Play y apagar la bandera global; Play no permite bajar el
