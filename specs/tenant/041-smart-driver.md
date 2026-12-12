@@ -783,7 +783,9 @@ ni datos de la ruta (§5.6).
 `POST /t/{flotilla}/conductor/navegacion/solicitudes` `{ id, id_pedido, tramo, motivo }`:
 
 1. Verifica que el pedido sea del conductor y que el tramo corresponda al estado (recogida en
-   `TOMADO`, entrega en `EN_CAMINO`, regreso en `EN_REGRESO`).
+   `TOMADO` o `ARRIBADO`, entrega en `EN_CAMINO` o `ARRIBADO_A_ENTREGA`, regreso en `EN_REGRESO`).
+   Los estados de llegada cuentan porque el GPS puede anotarla en silencio (RN-10b) antes de que el
+   conductor deslice, y para él sigue siendo el mismo tramo (D-53).
 2. Revisa banderas y límites con bloqueo del contador.
 3. Registra la fila (idempotente por `id`) y responde
    `{ id, autorizada, motivo_rechazo, destino: { lat, lng, direccion } | null, modo_viaje }`.
@@ -795,7 +797,8 @@ solicitudes autorizadas del mismo conductor.
 - **RN-43 (Etapa 4).** Motivos de rechazo: `APAGADA` (interruptores o versión), `SIN_DESTINO` (el
   pedido no tiene coordenadas), `TOPE_TRAMO`, `TOPE_DIA`. Un rechazo se registra y responde 200 con
   `destino: null`; la app ofrece Maps/Waze.
-- **RN-44.** Un tramo que no corresponde al estado responde 422 y no se registra; un pedido ajeno,
+- **RN-44.** Un tramo que no corresponde al estado (fuera de los del punto 1; por ejemplo, la
+  recogida con el pedido ya `EN_CAMINO`) responde 422 y no se registra; un pedido ajeno,
   403. La misma `id` repetida devuelve la respuesta original aunque el pedido ya haya avanzado; una
   `id` de otro conductor, 409.
 - **RN-45.** Los topes cuentan solo solicitudes autorizadas del conductor que Google cobró
@@ -945,6 +948,7 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-50 | ¿Qué queda de la Etapa 6 (detección de llegada)? | **Aprobada el 2026-12-08 (opción A):** solo un filtro: la llegada en silencio de D-38 cuenta únicamente lecturas con precisión ≤ 25 m (§9, RN-11b); hoy aceptaba hasta 500 m y una lectura mala podía anotar una llegada falsa en el Panel. Se descartan el detector completo (`deteccionLlegada.js`, permanencia de 5 s, histéresis, parámetros desde el servidor), `DETECTADA` y `llegada_detectada_en` (§11.2), `llegadaSdk` y el panel compacto en movimiento: D-38, D-39 y D-45 ya los hicieron innecesarios. Se descartaron también cerrar la etapa sin cambios (B) y hacerla completa (C). Solo la app (1.6); servidor sin cambios |
 | D-51 | ¿Qué queda de la Etapa 7 (botones operativos)? | **Aprobada el 2026-12-09 (opción A):** nada por programar. Los deslizables de D-38 y D-39 ya hacen lo que pedía: "Llegué a la recogida", "Iniciar viaje a la entrega", "Entrega concluida" y "El comprador no pagó" (solo contra entrega), cada uno esperando la respuesta del servidor y con botones normales sin mapa integrado. D-07 y D-08 quedaron superadas por D-38, D-39 y D-45. Los dos caminos sin probar en la calle con la 1.6 ("El comprador no pagó" y regreso al vendedor) pasan a la prueba cerrada en lugar de frenar la subida. Se descartó una salida a la calle dedicada antes de subir (opción B) |
 | D-52 | ¿Cuándo se piden los términos de Google? | **Aprobada el 2026-12-11 (prueba cerrada):** la 1.6.0 de Play no mostraba el mapa de fondo al instalarla: `mapaFondo` exige los términos aceptados y la app solo los pedía al iniciar la navegación de un viaje, así que el conductor nuevo veía la pantalla de antes hasta su primer viaje (con la APK de pruebas ya estaban aceptados y no se notó). Ahora la app los pide en cuanto el mapa de fondo debería aparecer (en línea, en Inicio), con la ventana oficial de Google, una vez por apertura; al aceptar aparece el mapa. Si no acepta, pantalla sin mapa y se vuelve a pedir en la siguiente apertura o al navegar (RN-51). Se pide al estar en línea y no al tocar "Conectarse" porque con D-48 el conductor queda en línea y no vuelve a tocarlo. Solo la app (1.6.1, versión 9); el servidor no cambia |
+| D-53 | ¿Se autoriza la ruta si el GPS ya anotó la llegada en silencio? | **Aprobada el 2026-12-11 (prueba cerrada):** sí. El servidor solo autorizaba la recogida en `TOMADO` y la entrega en `EN_CAMINO`; con la llegada en silencio (D-38, RN-10b) el pedido pasa a `ARRIBADO` o `ARRIBADO_A_ENTREGA` sin que el conductor lo vea, y al tocar "Iniciar navegación" respondía 422 (en la prueba: un envío con la recogida a menos de 50 m de donde se aceptó). Ahora la recogida se autoriza en `TOMADO` o `ARRIBADO` y la entrega en `EN_CAMINO` o `ARRIBADO_A_ENTREGA` (§11.4); el regreso igual. Los topes (RN-45) cuentan igual. Solo el servidor; la app ya pide el tramo correcto en esos estados |
 | D-30 | ¿Qué sentido tiene "Abrir en Google Maps / Waze" con mapa integrado? | **Aprobada (opción A) el 2026-12-07:** solo como respaldo cuando el mapa integrado no pudo abrirse en ese tramo (RN-07). La tarjeta ofrece dos opciones claras: "Iniciar navegación" y "Conozco el camino". Se descartó dejarlo siempre visible (competía con las dos opciones y sacaba al conductor de la app) y quitarlo del todo (sin salida si el mapa falla) |
 | D-31 | ¿"Ya llegué" junto a "Iniciar navegación" y "Conozco el camino"? | **Aprobada (opción A) el 2026-12-07:** no. Primero se elige cómo ir, después aparece el botón de llegada (RN-08). Evita leer el final del tramo antes de empezarlo y el toque accidental; el caso "ya estoy aquí" cuesta un toque más ("Conozco el camino"). Se descartó mostrar "Ya llegué" solo cerca del punto: eso es la detección de la Etapa 6 y la spec 039 mostró que exigir cercanía atora al conductor cuando falla el GPS |
 

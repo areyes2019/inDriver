@@ -29,11 +29,16 @@ class NavegacionService
 
     public const TOPE_CONDUCTOR_DIA = 50;
 
-    /** Estado del pedido en que se navega a cada tramo. */
+    /**
+     * Estados del pedido en que se navega a cada tramo (§11.4). Los de llegada cuentan porque el
+     * GPS la anota en silencio antes de que el conductor deslice (RN-10b, D-53).
+     *
+     * @var array<string, list<string>>
+     */
     public const ESTADO_POR_TRAMO = [
-        'RECOGIDA' => 'TOMADO',
-        'ENTREGA' => 'EN_CAMINO',
-        'REGRESO' => 'EN_REGRESO',
+        'RECOGIDA' => ['TOMADO', 'ARRIBADO'],
+        'ENTREGA' => ['EN_CAMINO', 'ARRIBADO_A_ENTREGA'],
+        'REGRESO' => ['EN_REGRESO'],
     ];
 
     public const MOTIVOS = ['INICIO', 'REANUDAR_TRAS_CIERRE', 'REINTENTO'];
@@ -96,7 +101,7 @@ class NavegacionService
             }
 
             $pedido = Pedido::query()->findOrFail($pedido->id_pedido);
-            if ($pedido->estado !== self::ESTADO_POR_TRAMO[$datos['tramo']]) {
+            if (! in_array($pedido->estado, self::ESTADO_POR_TRAMO[$datos['tramo']], true)) {
                 throw ValidationException::withMessages([
                     'tramo' => 'Ese tramo no corresponde al estado del pedido.',
                 ]);

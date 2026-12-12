@@ -194,17 +194,23 @@ it('authorizes a route and gives the destination from the server for each leg (Â
         ->and($fila->version_app)->toBe(8);
 })->with([
     'recogida' => ['TOMADO', 'RECOGIDA', 20.523, -100.815],
+    'recogida con la llegada ya anotada por el GPS (D-53)' => ['ARRIBADO', 'RECOGIDA', 20.523, -100.815],
     'entrega' => ['EN_CAMINO', 'ENTREGA', 20.54, -100.83],
+    'entrega con la llegada ya anotada por el GPS (D-53)' => ['ARRIBADO_A_ENTREGA', 'ENTREGA', 20.54, -100.83],
     'regreso al vendedor' => ['EN_REGRESO', 'REGRESO', 20.523, -100.815],
 ]);
 
-it('rejects a leg that does not match the pedido state, without counting it', function () {
-    $e = navEscenario('TOMADO');
+it('rejects a leg that does not match the pedido state, without counting it', function (string $estado, string $tramo) {
+    $e = navEscenario($estado);
 
-    navPreguntar($e, 'ENTREGA')->assertUnprocessable()->assertJsonValidationErrors('tramo');
+    navPreguntar($e, $tramo)->assertUnprocessable()->assertJsonValidationErrors('tramo');
 
     expect(NavegacionSolicitud::count())->toBe(0);
-});
+})->with([
+    'entrega antes de recoger' => ['TOMADO', 'ENTREGA'],
+    'recogida ya en camino a la entrega' => ['EN_CAMINO', 'RECOGIDA'],
+    'regreso sin haber salido de regreso' => ['ARRIBADO_A_ENTREGA', 'REGRESO'],
+]);
 
 it('refuses a pedido of another conductor', function () {
     $e = navEscenario();
