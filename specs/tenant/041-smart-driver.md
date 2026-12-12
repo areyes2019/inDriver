@@ -531,7 +531,7 @@ Con mapa integrado disponible (RN-40, RN-19) y el conductor en línea, en la pes
 | `voz({ activa })` | Enciende o apaga la voz; se guarda en el teléfono (RN-52) | No |
 | `alturaMapa({ fraccion })` | Parte de la pantalla que ocupa el mapa (0.3 a 0.85) | No |
 | `circuloConductor({ iniciales })` | Solo Etapa 4. Fija las iniciales del círculo nativo del conductor (D-29); en la Etapa 5 se quita y las iniciales van en el menú de arriba | No |
-| `mapaFondo({ activo, visible })` | Etapa 5. Crea o quita el mapa de fondo a pantalla completa, sin ruta, siguiendo al conductor (D-35). `visible: false` lo esconde sin destruirlo (Monedero, Perfil). Pide permiso, términos y clave; si falta algo, rechaza y la app queda como en la Etapa 4 | No (por confirmar, §10.1) |
+| `mapaFondo({ activo, visible })` | Etapa 5. Crea o quita el mapa de fondo a pantalla completa, sin ruta, siguiendo al conductor (D-35). `visible: false` lo esconde sin destruirlo (Monedero, Perfil). Pide permiso, términos y clave; si falta algo, rechaza y la app queda como en la Etapa 4. Antes de llamarlo, si `aptitud()` dice que faltan los términos, la app llama `aceptarTerminos()` una vez por apertura (RN-51, D-52) | No (por confirmar, §10.1) |
 | `zonasMapa({ zonas })` | Etapa 5. Rectángulos de la página (píxeles CSS) donde se ve el mapa: un toque dentro va al mapa y fuera a la página. Sin zonas (por ejemplo, con una ventana de confirmación abierta), todo va a la página. La primera zona fija también el relleno del mapa (`setPadding`, §5.6) | No |
 | `pinDestino({ lat, lng })` / `quitarPin()` | Etapa 5. Pin del destino del tramo cuando va "por su cuenta" (D-36) | No |
 
@@ -845,9 +845,12 @@ El destino (coordenadas) sale del servidor, no del WebView.
 
 - **RN-50.** No se pide ningún permiso nuevo al conductor. `ACCESS_FINE_LOCATION` y
   `POST_NOTIFICATIONS` ya se piden.
-- **RN-51.** Los términos de Google se muestran solo la primera vez que el conductor toca "Iniciar
-  navegación". Si no acepta, se le ofrece "Conozco el camino" y Maps/Waze, y no se vuelve a mostrar
-  hasta que toque otra vez.
+- **RN-51.** Los términos de Google se muestran la primera vez que el mapa de fondo debería
+  aparecer (en línea, en Inicio, con mapa integrado disponible; D-52), sin esperar al primer viaje.
+  Se piden una sola vez por apertura de la app: si no acepta, sigue la pantalla sin mapa (la de la
+  Etapa 4) y no se insiste hasta la siguiente apertura. Al iniciar la navegación de un tramo se
+  vuelven a mostrar si todavía faltan; si no acepta ahí, se le ofrece "Seguir por mi cuenta" y
+  Maps/Waze. Aceptados, no se vuelven a mostrar en ese teléfono (salvo reinstalar la app).
 - **RN-52.** Voz: la de Google. **Apagada por defecto**, con un botón en el mapa para encenderla; la
   app recuerda la elección de cada conductor para sus siguientes viajes (D-13, revisada el 2026-12-07).
 - **RN-53.** Modo de viaje: dos ruedas para todas las flotillas (D-06).
@@ -941,6 +944,7 @@ El destino (coordenadas) sale del servidor, no del WebView.
 | D-49 | ¿Cómo se entera el conductor de un viaje nuevo con la app cerrada? | **Aprobada el 2026-12-08:** hasta la 1.6 el push de `PedidoDisponible` salía en el canal por defecto de Android (sonaba pero no flotaba) con "Pedido 123 listo para tomar". Ahora: canal propio "Ofertas de viaje" de importancia máxima (flota arriba, suena, vibra, se ve con la pantalla bloqueada), prioridad alta, vida de 45 s (nunca llega tarde), uno solo a la vez (el nuevo reemplaza al anterior), texto "Nuevo viaje · $45 · 2.3 km a la recogida" (018, RN-04b). Al tocarlo abre Inicio con esa oferta primero en la ficha; si ya no existe, abre sin error. Al abrir la app se limpian los avisos de ofertas. Con la app en pantalla no sale (avisa la ficha). Con la app cerrada Android no deja quitar el aviso cuando otro gana el viaje; lo cubren los 45 s y la limpieza al abrir. Sin pantalla completa tipo llamada (Play la reserva a llamadas y alarmas). Requiere deploy (mismo que D-48); APKs viejas siguen con el canal por defecto (020) |
 | D-50 | ¿Qué queda de la Etapa 6 (detección de llegada)? | **Aprobada el 2026-12-08 (opción A):** solo un filtro: la llegada en silencio de D-38 cuenta únicamente lecturas con precisión ≤ 25 m (§9, RN-11b); hoy aceptaba hasta 500 m y una lectura mala podía anotar una llegada falsa en el Panel. Se descartan el detector completo (`deteccionLlegada.js`, permanencia de 5 s, histéresis, parámetros desde el servidor), `DETECTADA` y `llegada_detectada_en` (§11.2), `llegadaSdk` y el panel compacto en movimiento: D-38, D-39 y D-45 ya los hicieron innecesarios. Se descartaron también cerrar la etapa sin cambios (B) y hacerla completa (C). Solo la app (1.6); servidor sin cambios |
 | D-51 | ¿Qué queda de la Etapa 7 (botones operativos)? | **Aprobada el 2026-12-09 (opción A):** nada por programar. Los deslizables de D-38 y D-39 ya hacen lo que pedía: "Llegué a la recogida", "Iniciar viaje a la entrega", "Entrega concluida" y "El comprador no pagó" (solo contra entrega), cada uno esperando la respuesta del servidor y con botones normales sin mapa integrado. D-07 y D-08 quedaron superadas por D-38, D-39 y D-45. Los dos caminos sin probar en la calle con la 1.6 ("El comprador no pagó" y regreso al vendedor) pasan a la prueba cerrada en lugar de frenar la subida. Se descartó una salida a la calle dedicada antes de subir (opción B) |
+| D-52 | ¿Cuándo se piden los términos de Google? | **Aprobada el 2026-12-11 (prueba cerrada):** la 1.6.0 de Play no mostraba el mapa de fondo al instalarla: `mapaFondo` exige los términos aceptados y la app solo los pedía al iniciar la navegación de un viaje, así que el conductor nuevo veía la pantalla de antes hasta su primer viaje (con la APK de pruebas ya estaban aceptados y no se notó). Ahora la app los pide en cuanto el mapa de fondo debería aparecer (en línea, en Inicio), con la ventana oficial de Google, una vez por apertura; al aceptar aparece el mapa. Si no acepta, pantalla sin mapa y se vuelve a pedir en la siguiente apertura o al navegar (RN-51). Se pide al estar en línea y no al tocar "Conectarse" porque con D-48 el conductor queda en línea y no vuelve a tocarlo. Solo la app (1.6.1, versión 9); el servidor no cambia |
 | D-30 | ¿Qué sentido tiene "Abrir en Google Maps / Waze" con mapa integrado? | **Aprobada (opción A) el 2026-12-07:** solo como respaldo cuando el mapa integrado no pudo abrirse en ese tramo (RN-07). La tarjeta ofrece dos opciones claras: "Iniciar navegación" y "Conozco el camino". Se descartó dejarlo siempre visible (competía con las dos opciones y sacaba al conductor de la app) y quitarlo del todo (sin salida si el mapa falla) |
 | D-31 | ¿"Ya llegué" junto a "Iniciar navegación" y "Conozco el camino"? | **Aprobada (opción A) el 2026-12-07:** no. Primero se elige cómo ir, después aparece el botón de llegada (RN-08). Evita leer el final del tramo antes de empezarlo y el toque accidental; el caso "ya estoy aquí" cuesta un toque más ("Conozco el camino"). Se descartó mostrar "Ya llegué" solo cerca del punto: eso es la detección de la Etapa 6 y la spec 039 mostró que exigir cercanía atora al conductor cuando falla el GPS |
 
@@ -1072,6 +1076,8 @@ siguiente.
      la dirección y los minutos que faltan (D-44).
   4. Estilos de Moto Panda: las piezas nuevas con la letra, sombras, esquinas, colores y tamaños de
      la app (D-47); y la pantalla "Licencias" en Perfil (D-46).
+  5. Términos de Google antes del primer viaje (D-52, 1.6.1): si faltan, la app los pide en cuanto
+     el mapa de fondo debería aparecer, para que el conductor recién instalado lo vea al conectarse.
 - **Criterios:** nada tapa la flecha del conductor ni el logotipo de Google en ninguna posición de
   los menús; un toque fuera de los menús siempre mueve el mapa; mientras Google guía, nada de la app
   tapa la parte de arriba del mapa; sin ruta no se pide ningún destino
