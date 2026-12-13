@@ -19,7 +19,8 @@ Deja funcionando:
 
 - Alta manual del perfil de conductor (el AdminCliente elige un usuario existente con
   `rol = Conductor` y captura sus datos de licencia).
-- Listado de conductores (con el nombre/email del usuario asociado) con búsqueda y paginación.
+- Listado de conductores (con el nombre, email y celular del usuario asociado) con búsqueda y
+  paginación.
 - Edición de los datos propios del conductor: `numero_licencia`, `fecha_vencimiento_licencia`,
   `estado` — este último es la única palanca real que tiene el AdminCliente sobre la operación del
   conductor (darlo de baja poniéndolo `INACTIVO`/`BLOQUEADO`).
@@ -94,6 +95,20 @@ no tiene ningún control operativo sobre un conductor más allá de su `estado`
 igual, Laravel la descarta en la validación sin generar error, y la columna no se toca desde este
 endpoint.
 
+### Celular del conductor
+
+El celular no es un dato de `conductores`: vive en `usuarios.telefono`, igual que el nombre y el
+email, y el listado lo toma de la relación `usuario` que ya carga (`with('usuario')`), sin consultas
+nuevas ni migración. Se captura en tres lugares, y solo en uno es obligatorio:
+
+- Autorregistro desde la app (spec tenant/037): obligatorio, 10 dígitos.
+- Panel de flotilla → Usuarios → Nuevo/Editar (spec tenant/001): opcional.
+- Panel de super admin al dar de alta conductores de un tenant: opcional.
+
+"Nuevo conductor" y "Editar conductor" de esta spec no lo piden: el alta del perfil elige una
+cuenta ya creada en Usuarios, que es donde va el celular. Un conductor sin celular se muestra con
+"—" en la lista, y se le agrega desde Usuarios → Editar.
+
 ## Reglas de negocio
 
 - Un usuario con `rol = Conductor` puede o no tener fila en `conductores` (a diferencia de
@@ -119,8 +134,10 @@ endpoint.
   `$primaryKey = 'id_conductor'`, `fecha_vencimiento_licencia` casteada a `date`, relación
   `belongsTo(Usuario::class, 'id_usuario', 'id_usuario')`.
 - **Resource nuevo** `App\Http\Resources\Tenant\ConductorResource`: expone `id_conductor`,
-  `id_usuario`, `nombre`/`apellido_paterno`/`email` (del usuario relacionado), `numero_licencia`,
-  `fecha_vencimiento_licencia`, `estado`, `disponibilidad`, `created_at`.
+  `id_usuario`, `nombre`/`apellido_paterno`/`email`/`telefono` (del usuario relacionado),
+  `numero_licencia`, `fecha_vencimiento_licencia`, `estado`, `disponibilidad`, `created_at`.
+  `telefono` puede venir `null`: la columna `usuarios.telefono` es opcional (ver "Celular del
+  conductor").
 - **Controlador nuevo** `App\Http\Controllers\Tenant\ConductorController`:
   - `usuariosDisponibles`: usuarios `rol = Conductor`, `estado = Activo`, sin fila en `conductores`.
   - `index`: lista con `with('usuario')`, búsqueda por `numero_licencia` o nombre/apellido/email del
@@ -150,8 +167,10 @@ endpoint.
 ## Frontend (Vue 3)
 
 - **Vista nueva** `views/tenant/conductores/ListaConductoresView.vue`: tabla con nombre, email,
-  número de licencia, estado, disponibilidad, botón "Editar" por fila, botón "Nuevo conductor"
-  arriba. Búsqueda y paginación, mismo patrón visual que `ListaClientesView.vue`. Sin botón
+  celular (columna "Celular", justo después de "Email"; "—" si no tiene), número de licencia,
+  estado, disponibilidad, botón "Editar" por fila, botón "Nuevo conductor" arriba. La columna
+  "Celular" siempre se muestra, así que cuenta en el `colspan` base de las filas "Cargando..." y
+  "No hay conductores.". Búsqueda y paginación, mismo patrón visual que `ListaClientesView.vue`. Sin botón
   "Eliminar". La tabla ocupa el 100% del ancho interior disponible del card, sin `max-width` ni
   centrado propio, igual que la corrección ya aplicada en `ListaTenantsView.vue` (spec 008).
 - **Vista nueva** `views/tenant/conductores/CrearConductorView.vue`: `<select>` con los usuarios de
@@ -198,7 +217,9 @@ endpoint.
 9. En `/t/:slug/panel/conductores`, la tabla ocupa el 100% del ancho interior del card (sin franjas
    vacías a los lados) en pantallas anchas, y sigue siendo legible con scroll horizontal propio en
    pantallas angostas.
-10. Pint y ESLint/Prettier corren sin errores sobre el código nuevo; `php artisan test` pasa.
+10. `GET /api/v1/t/{slug}/conductores` devuelve en cada fila el `telefono` del usuario asociado, o
+    `null` si no tiene; la tabla lo muestra en la columna "Celular", con "—" cuando es `null`.
+11. Pint y ESLint/Prettier corren sin errores sobre el código nuevo; `php artisan test` pasa.
 
 ## Supuestos asumidos (registro completo)
 
@@ -234,3 +255,7 @@ endpoint.
     `max-width` ni centrado propio; solo conserva un ancho mínimo para pantallas angostas, resuelto
     con scroll horizontal en su propio contenedor — misma corrección aplicada a
     `ListaTenantsView.vue` (spec 008).
+11. (2026-12-13) El celular se muestra en la lista leyendo `usuarios.telefono`; no se copia a
+    `conductores` ni se agrega captura en "Nuevo conductor"/"Editar conductor". Al 2026-12-13 los
+    10 conductores de moto-panda en producción tienen celular, porque los 10 se autorregistraron
+    desde la app.

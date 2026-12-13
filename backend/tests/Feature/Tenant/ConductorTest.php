@@ -278,6 +278,7 @@ it('lists conductores with their usuario data and filters by search', function (
     tenancy()->initialize($tenant);
     $usuarioPedro = Usuario::create([
         'nombre' => 'Pedro', 'apellido_paterno' => 'Ruiz', 'email' => 'pedro@cafeluna.com',
+        'telefono' => '4611234567',
         'password' => bcrypt('Password123!'), 'rol' => 'Conductor', 'estado' => 'Activo',
     ]);
     $conductorPedro = Conductor::create(['id_usuario' => $usuarioPedro->id_usuario, 'numero_licencia' => 'ABC123', 'estado' => 'ACTIVO', 'disponibilidad' => 'FUERA_DE_SERVICIO']);
@@ -295,7 +296,14 @@ it('lists conductores with their usuario data and filters by search', function (
         ->assertOk()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.nombre', 'Pedro')
+        ->assertJsonPath('data.0.telefono', '4611234567')
         ->assertJsonPath('data.0.vehiculo.placa', 'ABC-123');
+
+    $this->actingAs($admin, 'usuario')
+        ->getJson('/api/v1/t/cafe-luna/conductores?search=XYZ789')
+        ->assertOk()
+        ->assertJsonPath('data.0.nombre', 'Ana')
+        ->assertJsonPath('data.0.telefono', null);
 });
 
 it('includes saldo_viajes in the listing, computed without an extra query per conductor', function () {

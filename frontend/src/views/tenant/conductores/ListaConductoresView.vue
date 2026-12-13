@@ -32,6 +32,7 @@ interface Conductor {
   nombre: string
   apellido_paterno: string
   email: string
+  telefono: string | null
   numero_licencia: string
   fecha_vencimiento_licencia: string | null
   estado: string
@@ -316,7 +317,7 @@ async function confirmarEliminar(password?: string) {
 const usaDespachadores = computed(() => auth.usuario?.usar_despachadores === 'Sí')
 const columnasTabla = computed(
   () =>
-    7 +
+    8 +
     (usaDespachadores.value ? 1 : 0) +
     (modalidadPrepago.value ? 1 : 0) +
     (modalidadComision.value ? 1 : 0),
@@ -461,6 +462,7 @@ onUnmounted(() => {
             >
               <th class="py-2 pr-4">Nombre</th>
               <th class="py-2 pr-4">Email</th>
+              <th class="py-2 pr-4">Celular</th>
               <th class="py-2 pr-4">Licencia</th>
               <th class="py-2 pr-4">Placa</th>
               <th class="py-2 pr-4">Estado</th>
@@ -490,6 +492,7 @@ onUnmounted(() => {
                 {{ conductor.nombre }} {{ conductor.apellido_paterno }}
               </td>
               <td class="py-2 pr-4">{{ conductor.email }}</td>
+              <td class="py-2 pr-4 whitespace-nowrap">{{ conductor.telefono || '—' }}</td>
               <td class="py-2 pr-4">{{ conductor.numero_licencia }}</td>
               <td class="py-2 pr-4">{{ conductor.vehiculo?.placa ?? '—' }}</td>
               <td class="py-2 pr-4">

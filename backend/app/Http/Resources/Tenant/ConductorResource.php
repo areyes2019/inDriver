@@ -24,6 +24,7 @@ class ConductorResource extends JsonResource
             'nombre' => $this->usuario->nombre,
             'apellido_paterno' => $this->usuario->apellido_paterno,
             'email' => $this->usuario->email,
+            'telefono' => $this->usuario->telefono,
             'numero_licencia' => $this->numero_licencia,
             'fecha_vencimiento_licencia' => $this->fecha_vencimiento_licencia?->toDateString(),
             'estado' => $this->estado,
