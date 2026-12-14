@@ -25,6 +25,7 @@ class PedidoResource extends JsonResource
             'cliente_nombre' => $this->cliente?->nombre,
             'nombre_solicitante' => $this->nombre_solicitante,
             'telefono_solicitante' => $this->telefono_solicitante,
+            'descripcion_paquete' => $this->descripcion_paquete,
             'direccion_recogida' => $this->direccion_recogida,
             'latitud_recogida' => $this->latitud_recogida,
             'longitud_recogida' => $this->longitud_recogida,

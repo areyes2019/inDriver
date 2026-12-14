@@ -28,6 +28,8 @@ class PedidoResource extends JsonResource
             'numero_pedido' => $this->numero_pedido,
             'nombre_solicitante' => $this->nombre_solicitante,
             'telefono_solicitante' => $this->telefono_solicitante,
+            // spec tenant/013: qué va a cargar el repartidor. Nulo en los pedidos de antes del 2026-12-14.
+            'descripcion_paquete' => $this->descripcion_paquete,
             'direccion_recogida' => $this->direccion_recogida,
             'latitud_recogida' => $this->latitud_recogida,
             'longitud_recogida' => $this->longitud_recogida,

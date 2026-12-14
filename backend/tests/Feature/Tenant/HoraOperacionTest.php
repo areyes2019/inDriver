@@ -119,6 +119,7 @@ it('un pedido inmediato de la noche conserva la fecha local', function () {
     $this->actingAs($usuario, 'usuario')
         ->postJson('/api/v1/t/moto-celaya/pedidos', [
             'nombre_solicitante' => 'Juan Pérez',
+            'descripcion_paquete' => 'Un pastel',
             'telefono_solicitante' => '4611234567',
             'direccion_recogida' => 'Av. Tecnológico 100',
             'direccion_entrega' => 'Centro',

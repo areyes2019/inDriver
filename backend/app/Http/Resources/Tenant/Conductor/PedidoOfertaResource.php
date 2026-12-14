@@ -26,6 +26,8 @@ class PedidoOfertaResource extends JsonResource
             'id_pedido' => $this->pedido->id_pedido,
             'numero_pedido' => $this->pedido->numero_pedido,
             'nombre_solicitante' => $this->pedido->nombre_solicitante,
+            // spec tenant/013: qué se envía, para decidir antes de aceptar.
+            'descripcion_paquete' => $this->pedido->descripcion_paquete,
             'direccion_recogida' => $this->pedido->direccion_recogida,
             'latitud_recogida' => $this->pedido->latitud_recogida,
             'longitud_recogida' => $this->pedido->longitud_recogida,

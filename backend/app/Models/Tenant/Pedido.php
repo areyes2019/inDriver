@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'id_cliente',
     'nombre_solicitante',
     'telefono_solicitante',
+    'descripcion_paquete',
     'direccion_recogida',
     'latitud_recogida',
     'longitud_recogida',

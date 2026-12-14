@@ -88,6 +88,7 @@ function pedidoDatosValidos(array $overrides = []): array
 {
     return array_merge([
         'nombre_solicitante' => 'Mario Sánchez',
+        'descripcion_paquete' => 'Un pastel',
         'telefono_solicitante' => '5511223344',
         'direccion_recogida' => 'Av. Reforma 100',
         'direccion_entrega' => 'Av. Insurgentes 200',
@@ -217,6 +218,27 @@ it('rejects creating a pedido without importe_envio', function () {
         ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos(['importe_envio' => null]))
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['importe_envio']);
+});
+
+// spec 006 (2026-12-14): qué se envía es obligatorio al crear.
+it('rejects creating a pedido without a valid descripcion_paquete', function (?string $descripcion) {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos(['descripcion_paquete' => $descripcion]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['descripcion_paquete']);
+})->with([null, '', str_repeat('a', 151)]);
+
+it('saves descripcion_paquete trimmed and returns it', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos(['descripcion_paquete' => '  Un pastel  ']))
+        ->assertCreated()
+        ->assertJsonPath('descripcion_paquete', 'Un pastel');
 });
 
 it('rejects an importe_envio that is not rounded to a multiple of 5 (spec 006)', function (float|int $importe) {

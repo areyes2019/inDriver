@@ -50,6 +50,7 @@ export interface ViajeEnTurno {
   hora_desde: string | null
   nombre_solicitante: string | null
   telefono_solicitante: string | null
+  descripcion_paquete?: string | null
   importe_envio: string | number | null
   importe_cobro?: string | number | null
   tarifa_regreso?: string | number | null

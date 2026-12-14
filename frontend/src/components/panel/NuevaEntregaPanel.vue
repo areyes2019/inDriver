@@ -17,6 +17,7 @@ interface NuevaEntregaForm {
   id_cliente: number | null
   nombre_solicitante: string
   telefono_solicitante: string
+  descripcion_paquete: string
   direccion_recogida: string
   direccion_entrega: string
   fecha_servicio: string
@@ -63,6 +64,7 @@ function formInicial(): NuevaEntregaForm {
     id_cliente: null,
     nombre_solicitante: '',
     telefono_solicitante: '',
+    descripcion_paquete: '',
     direccion_recogida: '',
     direccion_entrega: '',
     fecha_servicio: '',
@@ -319,6 +321,22 @@ async function onSubmit() {
         </label>
       </div>
 
+      <!-- spec 006 (2026-12-14): obligatorio; el repartidor lo ve en la oferta y en el viaje. -->
+      <label class="block">
+        <span class="mb-1 block text-sm font-medium text-heading">📦 Qué se envía</span>
+        <input
+          v-model="form.descripcion_paquete"
+          type="text"
+          required
+          maxlength="150"
+          placeholder="Por ejemplo: un pastel, documentos, caja con ropa"
+          class="w-full rounded-none border border-gray-300 px-4 py-3 text-base text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+        />
+        <span v-if="fieldErrors.descripcion_paquete" class="mt-1 block text-sm text-red-600">
+          {{ fieldErrors.descripcion_paquete }}
+        </span>
+      </label>
+
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label class="block">
           <span class="mb-1 block text-sm font-medium text-heading">📍 Dirección de recogida</span>
@@ -438,7 +456,7 @@ async function onSubmit() {
       <div class="flex flex-wrap gap-3 border-t border-gray-100 pt-4">
         <button
           type="submit"
-          :disabled="loading || totalViaje === null"
+          :disabled="loading || totalViaje === null || form.descripcion_paquete.trim() === ''"
           class="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-heading disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
         >
           Agendar

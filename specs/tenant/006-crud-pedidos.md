@@ -87,18 +87,22 @@ Deja funcionando:
      `telefono_solicitante`, pero son los datos del receptor: es lo que el repartidor necesita para
      entregar. El despachador los captura a mano; el cliente frecuente no los autocompleta, porque
      el cliente es quien pide el servicio, no quien recibe.
-  3. **Dirección de recogida** y **dirección de entrega**, cada una con un indicador visual (ícono
+  3. **Qué se envía** (texto, obligatorio, hasta 150 caracteres): descripción breve del paquete
+     ("un pastel", "documentos", "caja con ropa"). Se guarda en `descripcion_paquete` y el
+     repartidor la ve antes de aceptar y durante el viaje (spec 013). Es el mismo dato que pide el
+     bot de WhatsApp (spec 031, RN-64), para que los pedidos de los dos canales queden iguales.
+  4. **Dirección de recogida** y **dirección de entrega**, cada una con un indicador visual (ícono
      de check) que aparece cuando la dirección quedó resuelta contra Google Maps (ver "Indicador de
      dirección resuelta").
-  4. **Fecha de servicio** y horario: si "lo antes posible" está marcado (default), la fecha no es
+  5. **Fecha de servicio** y horario: si "lo antes posible" está marcado (default), la fecha no es
      obligatoria y se entiende que es la fecha de hoy; si no, la fecha es obligatoria y, además,
      ambas horas (desde/hasta) son obligatorias, con "hasta" posterior a "desde" (misma validación
      ya existente).
-  5. **Modalidad de pago** (selector de 3 botones, sin cambios en esta ronda).
-  6. **Importe de cobro**, visible solo cuando la modalidad de pago es "Receptor paga envío +
+  6. **Modalidad de pago** (selector de 3 botones, sin cambios en esta ronda).
+  7. **Importe de cobro**, visible solo cuando la modalidad de pago es "Receptor paga envío +
      producto" (ver "Importe de cobro condicionado a la modalidad"). Ya no hay un campo manual de
      "Importe de envío": ese monto lo aporta el bloque de "Total del viaje" (punto siguiente).
-  7. **Total del viaje / Importe de envío**: bloque calculado a partir de la distancia entre
+  8. **Total del viaje / Importe de envío**: bloque calculado a partir de la distancia entre
      recogida y entrega y las tarifas configuradas por el tenant (ver "Cálculo del total del
      viaje"), ya redondeado a múltiplo de $5, visible solo cuando ambas direcciones
      están resueltas **y** el tenant tiene configuradas las tres tarifas. Muestra solo el importe
@@ -107,7 +111,7 @@ Deja funcionando:
      mientras no haya una distancia calculada (alguna dirección sin resolver) o falte alguna tarifa
      por configurar, no hay `importe_envio` que enviar y "Agendar" queda deshabilitado, con un
      mensaje que distingue cuál de las dos causas aplica.
-  8. Botón "Agendar".
+  9. Botón "Agendar". Queda deshabilitado mientras "Qué se envía" esté vacío.
 - Las direcciones se capturan con `UiAddressAutocomplete` y se muestran en un mapa de vista previa
   (`UiVistaPreviaRuta`), pero **las coordenadas nunca se envían ni se guardan** — ver "Por qué se
   elimina latitud/longitud".
@@ -546,6 +550,9 @@ Cualquier otra combinación responde `422`.
 
 ## Reglas de negocio
 
+- `descripcion_paquete` (qué se envía) es **obligatorio** al crear un pedido, en el Panel y en
+  WhatsApp: texto de 1 a 150 caracteres, sin espacios sobrantes. La columna admite `null` solo para
+  los pedidos creados antes de que existiera (2026-12-14); esos se muestran sin la línea.
 - `id_cliente` es opcional: pedido de cliente frecuente (con `id_cliente`, seleccionado en el select
   del panel) o solicitante ocasional (`id_cliente = null`, opción "Ninguno" del select), según el
   caso de uso del spec de base de datos.
@@ -575,6 +582,10 @@ Cualquier otra combinación responde `422`.
 
 ## Backend (Laravel)
 
+- **Qué se envía (2026-12-14)**: migración tenant que agrega `descripcion_paquete`
+  (`string(150)`, `nullable`, después de `telefono_solicitante`) a `pedidos`. `PedidoController@store`
+  la valida `required|string|max:150` (con `trim`), `CreacionPedidoService` la guarda, y
+  `PedidoResource` la expone. El detalle del envío en el Panel la muestra junto a quien recibe.
 - **Sin migraciones nuevas en esta ronda**: la eliminación de `latitud_recogida`,
   `longitud_recogida`, `latitud_entrega` y `longitud_entrega` de `pedidos` ya está migrada; el total
   del viaje no agrega columnas.
@@ -846,7 +857,10 @@ Cualquier otra combinación responde `422`.
 33. Una cotización por WhatsApp (spec 031) devuelve el mismo importe redondeado que mostraría el
     Panel para la misma distancia y las mismas tarifas.
 34. Los pedidos creados antes de este cambio conservan su `importe_envio` sin redondear.
-35. Pint y ESLint/Prettier corren sin errores; `php artisan test` y `npm run test:unit` pasan.
+35. `POST /pedidos` sin `descripcion_paquete`, vacío o con más de 150 caracteres responde `422`;
+    con "un pastel" responde `201` y el pedido lo guarda. En el panel, "Agendar" no se habilita
+    mientras el campo esté vacío.
+36. Pint y ESLint/Prettier corren sin errores; `php artisan test` y `npm run test:unit` pasan.
 
 ## Supuestos asumidos (registro completo)
 

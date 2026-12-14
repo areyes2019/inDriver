@@ -173,6 +173,7 @@ function lugaresDeCelaya(): array
 function pedidoCompleto(array $cambios = []): array
 {
     return array_merge([
+        'descripcion_paquete' => 'Un pastel',
         'destinatario_nombre' => 'Alan',
         'entrega_direccion' => 'Morelos 20, Alameda',
         'destinatario_telefono' => '461 123 4567',
@@ -195,12 +196,13 @@ it('saluda y pide los datos en una lista corta si el primer mensaje no trae ning
 
     expect($respuesta->texto)->toStartWith('¡Hola!')
         ->toContain('Pásame estos datos')
+        ->toContain('¿Qué vamos a enviar?')
         ->toContain('¿Quién recibe?')
         ->and($respuesta->botones)->toBe([]);
 });
 
 it('pregunta lo que falta de uno en uno y en orden, con el nombre de quien recibe', function () {
-    iaDevuelve(['destinatario_nombre' => 'Alan'], ['entrega_direccion' => 'Morelos 20, Alameda']);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan'], ['entrega_direccion' => 'Morelos 20, Alameda']);
 
     $primera = clienteEscribe($this->conversacion, ['texto' => 'Le mando algo a Alan']);
     $segunda = clienteEscribe($this->conversacion, ['texto' => 'Morelos 20, Alameda']);
@@ -220,6 +222,7 @@ it('arma el resumen con botones, registra al cliente nuevo y crea el pedido al c
     expect($pideNombre->texto)->toContain('¿Cómo te llamas')
         ->and($resumen->botones)->toBe(['confirmar' => 'Confirmar', 'corregir' => 'Corregir', 'cancelar' => 'Cancelar'])
         ->and($resumen->texto)
+        ->toContain('Envías: Un pastel')
         ->toContain('Recoger en: Hidalgo 10, Centro, Gto.')
         ->toContain('Recibe: Alan, 4611234567')
         ->toContain('Envío: $15.00 (6 km), lo paga Alan')
@@ -237,6 +240,7 @@ it('arma el resumen con botones, registra al cliente nuevo y crea el pedido al c
         ->and($pedido->id_cliente)->toBe($cliente->id_cliente)
         ->and($pedido->nombre_solicitante)->toBe('Alan')
         ->and($pedido->telefono_solicitante)->toBe('4611234567')
+        ->and($pedido->descripcion_paquete)->toBe('Un pastel')
         ->and($pedido->modalidad_pago)->toBe('RECEPTOR_PAGA_ENVIO_PRODUCTOS')
         ->and((float) $pedido->importe_envio)->toBe(15.0)
         ->and((float) $pedido->importe_cobro)->toBe(300.0)
@@ -325,7 +329,7 @@ it('reconoce al cliente por su teléfono y le ofrece su última dirección de re
 
 it('no adivina una dirección imprecisa y la vuelve a pedir', function () {
     googleResponde(['Centro de Celaya' => [20.52, -100.81, 'APPROXIMATE']]);
-    iaDevuelve(['destinatario_nombre' => 'Alan', 'entrega_direccion' => 'Centro de Celaya']);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', 'entrega_direccion' => 'Centro de Celaya']);
 
     $respuesta = clienteEscribe($this->conversacion, ['texto' => 'A Alan, en el centro']);
 
@@ -341,7 +345,7 @@ it('avisa cuando la dirección cae fuera de la cobertura', function () {
         ['lat' => 20.54, 'lng' => -100.80], ['lat' => 20.54, 'lng' => -100.83],
     ]]);
     googleResponde(['Rancho Lejano 1' => [20.70, -100.60]]);
-    iaDevuelve(['destinatario_nombre' => 'Alan', 'entrega_direccion' => 'Rancho Lejano 1']);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', 'entrega_direccion' => 'Rancho Lejano 1']);
 
     expect(clienteEscribe($this->conversacion, ['texto' => 'A Alan, al rancho'])->texto)
         ->toContain('queda fuera de la zona donde damos servicio');
@@ -356,7 +360,7 @@ it('entre varias ciudades con la misma calle elige la que cae en la cobertura', 
         [21.12, -101.68, 'ROOFTOP', 'Blvd. López Mateos 125, León, Gto.'],
         [20.52, -100.81, 'ROOFTOP', 'Blvd. López Mateos 125, Celaya, Gto.'],
     ]]);
-    iaDevuelve(['destinatario_nombre' => 'Alan', 'entrega_direccion' => 'López Mateos 125, Centro']);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', 'entrega_direccion' => 'López Mateos 125, Centro']);
 
     clienteEscribe($this->conversacion, ['texto' => 'A Alan, López Mateos 125']);
 
@@ -373,7 +377,7 @@ it('si Google ubica la calle en otra ciudad, la busca otra vez en la ciudad de l
         'López Mateos 256, Centro' => [27.93, -101.21, 'ROOFTOP', 'Av. López Mateos 256, Nueva Rosita, Coah.'],
         'López Mateos 256, Centro, Celaya, Gto., México' => [20.52, -100.81, 'ROOFTOP', 'Blvd. López Mateos 256, Celaya, Gto.'],
     ]);
-    iaDevuelve(['destinatario_nombre' => 'Alan', 'entrega_direccion' => 'López Mateos 256, Centro']);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', 'entrega_direccion' => 'López Mateos 256, Centro']);
 
     clienteEscribe($this->conversacion, ['texto' => 'A Alan, López Mateos 256']);
 
@@ -381,7 +385,7 @@ it('si Google ubica la calle en otra ciudad, la busca otra vez en la ciudad de l
 });
 
 it('una ubicación compartida responde la dirección que se estaba preguntando, sin la IA', function () {
-    iaDevuelve(['destinatario_nombre' => 'Alan']);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan']);
     clienteEscribe($this->conversacion, ['texto' => 'Para Alan']);
 
     $respuesta = clienteEscribe($this->conversacion, ['tipo' => 'location', 'texto' => null, 'latitud' => 20.531, 'longitud' => -100.821]);
@@ -432,7 +436,7 @@ it('un cliente inactivo no puede pedir', function () {
 });
 
 it('una hoja sin actividad en 2 horas se descarta', function () {
-    iaDevuelve(['destinatario_nombre' => 'Alan'], ['intencion' => 'otra']);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan'], ['intencion' => 'otra']);
     clienteEscribe($this->conversacion, ['texto' => 'Para Alan']);
     WhatsappSolicitud::query()->update(['updated_at' => now()->subHours(3)]);
 
@@ -447,11 +451,11 @@ it('si la IA falla contesta con una pregunta, nunca en silencio', function () {
 });
 
 it('le pasa a la IA la hoja y la última pregunta, no todo el chat', function () {
-    iaDevuelve(['destinatario_nombre' => 'Alan']);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan']);
     clienteEscribe($this->conversacion, ['texto' => 'Para Alan']);
 
     $this->mock(ExtractorPedidoIA::class)->shouldReceive('extraer')->once()
-        ->withArgs(fn ($hoja, $pregunta, $mensaje) => $hoja === ['Quien recibe' => 'Alan']
+        ->withArgs(fn ($hoja, $pregunta, $mensaje) => $hoja === ['Qué se envía' => 'Un pastel', 'Quien recibe' => 'Alan']
             && str_ends_with($pregunta, '¿En qué calle y número vive Alan, y en qué colonia?')
             && $mensaje === 'Morelos 20')
         ->andThrow(new ExtraccionFallida('no importa aquí'));
@@ -557,4 +561,92 @@ it('con el bot pausado no contesta, pero BAJA sí', function () {
 
     $this->travel(121)->minutes();
     expect($this->conversacion->fresh()->botPausado())->toBeFalse();
+});
+
+/*
+| D23 y RN-61 a RN-64 (2026-12-14): el bot reacciona como una persona y pregunta qué se envía.
+*/
+
+it('a un saludo solo le contesta el saludo con la reacción de la IA, sin la lista y sin saludar dos veces', function () {
+    iaDevuelve(['intencion' => 'saludo_o_charla', 'reaccion' => '¡Hola! Muy bien, gracias 😊']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Hola, ¿cómo estás?']);
+
+    expect($respuesta->texto)->toBe('¡Hola! Muy bien, gracias 😊 ¿Qué vamos a enviar hoy? 🏍️')
+        ->and(substr_count($respuesta->texto, '¡Hola!'))->toBe(1)
+        // La hoja no se guarda: el siguiente "quiero mandar algo" recibe la lista.
+        ->and(WhatsappSolicitud::count())->toBe(0);
+});
+
+it('sin reacción de la IA, el saludo sale de la frase fija de la hora', function () {
+    iaDevuelve(['intencion' => 'saludo_o_charla']);
+
+    expect(clienteEscribe($this->conversacion, ['texto' => 'Hola'])->texto)
+        ->toStartWith('¡Hola! Buen')
+        ->toEndWith('¿Qué vamos a enviar hoy? 🏍️');
+});
+
+it('pregunta qué se envía primero y no lo vuelve a preguntar si el cliente ya lo dijo', function () {
+    iaDevuelve(['intencion' => 'pedido_envio'], ['descripcion_paquete' => 'Unos documentos', 'reaccion' => 'Perfecto, unos documentos']);
+
+    $lista = clienteEscribe($this->conversacion, ['texto' => 'Quiero mandar algo']);
+    $siguiente = clienteEscribe($this->conversacion, ['texto' => 'Unos documentos']);
+
+    expect($lista->texto)->toContain('¿Qué vamos a enviar?')
+        ->and($siguiente->texto)->toBe('Perfecto, unos documentos ¿Cómo se llama la persona que recibe el paquete?')
+        ->and(solicitud()->descripcion_paquete)->toBe('Unos documentos');
+});
+
+it('sin qué se envía no llega al resumen', function () {
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto(['descripcion_paquete' => '']));
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Todo menos qué es']);
+
+    expect($respuesta->botones)->toBe([])
+        ->and($respuesta->texto)->toContain('¿Qué vamos a enviar?')
+        ->and(solicitud()->paso)->toBe('descripcion_paquete');
+});
+
+it('nunca manda dos veces seguidas el mismo texto cuando el cliente no da datos', function () {
+    iaDevuelve(
+        ['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan'],
+        ['intencion' => 'saludo_o_charla'],
+        ['intencion' => 'saludo_o_charla'],
+        ['intencion' => 'saludo_o_charla'],
+    );
+
+    $textos = [clienteEscribe($this->conversacion, ['texto' => 'Un pastel para Alan'])->texto];
+
+    foreach (['ok', 'espérame', 'ya'] as $mensaje) {
+        $textos[] = clienteEscribe($this->conversacion, ['texto' => $mensaje])->texto;
+    }
+
+    expect(array_unique($textos))->toHaveCount(4);
+
+    foreach (array_slice($textos, 1) as $i => $texto) {
+        expect($texto)->not->toBe($textos[$i]);
+    }
+});
+
+it('una reacción con precio, cifras, preguntas o promesas no llega al cliente', function () {
+    foreach ([
+        'Llega en 10 minutos',
+        'Te cuesta $50',
+        '¿Cómo estás?',
+        'Ya mero llega la moto, te lo garantizo',
+        'Visita www.motos.com',
+        str_repeat('Muy bien ', 20),
+    ] as $mala) {
+        expect(ExtraccionPedido::reaccionSegura($mala))->toBe('');
+    }
+
+    expect(ExtraccionPedido::reaccionSegura('  ¡Hola!   Muy bien, gracias 😊 '))->toBe('¡Hola! Muy bien, gracias 😊');
+
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'reaccion' => 'Llega en 5 minutos y cuesta $40']);
+
+    expect(clienteEscribe($this->conversacion, ['texto' => 'Un pastel'])->texto)
+        ->not->toContain('minutos')
+        ->not->toContain('$40')
+        ->toContain('¿Cómo se llama la persona que recibe el paquete?');
 });

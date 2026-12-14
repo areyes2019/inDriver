@@ -14,6 +14,7 @@ use App\Support\HoraOperacion;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -293,6 +294,7 @@ class SembrarPedidos extends Command
                 'numero_pedido' => 'PED-'.str_pad((string) $siguienteId, 6, '0', STR_PAD_LEFT),
                 'nombre_solicitante' => $solicitante,
                 'telefono_solicitante' => $this->option('telefono') ?? $this->telefono(),
+                'descripcion_paquete' => Arr::random(['Un pastel', 'Documentos', 'Caja con ropa', 'Comida para llevar', 'Un regalo']),
                 'direccion_recogida' => $recogida['direccion'],
                 'latitud_recogida' => $recogida['lat'],
                 'longitud_recogida' => $recogida['lng'],

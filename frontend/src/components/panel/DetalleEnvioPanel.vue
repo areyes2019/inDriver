@@ -200,6 +200,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             {{ viaje.telefono_solicitante ?? '—' }}
           </span>
         </div>
+        <!-- spec 006: los envíos de antes del 2026-12-14 no lo tienen; ahí no se muestra. -->
+        <div v-if="viaje.descripcion_paquete" class="mt-2 flex items-center gap-2">
+          <Icon icon="flat-color-icons:package" width="18" height="18" aria-hidden="true" />
+          <span class="text-sm text-body">Lleva:</span>
+          <span class="text-sm font-semibold text-heading">
+            {{ viaje.descripcion_paquete }}
+          </span>
+        </div>
       </section>
 
       <!-- En qué va el envío ahora mismo: cambia solo, sin cerrar ni recargar el panel (RN-26). -->

@@ -26,8 +26,9 @@ use Illuminate\Support\Facades\Log;
  * La conversación con la que un cliente pide un envío por WhatsApp (spec tenant/031, etapa 6).
  *
  * Lleva la hoja del pedido (D18), pregunta lo que falta de uno en uno (D16, RN-35), arma el resumen
- * con botones (RN-42) y crea el pedido al confirmar (RN-44). La IA solo dice qué trae cada mensaje;
- * coordenadas, cobertura, teléfonos, tarifa y textos los decide Laravel (RN-23, D17).
+ * con botones (RN-42) y crea el pedido al confirmar (RN-44). La IA dice qué trae cada mensaje y
+ * aporta una reacción corta (D23); coordenadas, cobertura, teléfonos, tarifa y las demás frases los
+ * decide Laravel (RN-23, D17).
  */
 class ConversacionWhatsappService
 {
@@ -44,6 +45,12 @@ class ConversacionWhatsappService
     private const PASOS_DE_DIRECCION = ['entrega', 'recogida', 'recogida_ofrecida'];
 
     private ?string $telefonoFlotilla = null;
+
+    /** El último texto que mandó el bot, para no repetirlo (RN-62). */
+    private ?string $ultimoDelBot = null;
+
+    /** Los dos últimos textos del bot juntos: las frases evitan ambos, para no alternar entre dos. */
+    private ?string $recientesDelBot = null;
 
     public function __construct(
         private readonly ExtractorPedidoIA $extractor,
@@ -63,6 +70,25 @@ class ConversacionWhatsappService
     public function atender(WhatsappConversacion $conversacion, Collection $pendientes, ?string $telefonoFlotilla): ?RespuestaBot
     {
         $this->telefonoFlotilla = $telefonoFlotilla;
+        $this->ultimoDelBot = $this->ultimaPregunta($conversacion);
+        $this->recientesDelBot = $conversacion->mensajes()
+            ->where('direccion', WhatsappMensaje::SALIENTE)
+            ->where('tipo', '!=', WhatsappMensaje::TIPO_AVISO)
+            ->latest('id_mensaje')
+            ->limit(2)
+            ->pluck('texto')
+            ->implode("\n");
+
+        $respuesta = $this->responder($conversacion, $pendientes, $telefonoFlotilla);
+
+        return $respuesta === null ? null : $this->sinRepetir($respuesta);
+    }
+
+    /**
+     * @param  Collection<int, WhatsappMensaje>  $pendientes
+     */
+    private function responder(WhatsappConversacion $conversacion, Collection $pendientes, ?string $telefonoFlotilla): ?RespuestaBot
+    {
         $cliente = $this->clienteDe($conversacion);
 
         // RN-51: va antes que todo, incluso para un cliente inactivo, y sin la IA.
@@ -102,7 +128,10 @@ class ConversacionWhatsappService
             return $this->texto('solo_texto');
         }
 
-        $saludo = $this->tocaSaludar($conversacion) ? $this->frases->saludo().' ' : '';
+        $saludoDeHora = $this->tocaSaludar($conversacion) ? $this->frases->saludo() : null;
+        $saludo = $saludoDeHora !== null ? $saludoDeHora.' ' : '';
+        $reaccion = '';
+        $intencion = null;
         $esNueva = $solicitud === null;
         $solicitud ??= new WhatsappSolicitud(['id_conversacion' => $conversacion->id_conversacion, 'estado' => WhatsappSolicitud::ABIERTA]);
         $avisos = [];
@@ -114,10 +143,18 @@ class ConversacionWhatsappService
 
         if ($texto !== '') {
             try {
-                $extraccion = $this->extractor->extraer($this->hoja($solicitud), $this->ultimaPregunta($conversacion), $texto);
+                $extraccion = $this->extractor->extraer($this->hoja($solicitud), $this->ultimoDelBot, $texto, $saludoDeHora);
             } catch (ExtraccionFallida) {
                 // RN-24: nunca silencio.
                 return new RespuestaBot($saludo.$this->frases->decir('ia_fallo'));
+            }
+
+            // D23 y RN-36: la reacción de la IA ya trae el saludo cuando tocaba, así que lo reemplaza.
+            $reaccion = $extraccion->reaccion;
+            $intencion = $extraccion->intencion;
+
+            if ($reaccion !== '') {
+                $saludo = $reaccion.' ';
             }
 
             switch ($extraccion->intencion) {
@@ -136,6 +173,12 @@ class ConversacionWhatsappService
             $cliente = $this->clienteDe($conversacion);
         }
 
+        // RN-35: a un saludo sin datos se le contesta el saludo, sin la lista. La hoja no se guarda,
+        // para que el siguiente "quiero mandar algo" sí reciba la lista.
+        if ($esNueva && ! $cambio && $avisos === [] && $intencion === ExtraccionPedido::INTENCION_SALUDO) {
+            return new RespuestaBot($saludo.$this->frases->decir('en_que_ayudo', [], $this->recientesDelBot));
+        }
+
         // RN-35: un primer mensaje sin datos recibe la lista corta de lo que hace falta.
         if ($esNueva && ! $cambio && $avisos === []) {
             $solicitud->paso = 'bienvenida';
@@ -146,10 +189,10 @@ class ConversacionWhatsappService
 
         // Un "gracias" frente al resumen no cambia nada: se recuerdan los botones.
         if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO && ! $cambio && $avisos === []) {
-            return $this->texto('pulsa_boton');
+            return new RespuestaBot(($reaccion !== '' ? $reaccion.' ' : '').$this->frases->decir('pulsa_boton', [], $this->recientesDelBot));
         }
 
-        return $this->avanzar($solicitud, $conversacion, $cliente, $saludo, $cambio, $avisos);
+        return $this->avanzar($solicitud, $conversacion, $cliente, $saludo, $cambio, $avisos, $reaccion !== '');
     }
 
     /**
@@ -200,7 +243,7 @@ class ConversacionWhatsappService
      *
      * @param  array<string, string>  $avisos  dato => aviso
      */
-    private function avanzar(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente, string $saludo, bool $cambio, array $avisos): RespuestaBot
+    private function avanzar(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente, string $saludo, bool $cambio, array $avisos, bool $conReaccion = false): RespuestaBot
     {
         $siguiente = $this->siguientePaso($solicitud, $conversacion, $cliente);
 
@@ -212,13 +255,14 @@ class ConversacionWhatsappService
 
             $partes = array_filter([
                 trim($saludo),
-                $avisos === [] && $cambio ? $this->frases->decir('anotado') : null,
+                // Con la reacción de la IA, el "Perfecto." sobra.
+                $avisos === [] && $cambio && ! $conReaccion ? $this->frases->decir('anotado') : null,
                 ...array_values($avisos),
             ]);
 
             // Un aviso ya pregunta por su dato; la pregunta solo se agrega si es de otro.
             if (! array_key_exists($this->datoDelPaso($paso), $avisos)) {
-                $partes[] = $this->frases->decir($clave, $variables);
+                $partes[] = $this->frases->decir($clave, $variables, $this->recientesDelBot);
             }
 
             return new RespuestaBot(implode(' ', $partes));
@@ -271,6 +315,11 @@ class ConversacionWhatsappService
     private function siguientePaso(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): ?array
     {
         $nombre = ['nombre' => $solicitud->destinatario_nombre ?? 'quien recibe'];
+
+        // RN-64: qué se envía va primero y es obligatorio.
+        if ($solicitud->descripcion_paquete === null) {
+            return ['descripcion_paquete', 'que_envia', []];
+        }
 
         if ($solicitud->destinatario_nombre === null) {
             return ['destinatario_nombre', 'destinatario_nombre', []];
@@ -336,6 +385,11 @@ class ConversacionWhatsappService
     private function aplicar(WhatsappSolicitud $solicitud, ExtraccionPedido $e, string $textoOriginal, WhatsappConversacion $conversacion, ?Cliente $cliente, array &$avisos): bool
     {
         $cambio = false;
+
+        if ($e->descripcionPaquete !== '') {
+            $solicitud->descripcion_paquete = $e->descripcionPaquete;
+            $cambio = true;
+        }
 
         if ($e->destinatarioNombre !== '') {
             $solicitud->destinatario_nombre = $e->destinatarioNombre;
@@ -524,6 +578,7 @@ class ConversacionWhatsappService
         $lineas = [
             $this->frases->decir('resumen'),
             '',
+            "🎁 Envías: {$solicitud->descripcion_paquete}",
             "📦 Recoger en: {$solicitud->recogida_direccion}",
             "📍 Entregar en: {$solicitud->entrega_direccion}",
             "👤 Recibe: {$solicitud->destinatario_nombre}, {$solicitud->destinatario_telefono}",
@@ -634,6 +689,7 @@ class ConversacionWhatsappService
             'origen' => 'WHATSAPP',
             'nombre_solicitante' => $solicitud->destinatario_nombre,
             'telefono_solicitante' => $solicitud->destinatario_telefono,
+            'descripcion_paquete' => $solicitud->descripcion_paquete,
             'direccion_recogida' => mb_substr((string) $solicitud->recogida_direccion, 0, 255),
             'latitud_recogida' => $solicitud->recogida_lat,
             'longitud_recogida' => $solicitud->recogida_lng,
@@ -787,6 +843,7 @@ class ConversacionWhatsappService
     private function hoja(WhatsappSolicitud $solicitud): array
     {
         return array_filter([
+            'Qué se envía' => $solicitud->descripcion_paquete,
             'Quien recibe' => $solicitud->destinatario_nombre,
             'Teléfono de quien recibe' => $solicitud->destinatario_telefono,
             'Entrega' => $solicitud->entrega_direccion ?? $solicitud->entrega_texto,
@@ -804,6 +861,19 @@ class ConversacionWhatsappService
             ->where('tipo', '!=', WhatsappMensaje::TIPO_AVISO)
             ->latest('id_mensaje')
             ->value('texto');
+    }
+
+    /**
+     * RN-62: nunca dos veces seguidas el mismo texto. Las frases ya evitan la versión anterior; esto
+     * cubre las que tienen una sola. El resumen con botones se deja igual.
+     */
+    private function sinRepetir(RespuestaBot $respuesta): RespuestaBot
+    {
+        if ($respuesta->botones !== [] || $this->ultimoDelBot === null || trim($respuesta->texto) !== trim($this->ultimoDelBot)) {
+            return $respuesta;
+        }
+
+        return new RespuestaBot($this->frases->decir('retomar').' '.$respuesta->texto);
     }
 
     private function tocaSaludar(WhatsappConversacion $conversacion): bool

@@ -101,6 +101,15 @@ class PedidoController extends Controller
         $this->validarTarifasConfiguradas();
         $data = $this->validarDatos($request);
 
+        // spec tenant/006: qué se envía es obligatorio al crear, no al editar, porque los pedidos de
+        // antes del 2026-12-14 no lo tienen.
+        $data['descripcion_paquete'] = trim((string) $request->validate([
+            'descripcion_paquete' => ['required', 'string', 'max:150'],
+        ], [
+            'descripcion_paquete.required' => 'Indica qué se envía.',
+            'descripcion_paquete.max' => 'Qué se envía no puede pasar de 150 caracteres.',
+        ])['descripcion_paquete']);
+
         $pedido = $this->creacion->crear([...$data, 'origen' => 'PANEL'], $request->user('usuario')->id_usuario);
 
         return response()->json(new PedidoResource($pedido), 201);

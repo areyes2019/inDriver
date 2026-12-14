@@ -11,16 +11,31 @@ use Illuminate\Support\Arr;
  * Todo lo que dice el bot de WhatsApp (spec tenant/031, D16 y D17).
  *
  * Cada frase tiene 2 o 3 versiones y se elige una al azar, para que un cliente frecuente no lea
- * siempre lo mismo. La IA no redacta: solo estas frases salen hacia el cliente. Las variables van
- * entre llaves, por ejemplo `{nombre}`.
+ * siempre lo mismo, y nunca la misma que el bot acaba de mandar (RN-62). Fuera de estas frases, la
+ * IA solo aporta la reacción corta de D23. Las variables van entre llaves, por ejemplo `{nombre}`.
  */
 class FrasesBot
 {
     /** @var array<string, list<string>> */
     private const FRASES = [
         'bienvenida' => [
-            "Claro que sí, con gusto te mando una moto 🏍️\n\nPásame estos datos:\n• ¿Quién recibe? (nombre y teléfono)\n• ¿A dónde se lo llevamos?\n• ¿Dónde lo recogemos?\n• ¿Quién paga el envío, tú o quien recibe?",
-            "¡Con mucho gusto te ayudo con tu envío! 🏍️\n\nNomás dime:\n• Nombre y teléfono de quien recibe\n• Dirección de entrega\n• Dirección donde recogemos\n• Quién paga el envío",
+            "Claro que sí, con gusto te mando una moto 🏍️\n\nPásame estos datos:\n• ¿Qué vamos a enviar?\n• ¿Quién recibe? (nombre y teléfono)\n• ¿A dónde se lo llevamos?\n• ¿Dónde lo recogemos?\n• ¿Quién paga el envío, tú o quien recibe?",
+            "¡Con mucho gusto te ayudo con tu envío! 🏍️\n\nNomás dime:\n• Qué vamos a enviar\n• Nombre y teléfono de quien recibe\n• Dirección de entrega\n• Dirección donde recogemos\n• Quién paga el envío",
+        ],
+        // RN-35: a un saludo solo se le contesta el saludo y se pregunta en qué se ayuda.
+        'en_que_ayudo' => [
+            '¿Qué vamos a enviar hoy? 🏍️',
+            '¿En qué te ayudo? ¿Mandamos algo hoy?',
+            'Cuéntame, ¿qué te llevamos hoy?',
+        ],
+        // RN-62: para no mandar dos veces seguidas el mismo texto.
+        'retomar' => ['Sin prisa 🙂', 'Aquí sigo.', 'Cuando puedas.'],
+
+        // RN-64.
+        'que_envia' => [
+            '¿Qué vamos a enviar?',
+            '¿Qué es lo que vamos a mandar?',
+            'Cuéntame, ¿qué vamos a llevar?',
         ],
         'anotado' => ['Muy bien.', 'Perfecto.', '¡Listo!', 'Va.'],
 
@@ -99,6 +114,7 @@ class FrasesBot
         ],
         'pulsa_boton' => [
             'Para seguir, elige una opción en el resumen: Confirmar, Corregir o Cancelar.',
+            'Cuando gustes, toca Confirmar, Corregir o Cancelar en el resumen.',
         ],
         'confirmado' => [
             "¡Listo! Tu envío quedó como {folio} ✅\nYa estamos buscando una moto.",
@@ -193,16 +209,21 @@ class FrasesBot
 
     /**
      * @param  array<string, string>  $variables
+     * @param  string|null  $evitar  El último mensaje del bot: no se elige una versión que ya venga en él (RN-62).
      */
-    public function decir(string $clave, array $variables = []): string
+    public function decir(string $clave, array $variables = [], ?string $evitar = null): string
     {
-        $versiones = self::FRASES[$clave];
-        $frase = config('services.whatsapp.frases_al_azar', true) ? Arr::random($versiones) : $versiones[0];
-
-        return strtr($frase, array_combine(
+        $versiones = array_map(fn (string $version) => strtr($version, array_combine(
             array_map(fn (string $nombre) => '{'.$nombre.'}', array_keys($variables)),
             array_values($variables),
-        ) ?: []);
+        ) ?: []), self::FRASES[$clave]);
+
+        if ($evitar !== null && $evitar !== '') {
+            $distintas = array_values(array_filter($versiones, fn (string $version) => ! str_contains($evitar, $version)));
+            $versiones = $distintas === [] ? $versiones : $distintas;
+        }
+
+        return config('services.whatsapp.frases_al_azar', true) ? Arr::random($versiones) : $versiones[0];
     }
 
     /** RN-36: el saludo según la hora de la flotilla. */

@@ -22,6 +22,15 @@ final readonly class ExtraccionPedido
 
     public const INTENCION_OTRA = 'otra';
 
+    /** RN-63: un saludo o plática sin datos no es "no te entendí". */
+    public const INTENCION_SALUDO = 'saludo_o_charla';
+
+    /** RN-61: la reacción más larga que se acepta. */
+    public const MAX_REACCION = 120;
+
+    /** RN-64: el largo de `pedidos.descripcion_paquete`. */
+    public const MAX_DESCRIPCION = 150;
+
     public const PAGA_REMITENTE = 'remitente';
 
     public const PAGA_DESTINATARIO = 'destinatario';
@@ -33,7 +42,17 @@ final readonly class ExtraccionPedido
     public const NO = 'no';
 
     private const INTENCIONES = [
-        self::INTENCION_PEDIDO, self::INTENCION_CONFIRMAR, self::INTENCION_CANCELAR, self::INTENCION_PERSONA, self::INTENCION_OTRA,
+        self::INTENCION_PEDIDO, self::INTENCION_CONFIRMAR, self::INTENCION_CANCELAR, self::INTENCION_PERSONA,
+        self::INTENCION_SALUDO, self::INTENCION_OTRA,
+    ];
+
+    /**
+     * RN-61: una reacción con alguna de estas palabras puede estar prometiendo tiempos, precios o
+     * disponibilidad, así que no sale.
+     */
+    private const PALABRAS_DE_PROMESA = [
+        'minuto', 'hora', 'precio', 'cuesta', 'cobra', 'pago', 'pesos', 'gratis', 'descuento', 'promo',
+        'llega', 'llegar', 'camino', 'garantiz', 'prometo', 'seguro que', 'ahorita sale', 'ya sale', 'disponible',
     ];
 
     public function __construct(
@@ -47,6 +66,8 @@ final readonly class ExtraccionPedido
         public float $importeProducto,
         public string $nombreCliente = '',
         public string $aceptaDireccionOfrecida = self::NO_DICHO,
+        public string $descripcionPaquete = '',
+        public string $reaccion = '',
     ) {}
 
     /**
@@ -66,8 +87,10 @@ final readonly class ExtraccionPedido
                 'intencion' => [
                     'type' => 'string',
                     'enum' => self::INTENCIONES,
-                    'description' => 'pedido_envio si da o corrige datos de un envío, o pide uno; confirmar si acepta el resumen ("sí", "va", "confírmalo"); cancelar si ya no quiere el envío; hablar_con_persona si pide hablar con alguien; otra en cualquier otro caso, incluido un saludo sin datos.',
+                    'description' => 'pedido_envio si da o corrige datos de un envío, o pide uno; confirmar si acepta el resumen ("sí", "va", "confírmalo"); cancelar si ya no quiere el envío; hablar_con_persona si pide hablar con alguien; saludo_o_charla si solo saluda, agradece o platica sin datos ("hola", "¿cómo estás?", "espérame", "ok", "gracias"); otra en cualquier otro caso.',
                 ],
+                'descripcion_paquete' => $texto('Qué se va a enviar, breve y con las palabras del cliente ("un pastel", "documentos", "caja con ropa"). Vacío si el mensaje no lo dice.'),
+                'reaccion' => $texto('Reacción corta y cálida a lo que dijo el cliente, como la diría una persona de la flotilla por WhatsApp: una o dos frases, máximo 100 caracteres, sin preguntas, sin cifras, sin precios, sin tiempos ni promesas. Si te piden saludar, incluye el saludo indicado. Vacío si no hace falta reaccionar.'),
                 'recogida_direccion' => $texto('Dirección donde se recoge, como la escribió el cliente. Vacío si el mensaje no la menciona.'),
                 'entrega_direccion' => $texto('Dirección donde se entrega, como la escribió el cliente. Vacío si el mensaje no la menciona.'),
                 'destinatario_nombre' => $texto('Nombre de quien recibe. Vacío si el mensaje no lo menciona.'),
@@ -88,6 +111,7 @@ final readonly class ExtraccionPedido
             'required' => [
                 'intencion', 'recogida_direccion', 'entrega_direccion', 'destinatario_nombre', 'destinatario_telefono',
                 'quien_paga_envio', 'hay_cobro_producto', 'importe_producto', 'nombre_cliente', 'acepta_direccion_ofrecida',
+                'descripcion_paquete', 'reaccion',
             ],
             'additionalProperties' => false,
         ];
@@ -120,7 +144,26 @@ final readonly class ExtraccionPedido
             importeProducto: is_numeric($importe) && $importe > 0 && $importe < 1_000_000 ? round((float) $importe, 2) : 0.0,
             nombreCliente: $texto('nombre_cliente'),
             aceptaDireccionOfrecida: $opcion('acepta_direccion_ofrecida', [self::SI, self::NO]),
+            descripcionPaquete: mb_substr($texto('descripcion_paquete'), 0, self::MAX_DESCRIPCION),
+            reaccion: self::reaccionSegura(is_string($datos['reaccion'] ?? null) ? $datos['reaccion'] : ''),
         );
+    }
+
+    /**
+     * RN-61: la reacción es lo único que la IA redacta, así que solo sale si es corta, no pregunta
+     * nada y no trae cifras, dinero, enlaces ni promesas. Si no pasa, el bot usa solo su frase fija.
+     */
+    public static function reaccionSegura(string $reaccion): string
+    {
+        $reaccion = trim((string) preg_replace('/\s+/u', ' ', $reaccion));
+        $minusculas = mb_strtolower($reaccion);
+
+        $insegura = $reaccion === ''
+            || mb_strlen($reaccion) > self::MAX_REACCION
+            || preg_match('/[\d$?¿@<>{}]|https?:|www\.|\.com|\.mx/u', $reaccion) === 1
+            || array_filter(self::PALABRAS_DE_PROMESA, fn (string $palabra) => str_contains($minusculas, $palabra)) !== [];
+
+        return $insegura ? '' : $reaccion;
     }
 
     /** ¿El mensaje trae algún dato del envío? */
@@ -129,6 +172,6 @@ final readonly class ExtraccionPedido
         return $this->recogidaDireccion !== '' || $this->entregaDireccion !== '' || $this->destinatarioNombre !== ''
             || $this->destinatarioTelefono !== '' || $this->quienPagaEnvio !== self::NO_DICHO
             || $this->hayCobroProducto !== self::NO_DICHO || $this->importeProducto > 0 || $this->nombreCliente !== ''
-            || $this->aceptaDireccionOfrecida !== self::NO_DICHO;
+            || $this->aceptaDireccionOfrecida !== self::NO_DICHO || $this->descripcionPaquete !== '';
     }
 }

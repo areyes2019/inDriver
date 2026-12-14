@@ -142,6 +142,7 @@ function panelDatosPedido(array $overrides = []): array
 {
     return array_merge([
         'nombre_solicitante' => 'Mario Sánchez',
+        'descripcion_paquete' => 'Un pastel',
         'telefono_solicitante' => '5511223344',
         'direccion_recogida' => 'Av. Reforma 100', 'latitud_recogida' => 19.4326, 'longitud_recogida' => -99.1332,
         'direccion_entrega' => 'Av. Insurgentes 200', 'latitud_entrega' => 19.4200, 'longitud_entrega' => -99.1600,

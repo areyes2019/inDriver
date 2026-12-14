@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
-| Versión | 1.0 |
-| Estado | Aprobada el 2026-11-05 |
+| Versión | 1.1 |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía) |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -62,13 +62,14 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D13 | El texto de los mensajes se borra a los 90 días. El pedido se conserva |
 | D14 | Si el vendedor no paga lo que debe por un regreso, se marca como inactivo hasta que pague |
 | D15 | Un regreso genera comisión sobre el envío y consume 1 viaje de la flotilla |
-| D16 | Conversación mixta en tono amable y familiar: el primer mensaje pide los datos principales en una lista corta, y después el bot pregunta de uno en uno solo lo que falte. Se eligió sobre "una pregunta a la vez" porque Meta cobra los mensajes del negocio desde octubre de 2026 (2026-11-09) |
-| D17 | Los textos del bot salen de frases fijas con 2 o 3 versiones al azar; la IA no redacta respuestas |
+| D16 | Conversación mixta en tono amable y familiar: cuando el cliente quiere enviar algo, el bot pide los datos principales en una lista corta, y después pregunta de uno en uno solo lo que falte. Un saludo solo se contesta como saludo (D23). Se eligió sobre "una pregunta a la vez" porque Meta cobra los mensajes del negocio desde octubre de 2026 (2026-11-09) |
+| D17 | Las preguntas del pedido, el resumen, el precio, el folio y los avisos salen de frases fijas con varias versiones al azar. La IA solo redacta la reacción corta de D23 |
 | D18 | El pedido a medias se guarda en una hoja (`whatsapp_solicitudes`); la IA recibe la hoja y el mensaje nuevo, no todo el chat |
 | D19 | Los pedidos de WhatsApp avisan con texto normal dentro de las 24 horas. Los del Panel avisan solo "repartidor asignado" y "entregado", con plantilla de utilidad, si el cliente aceptó avisos (2026-11-09) |
 | D20 | Las plantillas las da de alta un comando, con el texto exacto que usa el código |
 | D21 | El permiso para avisos se guarda en el cliente, con fecha y quién lo marcó |
 | D22 | La bandeja de conversaciones del Panel se actualiza por el canal en tiempo real que ya usa el Panel |
+| D23 | Punto medio para que el bot suene humano (2026-12-14): la IA escribe una reacción corta a lo que dijo el cliente (un saludo, un "espérame", un "¿cómo estás?") y el bot la pone antes de su frase fija. La reacción viene en la misma llamada de la extracción, sin costo ni demora extra. Se eligió sobre "la IA redacta todo" porque la IA nunca toca dinero ni promesas, y sobre "solo más frases fijas" porque no se adapta a lo que dice el cliente |
 
 ## 4. Reglas del dinero
 
@@ -142,7 +143,7 @@ Webhook: firma válida → phone_number_id → tenant activo
       │
 Job en la cola "whatsapp", con tenancy iniciada
       │
-IA: solo extrae campos
+IA: extrae campos y una reacción corta (D23)
       │
 Laravel valida cliente, coordenadas, cobertura, tarifa y ambiente
       │
@@ -180,7 +181,7 @@ a una persona             │
 
 ### IA
 
-- **RN-22.** La IA hace una sola llamada con salida por esquema y sin herramientas. No fija precios ni crea pedidos.
+- **RN-22.** La IA hace una sola llamada con salida por esquema y sin herramientas. No fija precios ni crea pedidos. La reacción corta de D23 viene en esa misma llamada.
 - **RN-23.** El texto del cliente es dato no confiable. Lo que devuelva la IA se vuelve a validar en Laravel.
 - **RN-24.** Una negativa, una respuesta cortada, un fallo o un caso ambiguo se responde con una pregunta o pasa a una persona. La conversación nunca queda en silencio.
 - **RN-25.** El bot atiende solo pedidos de esa flotilla.
@@ -204,14 +205,18 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 
 ### Conversación (etapa 6)
 
-- **RN-35.** Si el primer mensaje no trae datos del envío, el bot contesta con una lista corta de lo que necesita. Después pregunta lo que falta de uno en uno, en este orden: nombre de quien recibe, dirección de entrega, teléfono de quien recibe, dirección de recogida, quién paga el envío, si hay que cobrar un producto y, en ese caso, cuánto. Lo que el cliente ya dijo se salta, aunque lo diga todo en un mensaje.
-- **RN-36.** El primer mensaje de la conversación saluda según la hora de operación (`app.timezone_operacion`): buenos días, buenas tardes o buenas noches.
+- **RN-35.** Si el primer mensaje es solo un saludo o charla, el bot contesta el saludo con naturalidad y pregunta en qué puede ayudar; no manda la lista. Cuando el cliente dice que quiere enviar algo sin dar datos, el bot contesta con una lista corta de lo que necesita. Después pregunta lo que falta de uno en uno, en este orden: qué se envía (RN-64), nombre de quien recibe, dirección de entrega, teléfono de quien recibe, dirección de recogida, quién paga el envío, si hay que cobrar un producto y, en ese caso, cuánto. Lo que el cliente ya dijo se salta, aunque lo diga todo en un mensaje.
+- **RN-36.** El primer mensaje de la conversación saluda según la hora de operación (`app.timezone_operacion`): buenos días, buenas tardes o buenas noches. Si el cliente ya saludó, el bot le devuelve el saludo con la reacción de D23 en lugar de un saludo fijo, sin saludar dos veces.
 - **RN-37.** Siempre se pregunta si hay que cobrar un producto. No se supone que no.
 - **RN-38.** Cada dato se anota en la hoja del pedido. Una dirección se guarda ya ubicada y no se vuelve a geocodificar mientras no cambie.
 - **RN-39.** A quien escribe por primera vez se le registra como cliente con el teléfono de su WhatsApp, y antes del resumen se le pregunta su nombre (RN-13, RN-14).
 - **RN-40.** Si el cliente tiene direcciones guardadas, al preguntar la recogida el bot ofrece la más reciente.
 - **RN-41.** Cuando el bot pregunta una dirección, una ubicación compartida la responde. No pasa por la IA (RN-32).
-- **RN-42.** El resumen completo, con precio y botones, aparece una sola vez, al final.
+- **RN-42.** El resumen completo, con precio y botones, aparece una sola vez, al final. Empieza con qué se envía.
+- **RN-61.** La reacción de D23 es opcional y corta: a lo más 120 caracteres y una sola oración o dos. El servidor la descarta si trae cifras, el signo `$`, un enlace, o si promete tiempos, precios o disponibilidad; entonces el bot usa solo su frase fija. Nunca reemplaza una pregunta del pedido, el resumen ni los botones.
+- **RN-62.** Cuando el mensaje no trae datos (un "ok", "espérame", "¿cómo estás?"), el bot reacciona a eso y vuelve a la pregunta pendiente con otras palabras. Nunca manda dos veces seguidas el mismo texto: elige una versión que no venga en sus dos últimos mensajes, para no alternar entre dos, y si la frase tiene una sola versión, la antecede con "Sin prisa 🙂", "Aquí sigo." o "Cuando puedas.".
+- **RN-63.** La IA distingue la intención `saludo_o_charla` de `otra`. Un saludo o charla no cuenta como "no te entendí" (RN-24).
+- **RN-64.** Qué se envía es obligatorio (2026-12-14): el bot no muestra el resumen sin ese dato. Es la primera pregunta de RN-35 ("¿Qué vamos a enviar?") y se salta si el cliente ya lo dijo. La IA lo extrae en la misma llamada, como texto breve con las palabras del cliente; el servidor lo recorta a 150 caracteres y lo guarda en la hoja y luego en `pedidos.descripcion_paquete` (spec 006).
 - **RN-43.** "Corregir" pregunta qué se cambia; el cliente lo escribe con sus palabras y la IA actualiza la hoja. "Cancelar" descarta la hoja, y el siguiente mensaje empieza de cero.
 - **RN-44.** Al confirmar se crea el pedido "lo antes posible" con `CreacionPedidoService`, y el bot contesta con el folio. Con la flotilla en TEST, el bot avisa que el servicio no está disponible y no lo crea (D3).
 - **RN-45.** Una hoja sin actividad durante 2 horas se descarta.
@@ -327,11 +332,11 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 | Componente | Función |
 |---|---|
 | `whatsapp_numeros` (base central) | `phone_number_id`, `id_tenant`, estado y token cifrado. Sin contenido de mensajes |
-| `whatsapp_conversaciones`, `whatsapp_mensajes`, `whatsapp_solicitudes` (base del tenant) | Conversación, mensajes con id único, y borrador ligado al pedido |
+| `whatsapp_conversaciones`, `whatsapp_mensajes`, `whatsapp_solicitudes` (base del tenant) | Conversación, mensajes con id único, y borrador ligado al pedido. La hoja guarda también `descripcion_paquete` (RN-64) |
 | `WhatsappWebhookController` | Verificación y recepción |
 | `ProcesarMensajeWhatsapp` | Job en la cola `whatsapp` |
 | `ConversacionWhatsappService` | Estados de la conversación |
-| `ExtractorPedidoIA` | Extracción de campos |
+| `ExtractorPedidoIA` | Extracción de campos y la reacción corta (D23) |
 | `CreacionPedidoService` | Flujo de creación compartido con el Panel |
 | `TarifaService` | Fórmula única de tarifa |
 | `GeocodificadorService` | Dirección a coordenadas en el servidor |
@@ -364,6 +369,10 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 10. Dos confirmaciones crean un solo pedido, y el pedido sigue el mismo despacho que uno del Panel.
 11. Un fallo de la IA o de Meta no deja la conversación sin respuesta ni retrasa las ofertas a conductores.
 12. A los 90 días, el texto de un mensaje queda borrado y su pedido sigue intacto.
+13. Un "hola, ¿cómo estás?" recibe un saludo de vuelta y la pregunta de en qué se le ayuda, no la lista de datos.
+14. Tres mensajes seguidos sin datos ("ok", "espérame", "ya") reciben tres respuestas distintas, y ninguna repite textual la anterior.
+15. Una reacción de la IA con un precio, una cifra o una promesa no llega al cliente: sale solo la frase fija.
+16. "Quiero mandar un pastel a Juan" no vuelve a preguntar qué se envía; un pedido sin ese dato nunca llega al resumen, y el pedido creado lo trae en `descripcion_paquete`.
 
 ## 11. Pendientes del usuario
 

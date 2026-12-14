@@ -258,6 +258,8 @@ existen en el esquema, ninguna se modifica.
 - **Nuevo recurso** `App\Http\Resources\Tenant\Conductor\PedidoResource`: expone
   `latitud_recogida/longitud_recogida/latitud_entrega/longitud_entrega` y `estado` tal como están en
   la tabla (sin traducir nombres ni casing), más lo que ya expone `PedidoResource` que le aplique.
+  Incluye `descripcion_paquete` (qué se envía, spec 006), igual que `PedidoOfertaResource` en la
+  oferta, para que el repartidor sepa qué va a cargar antes de aceptar (2026-12-14).
 - **Nuevo servicio** `App\Services\PedidoEstadoService`: extrae `TRANSICIONES` y
   `liquidarConductor` de `Tenant\PedidoController` sin cambiar su comportamiento; ambos
   controladores (despachador/admin y conductor) lo consumen.
@@ -325,6 +327,9 @@ existen en el esquema, ninguna se modifica.
   equivalente); `payment_type` (`'prepaid'`/otro) se reemplaza por una traducción simple del enum
   real `modalidad_pago`; el chip de `DriverTopBar` pasa de mostrar ganancias en dinero a mostrar
   `viajesDisponibles`, oculto por completo cuando es `null` (modalidad Comisión).
+  `AvailableOrderCard` y `ActiveTripCard` muestran una línea "Lleva: {descripcion_paquete}" debajo
+  de quien recibe; si el pedido no la tiene (pedidos anteriores al 2026-12-14), la línea no aparece.
+  Llega con la siguiente versión de la app en Google Play; las versiones anteriores la ignoran.
 - **`views/Dashboard.vue`**: `auth.role !== 'driver'` → `!== 'Conductor'` (el fork entre vista de
   admin y vista de conductor, en la plantilla y en `onMounted`); ya no lee `auth.user.driver.*`
   (sin equivalente — cada sesión arranca `OFFLINE` y el conductor debe conectarse manualmente);
@@ -395,7 +400,9 @@ alcance.
 12. `panda_express` compilado contra este backend completa el flujo: login → conectarse → ver pool →
     aceptar → avanzar hasta entregado → ver saldo actualizado, sin ningún error de red por nombre de
     campo o de endpoint inexistente.
-13. Pint y ESLint/Prettier corren sin errores sobre el código nuevo; `php artisan test` pasa.
+13. La oferta y el viaje activo en la app muestran "Lleva: un pastel" para un pedido con esa
+    descripción, y no muestran la línea para un pedido sin ella.
+14. Pint y ESLint/Prettier corren sin errores sobre el código nuevo; `php artisan test` pasa.
 
 ## Supuestos asumidos (registro completo)
 
