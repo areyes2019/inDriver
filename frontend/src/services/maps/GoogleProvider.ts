@@ -1,6 +1,7 @@
 import { importLibrary, setOptions } from '@googlemaps/js-api-loader'
 import BaseProvider from './BaseProvider'
 import { ALTO_GLOBO, ANCHO_GLOBO, urlGlobo } from './globoConductor'
+import { desplazamientoX, zoomDeEnfoque, type RellenoHorizontal } from './enfoqueConPaneles'
 import { estadoDeSugerencia } from './sugerencias'
 import {
   iniciarMovimiento,
@@ -101,6 +102,8 @@ function loadSdk(apiKey: string): Promise<void> {
 export default class GoogleProvider extends BaseProvider {
   private apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined
   private instances = new Map<string, MapInstance>()
+  /** Plazo pendiente del salto de cada marcador destacado (spec tenant/023 v1.1). */
+  private saltos = new Map<google.maps.Marker, number>()
   private suggestionCache = new Map<string, google.maps.places.PlacePrediction>()
 
   async initialize(containerId: string, options: MapInitOptions = {}): Promise<void> {
@@ -437,6 +440,59 @@ export default class GoogleProvider extends BaseProvider {
     if (zoom !== undefined) {
       instance.map.setZoom(zoom)
     }
+  }
+
+  /**
+   * Centra `position` en el hueco que dejan los paneles que flotan sobre el mapa y sube el zoom a
+   * `zoomMinimo` si estaba más lejos, sin alejarlo nunca (spec tenant/023 v1.1, RN-1.1-3 y 4). El
+   * centro se corre con la proyección en vez de un `panBy` tras el `panTo`: encadenados, el segundo
+   * interrumpe la animación del primero.
+   */
+  enfocar(
+    containerId: string,
+    position: LatLngLike,
+    opciones: { zoomMinimo: number; relleno: RellenoHorizontal },
+  ): void {
+    const instance = this.instances.get(containerId)
+    if (!instance) return
+
+    const { map } = instance
+    const zoom = zoomDeEnfoque(map.getZoom(), opciones.zoomMinimo)
+    if (zoom !== map.getZoom()) map.setZoom(zoom)
+
+    const proyeccion = map.getProjection()
+    const punto = proyeccion?.fromLatLngToPoint(position)
+    if (!proyeccion || !punto) {
+      map.panTo(position)
+      return
+    }
+
+    const escala = 2 ** zoom
+    const centro = proyeccion.fromPointToLatLng(
+      new google.maps.Point(punto.x + desplazamientoX(opciones.relleno) / escala, punto.y),
+    )
+    map.panTo(centro ?? position)
+  }
+
+  /**
+   * Salto temporal del marcador (RN-1.1-6). Un segundo clic antes de que termine reinicia el plazo.
+   * Con movimiento reducido no salta (RN-1.1-11): basta el resaltado de la fila.
+   */
+  destacarMarcador(containerId: string, markerId: string, ms: number): void {
+    const marker = this.instances.get(containerId)?.markers.get(markerId)
+    if (!marker || !this.puedeAnimar()) return
+
+    const pendiente = this.saltos.get(marker)
+    if (pendiente !== undefined) clearTimeout(pendiente)
+
+    marker.setAnimation(google.maps.Animation.BOUNCE)
+    this.saltos.set(
+      marker,
+      window.setTimeout(() => {
+        marker.setAnimation(null)
+        this.saltos.delete(marker)
+      }, ms),
+    )
   }
 
   /**

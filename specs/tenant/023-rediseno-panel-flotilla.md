@@ -1,5 +1,8 @@
 # Spec: Rediseño del panel de conductores activos ("Flotilla") y mapa a pantalla completa
 
+**Versión 1.1** (2026-12-13: D-55, clic en un conductor centra el mapa en su moto; ver
+"Versión 1.1" al final). Antes: 1.0.
+
 ## Historia de usuario
 
 Como dueño de tenant en mi papel de Despachador, o como Despachador propiamente, quiero que la
@@ -35,7 +38,9 @@ Deja funcionando:
 **No** incluye:
 
 - Click, filtros, búsqueda o acciones sobre los ítems (el panel sigue siendo de solo lectura).
-- Resaltar en el mapa al conductor seleccionado en la lista, ni viceversa.
+  — *La 1.1 agrega el clic para centrar el mapa.*
+- Resaltar en el mapa al conductor seleccionado en la lista, ni viceversa. — *La 1.1 cubre de la
+  lista al mapa.*
 - Colapsar también el panel izquierdo ("Viajes en turno"), que se queda tal cual.
 - Recordar el estado colapsado entre recargas (ver "Decisión técnica").
 - Descontar la comisión del saldo en dinero al entregar (`conductores.saldo`), que hoy no ocurre —
@@ -243,7 +248,8 @@ dinero— pero queda registrado porque contradice lo que sugiere `tenant/022`.
 8. `Saldo: N viajes` son los viajes prepagados restantes: viajes vendidos al conductor menos pedidos
    suyos con `prepago_descontado = true`. Se concuerda el singular ("1 viaje").
 9. Los ítems no tienen borde propio: se separan entre sí por una línea divisoria y espaciado.
-10. Los ítems son de solo lectura: no responden al click ni ofrecen acciones.
+10. Los ítems son de solo lectura: no responden al click ni ofrecen acciones. — **Cambiada en la
+    1.1:** el clic en un ítem centra el mapa en esa moto (RN-1.1-1). Sigue sin haber otras acciones.
 11. La lista se recarga sola con `conductor.disponibilidad-cambiada`, `pedido.tomado`,
     `pedido.cancelado`, `pedido.entregado` y `saldo.acreditado`.
 12. El toast "X está en línea" se sigue disparando solo desde `conductor.disponibilidad-cambiada`
@@ -339,8 +345,10 @@ dinero— pero queda registrado porque contradice lo que sugiere `tenant/022`.
 
 - Persistir el estado colapsado entre recargas.
 - Colapsar el panel izquierdo de "Viajes en turno".
-- Click, filtros, búsqueda o acciones sobre los ítems.
-- Sincronizar selección entre la lista y el mapa.
+- Click, filtros, búsqueda o acciones sobre los ítems. — *La 1.1 agrega el clic para centrar el
+  mapa; filtros, búsqueda y otras acciones siguen fuera.*
+- Sincronizar selección entre la lista y el mapa. — *La 1.1 cubre de la lista al mapa; del mapa a
+  la lista sigue fuera.*
 - Distinguir visualmente conductores de prueba.
 - Mostrar el saldo en dinero (`conductores.saldo`) o corregir que la comisión no lo descuente.
 - Desglosar la etapa del viaje en el badge (`Recogiendo`/`Entregando`).
@@ -425,3 +433,163 @@ dinero— pero queda registrado porque contradice lo que sugiere `tenant/022`.
 24. `TenantLayout` gana una prop `anchoCompleto` que solo activa `PanelView`; las demás pantallas no
     cambian.
 25. Se respeta la preferencia de movimiento reducido del sistema operativo.
+
+---
+
+## Versión 1.1 — clic en un conductor centra el mapa en su moto (D-55)
+
+> Historia del dueño (2026-12-13): *"cuando un conductor está en camino, en el panel quiero poder
+> hacer clic sobre él y centrar su ubicación donde esté en el mapa, porque cuando más de 10 o 15
+> motos estén navegando será importante que pueda ubicar bien a los motociclistas"*.
+
+### Qué agrega la 1.1
+
+- Cada fila de la Flotilla se vuelve un botón: al hacer clic, el mapa se desliza hasta la moto de
+  ese conductor, se acerca a nivel de calle y su marcador salta unos segundos.
+- Nada más cambia: ni el backend, ni los eventos, ni el orden de la lista, ni `panda_express`. La
+  ubicación ya llega al Panel (`ConductorActivo.latitud` / `longitud`, actualizada con
+  `ubicacion.actualizada`, spec tenant/027).
+
+### Decisión técnica (1.1)
+
+#### La lista y el mapa se hablan por el store del Panel
+
+`ConductoresActivos` y `MapaConductores` son hermanos dentro de `PanelView` y ya leen los dos de
+`usePanelStore` (spec tenant/027). La lista no llama al mapa: escribe en el store una petición de
+enfoque y el mapa, que la observa, se mueve.
+
+- `usePanelStore` gana `enfoqueConductor: { id_conductor: number; marca: number } | null` y la
+  acción `enfocarConductor(id)`. `marca` es un contador que sube en cada clic, para que dos clics
+  seguidos sobre el mismo conductor vuelvan a centrar (un `watch` sobre el puro id no se dispararía
+  la segunda vez).
+- `enfocarConductor(id)` también llama a `resaltar('conductor:{id}')`, el mismo resaltado de fila
+  que ya usan los avisos de tiempo real, así que la fila elegida se pinta en `bg-accent-soft`.
+- Se descarta un `defineExpose` en el mapa invocado desde `PanelView`: obligaría a pasar un evento
+  de la lista a la vista y de la vista al mapa, cuando el store ya es el punto común de los dos.
+
+#### Centrar en el hueco visible, no en el centro del mapa
+
+El mapa ocupa toda la ventana y los dos paneles flotan encima (RN-2): "Viajes en turno" a la
+izquierda y la Flotilla (o el chat) a la derecha, ambos colapsables. Si la moto se pone en el centro
+real del mapa puede quedar oculta tras un panel. Al recibir el enfoque, `MapaConductores` mide en
+ese instante, con `getBoundingClientRect()`, cuánto tapan los paneles por cada lado (0 si están
+colapsados) y le pasa a `MapService` ese relleno. El punto queda en el centro del hueco que se ve
+entre los dos.
+
+- `MapService` / `BaseProvider` / `GoogleProvider` ganan
+  `enfocar(containerId, position, { zoomMinimo, relleno: { izquierda, derecha } })`.
+- En `GoogleProvider`: si el zoom actual es menor que `zoomMinimo` (16, nivel de calle), lo sube a
+  16; si ya es mayor, lo respeta (no aleja). Después calcula con la proyección del mapa un centro
+  corrido `(derecha - izquierda) / 2` píxeles respecto a la moto y hace `map.panTo(centro)`
+  (desplazamiento suave). Se descartó `panTo` seguido de `panBy`: encadenados, el segundo
+  interrumpe la animación del primero. Si la distancia es mayor que la pantalla, Google salta en vez
+  de deslizar, y se acepta.
+- Los elementos que tapan el mapa llevan `data-tapa-mapa="izquierda"` o `"derecha"`: el menú lateral
+  (`UiSidebar`) y "Viajes en turno" a la izquierda; la Flotilla y el chat de WhatsApp a la derecha.
+  De cada lado cuenta el que más tape. Si entre los dos taparan todo el mapa, se usa el centro real.
+  El cálculo vive en `services/maps/enfoqueConPaneles.ts`, sin Google ni DOM, para poder probarlo.
+- Se conserva `centerOn` tal cual: lo usan otros consumidores y no compensa paneles.
+
+#### El marcador salta unos segundos
+
+Los marcadores del Panel son `google.maps.Marker` clásicos, que traen
+`setAnimation(google.maps.Animation.BOUNCE)`. `GoogleProvider` gana `destacarMarcador(containerId,
+markerId, ms)`: activa el salto y lo quita a los 2 s. Un segundo clic antes de que termine reinicia
+el plazo. Con `prefers-reduced-motion` no salta: el resaltado de la fila basta.
+
+#### Centrado de una sola vez
+
+El mapa se mueve en el momento del clic y no persigue a la moto mientras avanza: perseguirla le
+quitaría al despachador el control del mapa justo cuando quiere mirar alrededor (otras motos, el
+destino). Para volver a ubicarla, otro clic.
+
+#### El orden congelado protege el clic
+
+La lista se reordena sola cuando cambian los estados, pero ya se congela mientras el puntero está
+encima (`useOrdenEstable`, `congelar` / `descongelar`). Con eso la fila no se mueve bajo el cursor
+justo al hacer clic, y el clic cae en el conductor que se ve. No se agrega nada; queda registrado
+porque la 1.1 depende de ello.
+
+### Reglas de negocio (1.1)
+
+1. **RN-1.1-1.** Clic en cualquier parte de la fila de un conductor (inicial, nombre, saldo,
+   vehículo, badge) centra el mapa en su ubicación.
+2. **RN-1.1-2.** Aplica a todos los conductores de la lista con ubicación conocida, estén `Ocupado`
+   o `Disponible`.
+3. **RN-1.1-3.** El mapa se desliza hasta la moto y se acerca a nivel de calle (zoom 16); si ya
+   estaba más cerca, no se aleja.
+4. **RN-1.1-4.** La moto queda en el centro de la parte del mapa que no tapan los paneles abiertos.
+5. **RN-1.1-5.** El centrado ocurre una vez, al hacer clic; el mapa no sigue a la moto después.
+6. **RN-1.1-6.** El marcador de esa moto salta durante 2 segundos, y la fila se resalta con el
+   mismo color suave de los avisos de tiempo real.
+7. **RN-1.1-7.** Si el conductor aún no tiene ubicación, el mapa no se mueve y aparece el toast
+   "Aún no hay ubicación de {nombre}".
+8. **RN-1.1-8.** El clic no cierra la Flotilla.
+9. **RN-1.1-9.** La fila muestra que es clicable: cambia de fondo al pasar el puntero y el cursor es
+   una mano.
+10. **RN-1.1-10.** La fila se puede usar con teclado: se alcanza con Tab, muestra foco visible y se
+    activa con Enter o Espacio.
+11. **RN-1.1-11.** Con movimiento reducido el marcador no salta y el mapa puede saltar en vez de
+    deslizarse.
+
+### Frontend (1.1)
+
+- **`frontend/src/stores/panel.ts`**: estado `enfoqueConductor` y acción
+  `enfocarConductor(id_conductor)` (sube `marca` y llama a `resaltar`).
+- **`frontend/src/components/panel/ConductoresActivos.vue`**: el contenido de cada `<li>` pasa a un
+  `<button type="button">` de ancho completo (accesible por teclado sin `tabindex` ni manejo manual
+  de teclas), con `hover:bg-slate-50`, `cursor-pointer`, anillo de foco visible y
+  `aria-label="Ver a {nombre} en el mapa"`. Al hacer clic: si el conductor no tiene `latitud` /
+  `longitud`, muestra el toast de RN-1.1-7; si las tiene, llama a `panel.enfocarConductor(id)`.
+- **`frontend/src/components/panel/MapaConductores.vue`**: `watch` sobre
+  `panel.enfoqueConductor`; mide los paneles visibles (`data-tapa-mapa`) y llama a `mapService.enfocar(...)` y a
+  `mapService.destacarMarcador(..., 2000)`. Si el marcador aún no existe (sin ubicación), no hace
+  nada.
+- **`frontend/src/services/maps/`** (`MapService`, `BaseProvider`, `GoogleProvider`): métodos
+  nuevos `enfocar` y `destacarMarcador`, descritos arriba. `BaseProvider` los declara como el resto
+  de la interfaz.
+- **`ServiciosEnTurno.vue`, `ChatWhatsappPanel.vue`, `ConductoresActivos.vue`, `UiSidebar.vue`**:
+  atributo `data-tapa-mapa` en su elemento raíz.
+- Sin cambios en backend, rutas, permisos ni migraciones.
+
+### Fuera de alcance (1.1)
+
+- Clic en un marcador del mapa para encontrar al conductor en la lista.
+- Seguir a la moto de forma continua ("modo seguimiento").
+- Buscar o filtrar conductores en la lista.
+- Cambios a `panda_express`.
+
+### Criterios de aceptación (1.1)
+
+1. Con varios conductores en línea, clic en uno lleva el mapa a su moto, acercado a nivel de calle,
+   y su marcador salta unos 2 s.
+2. Con la Flotilla y "Viajes en turno" abiertos, la moto queda en el centro del hueco visible, no
+   debajo de un panel; con uno de ellos colapsado, el centro se recalcula.
+3. Si el mapa ya estaba más cerca que el zoom 16, el clic no lo aleja.
+4. Dos clics seguidos sobre el mismo conductor vuelven a centrar (por ejemplo, después de arrastrar
+   el mapa).
+5. Un conductor sin ubicación muestra el toast "Aún no hay ubicación de {nombre}" y el mapa no se
+   mueve.
+6. La fila se alcanza con Tab, muestra foco y se activa con Enter.
+7. La Flotilla sigue abierta después del clic.
+8. Con movimiento reducido activado, el marcador no salta.
+9. ESLint/Prettier, `vue-tsc` y las pruebas del frontend pasan; hay prueba del cálculo del
+   relleno por paneles, del desplazamiento y del zoom que no aleja
+   (`services/maps/__tests__/enfoqueConPaneles.test.ts`). El store no tiene prueba propia: las del
+   frontend corren con `node --test` sobre módulos sin Pinia ni Vue.
+
+### Supuestos asumidos (1.1)
+
+Todos aprobados por el dueño el 2026-12-13, junto con las cuatro adiciones técnicas (centrar en el
+hueco visible, orden congelado, uso con teclado, comunicación por el store).
+
+1. El clic vale en cualquier parte de la fila.
+2. Aplica a todos los conductores con ubicación, no solo a los que van en camino.
+3. Desplazamiento suave y acercamiento a nivel de calle, sin alejar si ya estaba más cerca.
+4. Centrado de una sola vez, sin seguimiento.
+5. El marcador salta unos 2 s.
+6. La fila se resalta con el color de los avisos de tiempo real.
+7. Sin ubicación: toast "Aún no hay ubicación de {nombre}".
+8. La Flotilla no se cierra al hacer clic.
+9. La fila muestra que es clicable (fondo al pasar el puntero, cursor de mano).
+10. Del mapa a la lista queda fuera de alcance.

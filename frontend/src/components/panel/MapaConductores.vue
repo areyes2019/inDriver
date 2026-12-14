@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import mapService from '@/services/maps/MapService'
 import type { LatLngLike, ResultadoRecorte } from '@/services/maps/types'
+import { SALTO_MS, ZOOM_ENFOQUE, rellenoPorPaneles } from '@/services/maps/enfoqueConPaneles'
 import { iniciales } from '@/lib/iniciales'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import { usePanelStore, type ConductorActivo } from '@/stores/panel'
@@ -202,6 +203,42 @@ function sincronizarMapa(lista: ConductorActivo[]) {
 }
 
 watch(() => panel.conductoresOrdenados, sincronizarMapa)
+
+/**
+ * Lo que tapan los paneles que flotan sobre el mapa (`data-tapa-mapa`), medido en el momento del
+ * clic: cualquiera puede estar colapsado y entonces queda fuera de la ventana.
+ */
+function medirRelleno() {
+  const contenedor = document.getElementById(CONTAINER_ID)
+  if (!contenedor) return { izquierda: 0, derecha: 0 }
+
+  const rects = (lado: 'izquierda' | 'derecha') =>
+    Array.from(document.querySelectorAll<HTMLElement>(`[data-tapa-mapa="${lado}"]`)).map((el) =>
+      el.getBoundingClientRect(),
+    )
+
+  return rellenoPorPaneles(contenedor.getBoundingClientRect(), rects('izquierda'), rects('derecha'))
+}
+
+/** spec tenant/023 v1.1 (D-55): clic en un conductor de la Flotilla, una sola vez, sin seguirlo. */
+watch(
+  () => panel.enfoqueConductor,
+  (enfoque) => {
+    if (!enfoque || !mapaListo.value) return
+
+    const conductor = panel.conductoresOrdenados.find(
+      (candidato) => candidato.id_conductor === enfoque.id_conductor,
+    )
+    const posicion = conductor ? posicionDe(conductor) : null
+    if (!posicion) return
+
+    mapService.enfocar(CONTAINER_ID, posicion, {
+      zoomMinimo: ZOOM_ENFOQUE,
+      relleno: medirRelleno(),
+    })
+    mapService.destacarMarcador(CONTAINER_ID, String(enfoque.id_conductor), SALTO_MS)
+  },
+)
 
 onMounted(async () => {
   if (!mapService.hasApiKey()) return

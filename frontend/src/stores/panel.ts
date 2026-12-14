@@ -141,6 +141,11 @@ export const usePanelStore = defineStore('panel', () => {
     nombre: string
     en: number
   } | null>(null)
+  /**
+   * Conductor que el despachador pidió ver en el mapa desde la Flotilla (spec tenant/023 v1.1, D-55).
+   * `marca` sube en cada clic para que dos clics seguidos sobre el mismo conductor vuelvan a centrar.
+   */
+  const enfoqueConductor = ref<{ id_conductor: number; marca: number } | null>(null)
 
   let slug = ''
   let iniciado = false
@@ -441,6 +446,15 @@ export const usePanelStore = defineStore('panel', () => {
   function resaltar(clave: string) {
     resaltados.value.add(clave)
     setTimeout(() => resaltados.value.delete(clave), RESALTADO_MS)
+  }
+
+  /** La Flotilla pide y el mapa, que observa `enfoqueConductor`, se mueve (spec tenant/023 v1.1). */
+  function enfocarConductor(idConductor: number) {
+    enfoqueConductor.value = {
+      id_conductor: idConductor,
+      marca: (enfoqueConductor.value?.marca ?? 0) + 1,
+    }
+    resaltar(`conductor:${idConductor}`)
   }
 
   /**
@@ -791,6 +805,8 @@ export const usePanelStore = defineStore('panel', () => {
     saldoViajesTenant,
     ultimaCancelacion,
     ultimaConexionDeConductor,
+    enfoqueConductor,
+    enfocarConductor,
     estaSaliendo,
     estaResaltado,
     iniciar,

@@ -13,6 +13,7 @@ import type {
   RouteOptions,
   RouteResult,
 } from './types'
+import type { RellenoHorizontal } from './enfoqueConPaneles'
 
 /**
  * Único punto de acceso a Google Maps para toda la app (patrón Facade + Singleton). Ningún
@@ -85,6 +86,18 @@ class MapService {
 
   resize(containerId: string): void {
     this.provider.resize(containerId)
+  }
+
+  enfocar(
+    containerId: string,
+    position: LatLngLike,
+    opciones: { zoomMinimo: number; relleno: RellenoHorizontal },
+  ): void {
+    this.provider.enfocar(containerId, position, opciones)
+  }
+
+  destacarMarcador(containerId: string, markerId: string, ms: number): void {
+    this.provider.destacarMarcador(containerId, markerId, ms)
   }
 
   /** `sesion: true` agrupa la búsqueda en una sesión de Places (app de clientes, spec 035 RN-48). */

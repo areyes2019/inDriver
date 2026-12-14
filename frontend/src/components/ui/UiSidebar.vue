@@ -148,6 +148,7 @@ defineExpose({
   <nav
     ref="raizRef"
     aria-label="Menú principal"
+    data-tapa-mapa="izquierda"
     class="fixed bottom-(--riel-margen) left-(--riel-margen) top-(--riel-margen) z-40 rounded-lg bg-sidebar text-sidebar-texto shadow-xl transition-[width] duration-300 ease-in-out"
     :class="abierto ? 'w-(--riel-ancho-abierto)' : 'w-(--riel-ancho)'"
   >

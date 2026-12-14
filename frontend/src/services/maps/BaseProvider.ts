@@ -12,6 +12,7 @@ import type {
   RouteOptions,
   RouteResult,
 } from './types'
+import type { RellenoHorizontal } from './enfoqueConPaneles'
 
 /**
  * Contrato que todo proveedor de mapas debe cumplir (patrón Strategy). Cada mapa se identifica
@@ -70,6 +71,20 @@ export default class BaseProvider {
 
   resize(_containerId: string): void {
     throw new Error('Method "resize" must be implemented')
+  }
+
+  /** Centra en el hueco que dejan los paneles, sin alejar el zoom (spec tenant/023 v1.1). */
+  enfocar(
+    _containerId: string,
+    _position: LatLngLike,
+    _opciones: { zoomMinimo: number; relleno: RellenoHorizontal },
+  ): void {
+    throw new Error('Method "enfocar" must be implemented')
+  }
+
+  /** Hace saltar un marcador durante `ms` milisegundos (spec tenant/023 v1.1, RN-1.1-6). */
+  destacarMarcador(_containerId: string, _markerId: string, _ms: number): void {
+    throw new Error('Method "destacarMarcador" must be implemented')
   }
 
   async searchAddress(

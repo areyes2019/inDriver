@@ -31,6 +31,7 @@ watch(
     :class="abierto ? 'translate-x-0' : 'translate-x-full'"
     :inert="!abierto"
     aria-label="Chat de WhatsApp"
+    data-tapa-mapa="derecha"
   >
     <header class="flex items-center gap-2 border-b border-default px-4 py-3">
       <Icon

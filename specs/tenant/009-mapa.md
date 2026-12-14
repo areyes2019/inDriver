@@ -219,6 +219,10 @@ fixture que `tenant/010-drivers.md`), agregando el campo opcional `pedidoAsignad
 
 - Rastreo en tiempo real de posiciones.
 - Clustering de marcadores, click/interacción sobre marcadores (info window, resaltar en lista).
+  — *Nota 2026-12-13 (D-55):* la spec `023` v1.1 agrega a `MapService` `enfocar` (centrar con
+  relleno por los paneles que flotan encima del mapa, sin alejar el zoom) y `destacarMarcador`
+  (salto temporal del marcador), usados al hacer clic en un conductor de la Flotilla. El clic sobre
+  el marcador mismo sigue fuera de alcance.
 - Usar la distancia/tiempo estimado de la ruta para calcular automáticamente algún importe del
   pedido — queda como referencia visual.
 - Validar que una dirección esté dentro de una zona de cobertura/geofence (spec 015).

@@ -144,6 +144,7 @@ const filas = computed<Fila[]>(() =>
     :class="abierto ? 'translate-x-0' : '-translate-x-[calc(100%+var(--riel-ocupado))]'"
     :inert="!abierto"
     aria-label="Viajes en turno"
+    data-tapa-mapa="izquierda"
     @keydown="onKeydown"
   >
     <header class="flex items-center gap-2 border-b border-default bg-white px-5 py-4">

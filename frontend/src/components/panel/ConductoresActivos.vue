@@ -83,6 +83,19 @@ function mostrarToast(texto: string) {
   }, 4000)
 }
 
+/**
+ * spec tenant/023 v1.1 (D-55): con 10 o 15 motos en la calle, el despachador ubica a una desde la
+ * lista. La lista no mueve el mapa: deja la petición en el store y `MapaConductores` la atiende.
+ */
+function verEnMapa(conductor: ConductorActivo) {
+  if (conductor.latitud === null || conductor.longitud === null) {
+    mostrarToast(`Aún no hay ubicación de ${conductor.nombre}`)
+    return
+  }
+
+  panel.enfocarConductor(conductor.id_conductor)
+}
+
 // El aviso de "se puso en línea" (spec tenant/019) sigue siendo cosa de la vista: el store solo
 // anuncia quién entró y aquí se decide cómo se ve.
 watch(
@@ -118,6 +131,7 @@ function onTransitionEnd(event: TransitionEvent) {
     :class="abierto ? 'translate-x-0' : 'translate-x-full'"
     :inert="!abierto"
     aria-label="Flotilla"
+    data-tapa-mapa="derecha"
     @transitionend="onTransitionEnd"
   >
     <header class="flex items-center justify-between gap-2 border-b border-default px-4 py-3">
@@ -168,25 +182,39 @@ function onTransitionEnd(event: TransitionEvent) {
         <li
           v-for="conductor in conductores"
           :key="conductor.id_conductor"
-          class="flex items-start gap-3 border-b border-default py-3 transition-colors duration-300 last:border-b-0"
-          :class="
-            panel.estaResaltado(`conductor:${conductor.id_conductor}`) ? 'bg-accent-soft' : ''
-          "
+          class="border-b border-default last:border-b-0"
         >
-          <span
-            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent"
-            aria-hidden="true"
+          <!-- spec tenant/023 v1.1: la fila entera es un botón que centra el mapa en la moto. -->
+          <button
+            type="button"
+            class="flex w-full cursor-pointer items-start gap-3 py-3 text-left transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+            :class="
+              panel.estaResaltado(`conductor:${conductor.id_conductor}`)
+                ? 'bg-accent-soft'
+                : 'hover:bg-slate-50'
+            "
+            :aria-label="`Ver a ${conductor.nombre} en el mapa`"
+            @click="verEnMapa(conductor)"
           >
-            {{ inicial(conductor.nombre) }}
-          </span>
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-sm font-semibold text-heading">{{ conductor.nombre }}</p>
-            <p class="truncate text-sm font-semibold text-success-text">
-              {{ textoSaldo(conductor.saldo_viajes) }}
-            </p>
-            <p class="truncate text-xs text-body/70">{{ textoVehiculo(conductor) }}</p>
-          </div>
-          <UiBadge :text="badge(conductor).texto" :color="badge(conductor).color" />
+            <span
+              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent"
+              aria-hidden="true"
+            >
+              {{ inicial(conductor.nombre) }}
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-semibold text-heading">
+                {{ conductor.nombre }}
+              </span>
+              <span class="block truncate text-sm font-semibold text-success-text">
+                {{ textoSaldo(conductor.saldo_viajes) }}
+              </span>
+              <span class="block truncate text-xs text-body/70">
+                {{ textoVehiculo(conductor) }}
+              </span>
+            </span>
+            <UiBadge :text="badge(conductor).texto" :color="badge(conductor).color" />
+          </button>
         </li>
       </TransitionGroup>
     </div>
