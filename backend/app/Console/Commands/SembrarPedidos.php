@@ -46,6 +46,7 @@ use Illuminate\Support\Facades\Http;
     {--radio=4 : Radio en km del sorteo o de la búsqueda en Google}
     {--google : Lugares reales de Google Places y distancia por calle de Directions}
     {--sin-publicar : Dejarlos en PENDIENTE en vez de publicarlos}
+    {--telefono= : Celular de 10 dígitos del solicitante para todos los envíos; sin esto se inventa uno de Celaya}
     {--force : Permitir la siembra en producción}')]
 #[Description('Crea N envíos publicados de golpe, con direcciones reales de Celaya')]
 class SembrarPedidos extends Command
@@ -120,6 +121,14 @@ class SembrarPedidos extends Command
     {
         if (App::environment('production') && ! $this->option('force')) {
             $this->error('Esto crea envíos reales en producción. Repite con --force si es lo que quieres.');
+
+            return self::FAILURE;
+        }
+
+        $telefono = $this->option('telefono');
+
+        if ($telefono !== null && ! preg_match('/^\d{10}$/', $telefono)) {
+            $this->error('--telefono debe ser un celular de 10 dígitos, sin espacios ni guiones.');
 
             return self::FAILURE;
         }
@@ -283,7 +292,7 @@ class SembrarPedidos extends Command
             $pedido = Pedido::create([
                 'numero_pedido' => 'PED-'.str_pad((string) $siguienteId, 6, '0', STR_PAD_LEFT),
                 'nombre_solicitante' => $solicitante,
-                'telefono_solicitante' => $this->telefono(),
+                'telefono_solicitante' => $this->option('telefono') ?? $this->telefono(),
                 'direccion_recogida' => $recogida['direccion'],
                 'latitud_recogida' => $recogida['lat'],
                 'longitud_recogida' => $recogida['lng'],

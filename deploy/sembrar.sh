@@ -7,6 +7,7 @@
 #     deploy/sembrar.sh 5                     <- 5 envíos
 #     deploy/sembrar.sh 3 --tenant=panda      <- si hay más de un tenant activo
 #     deploy/sembrar.sh 3 --centro=21.12,-101.68 --radio=6   <- otra ciudad
+#     deploy/sembrar.sh 3 --telefono=4611234567              <- ese celular de contacto en todos
 #
 # Es `pedidos:sembrar --google --force` vía deploy/artisan.sh: los envíos se
 # publican de verdad y les llegan a los conductores en turno.
