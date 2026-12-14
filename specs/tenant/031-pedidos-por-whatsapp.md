@@ -7,7 +7,7 @@
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
 | Versión | 1.1 |
-| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía) |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042) |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -70,6 +70,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D21 | El permiso para avisos se guarda en el cliente, con fecha y quién lo marcó |
 | D22 | La bandeja de conversaciones del Panel se actualiza por el canal en tiempo real que ya usa el Panel |
 | D23 | Punto medio para que el bot suene humano (2026-12-14): la IA escribe una reacción corta a lo que dijo el cliente (un saludo, un "espérame", un "¿cómo estás?") y el bot la pone antes de su frase fija. La reacción viene en la misma llamada de la extracción, sin costo ni demora extra. Se eligió sobre "la IA redacta todo" porque la IA nunca toca dinero ni promesas, y sobre "solo más frases fijas" porque no se adapta a lo que dice el cliente |
+| D24 | Preguntas frecuentes (2026-12-14): la IA elige en la misma llamada cuál pregunta del archivo hizo el cliente y el bot contesta el texto fijo de esa respuesta; después retoma el pedido. Detalle en spec tenant/042 |
 
 ## 4. Reglas del dinero
 
@@ -215,7 +216,7 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 - **RN-42.** El resumen completo, con precio y botones, aparece una sola vez, al final. Empieza con qué se envía.
 - **RN-61.** La reacción de D23 es opcional y corta: a lo más 120 caracteres y una sola oración o dos. El servidor la descarta si trae cifras, el signo `$`, un enlace, o si promete tiempos, precios o disponibilidad; entonces el bot usa solo su frase fija. Nunca reemplaza una pregunta del pedido, el resumen ni los botones.
 - **RN-62.** Cuando el mensaje no trae datos (un "ok", "espérame", "¿cómo estás?"), el bot reacciona a eso y vuelve a la pregunta pendiente con otras palabras. Nunca manda dos veces seguidas el mismo texto: elige una versión que no venga en sus dos últimos mensajes, para no alternar entre dos, y si la frase tiene una sola versión, la antecede con "Sin prisa 🙂", "Aquí sigo." o "Cuando puedas.".
-- **RN-63.** La IA distingue la intención `saludo_o_charla` de `otra`. Un saludo o charla no cuenta como "no te entendí" (RN-24).
+- **RN-63.** La IA distingue la intención `saludo_o_charla` de `otra`. Un saludo o charla no cuenta como "no te entendí" (RN-24). Desde spec 042 también distingue `pregunta_no_frecuente` y devuelve el `id` de la pregunta frecuente que hizo el cliente.
 - **RN-64.** Qué se envía es obligatorio (2026-12-14): el bot no muestra el resumen sin ese dato. Es la primera pregunta de RN-35 ("¿Qué vamos a enviar?") y se salta si el cliente ya lo dijo. La IA lo extrae en la misma llamada, como texto breve con las palabras del cliente; el servidor lo recorta a 150 caracteres y lo guarda en la hoja y luego en `pedidos.descripcion_paquete` (spec 006).
 - **RN-43.** "Corregir" pregunta qué se cambia; el cliente lo escribe con sus palabras y la IA actualiza la hoja. "Cancelar" descarta la hoja, y el siguiente mensaje empieza de cero.
 - **RN-44.** Al confirmar se crea el pedido "lo antes posible" con `CreacionPedidoService`, y el bot contesta con el folio. Con la flotilla en TEST, el bot avisa que el servicio no está disponible y no lo crea (D3).

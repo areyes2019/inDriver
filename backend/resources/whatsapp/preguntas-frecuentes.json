@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "actualizado": "2026-12-14",
+  "descripcion": "Respuestas a las preguntas frecuentes de los clientes por WhatsApp (spec tenant/031). Solo dicen lo que el sistema ya hace. Las variables entre llaves se llenan con los datos de cada flotilla, igual que en FrasesBot.",
+  "variables": {
+    "nombre_flotilla": "Nombre comercial de la flotilla",
+    "telefono_flotilla": "Teléfono de contacto de la flotilla",
+    "porcentaje_regreso": "Porcentaje del envío que cuesta el regreso del paquete (hoy 30)"
+  },
+  "preguntas": [
+    {
+      "id": "como_pedir",
+      "pregunta": "¿Cómo pido un envío?",
+      "ejemplos": ["¿cómo le hago para mandar algo?", "quiero un mandado", "¿cómo funciona?"],
+      "respuesta": "Aquí mismo por WhatsApp 🏍️ Dime qué vamos a enviar, quién lo recibe (nombre y teléfono), a dónde se lo llevamos, dónde lo recogemos y quién paga el envío. Antes de mandar la moto te enseño un resumen con el precio para que lo confirmes."
+    },
+    {
+      "id": "precio",
+      "pregunta": "¿Cuánto cuesta un envío?",
+      "ejemplos": ["¿cuánto cobran?", "¿qué precio tiene?", "¿cuánto sale un envío al centro?"],
+      "respuesta": "Depende de la distancia por calle entre la recogida y la entrega. En cuanto me pases las dos direcciones te digo el precio exacto en el resumen, antes de confirmar. No pagas nada hasta que confirmes."
+    },
+    {
+      "id": "quien_paga",
+      "pregunta": "¿Quién paga el envío?",
+      "ejemplos": ["¿lo puede pagar quien recibe?", "¿pago yo o el que recibe?"],
+      "respuesta": "Como prefieras: lo puedes pagar tú o la persona que recibe, al momento de la entrega. Te lo pregunto mientras armamos tu envío."
+    },
+    {
+      "id": "cobro_producto",
+      "pregunta": "¿Pueden cobrarle un producto a quien recibe?",
+      "ejemplos": ["vendo por internet, ¿cobran contra entrega?", "¿le cobran al cliente lo que me compró?"],
+      "respuesta": "Sí. Cuando quien recibe paga el envío, el repartidor también le cobra el producto. Al recoger, el repartidor te adelanta el importe del producto, y después se lo cobra a quien recibe junto con el envío."
+    },
+    {
+      "id": "no_paga",
+      "pregunta": "¿Qué pasa si quien recibe no paga el producto?",
+      "ejemplos": ["¿y si no me pagan?", "¿y si el cliente no lo quiere?"],
+      "respuesta": "El repartidor te regresa el paquete. Al recibirlo le devuelves lo que te adelantó, pagas el envío y un {porcentaje_regreso}% del envío por el regreso. Te lo explico también en el resumen antes de confirmar."
+    },
+    {
+      "id": "forma_de_pago",
+      "pregunta": "¿Cómo se paga?",
+      "ejemplos": ["¿aceptan tarjeta?", "¿puedo pagar con transferencia?"],
+      "respuesta": "Se le paga directamente al repartidor. Por este chat nunca te vamos a pedir datos de tarjeta ni de cuenta bancaria. Si tienes una duda sobre formas de pago, comunícate con la flotilla al {telefono_flotilla}."
+    },
+    {
+      "id": "agendar",
+      "pregunta": "¿Puedo agendar un envío para más tarde?",
+      "ejemplos": ["¿me lo pueden recoger mañana?", "¿lo pueden llevar a las 5?"],
+      "respuesta": "Por WhatsApp por ahora solo tomamos envíos para lo antes posible. Si necesitas una hora específica, comunícate con la flotilla al {telefono_flotilla}."
+    },
+    {
+      "id": "cobertura",
+      "pregunta": "¿Hasta dónde llegan?",
+      "ejemplos": ["¿llegan a mi colonia?", "¿hacen envíos fuera de la ciudad?"],
+      "respuesta": "Pásame la dirección y te digo al momento si está dentro de nuestra zona. Si queda fuera, te aviso antes de que confirmes nada."
+    },
+    {
+      "id": "seguimiento",
+      "pregunta": "¿Cómo sé cómo va mi envío?",
+      "ejemplos": ["¿dónde viene mi paquete?", "¿ya lo recogieron?"],
+      "respuesta": "Te aviso por aquí cuando un repartidor tome tu envío, cuando vaya en camino y cuando lo entregue. Si no quieres avisos, escribe BAJA; para volver a recibirlos, escribe ALTA."
+    },
+    {
+      "id": "cancelar",
+      "pregunta": "¿Cómo cancelo un envío?",
+      "ejemplos": ["ya no lo quiero", "cancela mi pedido"],
+      "respuesta": "Si todavía no lo confirmas, toca Cancelar en el resumen o escríbeme que ya no lo quieres. Si ya lo confirmaste, pide hablar con una persona y la flotilla te ayuda."
+    },
+    {
+      "id": "corregir",
+      "pregunta": "Me equivoqué en un dato, ¿cómo lo corrijo?",
+      "ejemplos": ["la dirección está mal", "cambia el teléfono"],
+      "respuesta": "Antes de confirmar, toca Corregir en el resumen y dime qué cambiamos, con tus palabras. Si ya lo confirmaste, pide hablar con una persona."
+    },
+    {
+      "id": "persona",
+      "pregunta": "¿Puedo hablar con una persona?",
+      "ejemplos": ["quiero hablar con alguien", "pásame con un humano"],
+      "respuesta": "Claro, escríbeme que quieres hablar con alguien y le aviso a la flotilla. Si es urgente, llama al {telefono_flotilla}."
+    },
+    {
+      "id": "audios_fotos",
+      "pregunta": "¿Puedo mandar audios o fotos?",
+      "ejemplos": ["¿te mando un audio?", "te paso foto de la dirección"],
+      "respuesta": "Por ahora solo leo mensajes de texto y ubicaciones. Si me compartes tu ubicación desde WhatsApp, la tomo como la dirección que te esté preguntando."
+    },
+    {
+      "id": "que_envian",
+      "pregunta": "¿Qué cosas pueden enviar?",
+      "ejemplos": ["¿pueden llevar comida?", "¿mandan documentos?"],
+      "respuesta": "Cuéntame qué es y lo anoto en tu envío para que el repartidor sepa qué va a llevar. Si tienes duda sobre algo en particular, comunícate con la flotilla al {telefono_flotilla}."
+    }
+  ]
+}

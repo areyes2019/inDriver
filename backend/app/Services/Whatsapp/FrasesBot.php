@@ -31,6 +31,16 @@ class FrasesBot
         // RN-62: para no mandar dos veces seguidas el mismo texto.
         'retomar' => ['Sin prisa 🙂', 'Aquí sigo.', 'Cuando puedas.'],
 
+        // spec tenant/042, RN-06 y RN-07.
+        'precio_real' => [
+            'Con lo que me diste, tu envío sale en {precio} ({km} km).',
+            'Tu envío queda en {precio}, son {km} km.',
+        ],
+        'sin_informacion' => [
+            'Esa información no la tengo por aquí. {contacto}',
+            'Eso no lo sé decirte por este chat. {contacto}',
+        ],
+
         // RN-64.
         'que_envia' => [
             '¿Qué vamos a enviar?',

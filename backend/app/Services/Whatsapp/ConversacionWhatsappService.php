@@ -41,6 +41,9 @@ class ConversacionWhatsappService
     /** Sin mensajes del bot en este tiempo, la conversación empieza con saludo (RN-36). */
     private const HORAS_PARA_SALUDAR = 12;
 
+    /** spec tenant/042, RN-06: la pregunta frecuente que se contesta con el precio real si ya se puede. */
+    public const PREGUNTA_PRECIO = 'precio';
+
     /** Pasos en los que una ubicación compartida responde la pregunta (RN-41). */
     private const PASOS_DE_DIRECCION = ['entrega', 'recogida', 'recogida_ofrecida'];
 
@@ -60,6 +63,7 @@ class ConversacionWhatsappService
         private readonly FrasesBot $frases,
         private readonly ModoAutomaticoService $modoAutomatico,
         private readonly ConciliacionClientesService $conciliacion,
+        private readonly PreguntasFrecuentes $preguntas,
     ) {}
 
     /**
@@ -132,6 +136,7 @@ class ConversacionWhatsappService
         $saludo = $saludoDeHora !== null ? $saludoDeHora.' ' : '';
         $reaccion = '';
         $intencion = null;
+        $extraccion = null;
         $esNueva = $solicitud === null;
         $solicitud ??= new WhatsappSolicitud(['id_conversacion' => $conversacion->id_conversacion, 'estado' => WhatsappSolicitud::ABIERTA]);
         $avisos = [];
@@ -173,6 +178,23 @@ class ConversacionWhatsappService
             $cliente = $this->clienteDe($conversacion);
         }
 
+        // spec tenant/042: la duda se contesta con texto fijo y después se retoma el pedido.
+        $duda = $extraccion !== null ? $this->contestarDuda($extraccion, $solicitud) : '';
+
+        if ($duda !== '') {
+            // RN-04: sin pedido a medias, se pregunta en qué se ayuda. La hoja no se guarda.
+            if ($esNueva && ! $cambio && $avisos === []) {
+                return new RespuestaBot($saludo.$duda.' '.$this->frases->decir('en_que_ayudo', [], $this->recientesDelBot));
+            }
+
+            // RN-08: con el resumen en pantalla se contesta y se recuerdan los botones.
+            if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO && ! $cambio && $avisos === []) {
+                return new RespuestaBot($saludo.$duda.' '.$this->frases->decir('pulsa_boton', [], $this->recientesDelBot));
+            }
+
+            $saludo .= $duda.' ';
+        }
+
         // RN-35: a un saludo sin datos se le contesta el saludo, sin la lista. La hoja no se guarda,
         // para que el siguiente "quiero mandar algo" sí reciba la lista.
         if ($esNueva && ! $cambio && $avisos === [] && $intencion === ExtraccionPedido::INTENCION_SALUDO) {
@@ -192,7 +214,7 @@ class ConversacionWhatsappService
             return new RespuestaBot(($reaccion !== '' ? $reaccion.' ' : '').$this->frases->decir('pulsa_boton', [], $this->recientesDelBot));
         }
 
-        return $this->avanzar($solicitud, $conversacion, $cliente, $saludo, $cambio, $avisos, $reaccion !== '');
+        return $this->avanzar($solicitud, $conversacion, $cliente, $saludo, $cambio, $avisos, $reaccion !== '' || $duda !== '', $duda);
     }
 
     /**
@@ -243,7 +265,7 @@ class ConversacionWhatsappService
      *
      * @param  array<string, string>  $avisos  dato => aviso
      */
-    private function avanzar(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente, string $saludo, bool $cambio, array $avisos, bool $conReaccion = false): RespuestaBot
+    private function avanzar(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente, string $saludo, bool $cambio, array $avisos, bool $conReaccion = false, string $duda = ''): RespuestaBot
     {
         $siguiente = $this->siguientePaso($solicitud, $conversacion, $cliente);
 
@@ -278,8 +300,15 @@ class ConversacionWhatsappService
         $solicitud->estado = WhatsappSolicitud::CONFIRMANDO;
         $solicitud->save();
 
+        $resumen = $this->resumen($solicitud, $cliente?->avisos_whatsapp !== false);
+
+        // spec tenant/042: la duda va antes del resumen solo si cabe entera; el resumen no se corta por ella.
+        if ($duda !== '' && mb_strlen($duda."\n\n".$resumen) <= 1024) {
+            $resumen = $duda."\n\n".$resumen;
+        }
+
         return new RespuestaBot(
-            mb_substr($this->resumen($solicitud, $cliente?->avisos_whatsapp !== false), 0, 1024),
+            mb_substr($resumen, 0, 1024),
             [self::BOTON_CONFIRMAR => 'Confirmar', self::BOTON_CORREGIR => 'Corregir', self::BOTON_CANCELAR => 'Cancelar'],
         );
     }
@@ -861,6 +890,39 @@ class ConversacionWhatsappService
             ->where('tipo', '!=', WhatsappMensaje::TIPO_AVISO)
             ->latest('id_mensaje')
             ->value('texto');
+    }
+
+    /**
+     * spec tenant/042: la respuesta fija a la duda del cliente, o vacío si no preguntó nada.
+     */
+    private function contestarDuda(ExtraccionPedido $extraccion, WhatsappSolicitud $solicitud): string
+    {
+        // RN-02: un id que no está en el archivo se ignora.
+        if ($this->preguntas->existe($extraccion->preguntaFrecuente)) {
+            // RN-06: con las dos direcciones ya anotadas, el precio es el real.
+            if ($extraccion->preguntaFrecuente === self::PREGUNTA_PRECIO && $solicitud->tieneRecogida() && $solicitud->tieneEntrega()
+                && ($solicitud->importe_envio !== null || $this->cotizar($solicitud))) {
+                return $this->frases->decir('precio_real', [
+                    'precio' => $this->pesos($solicitud->importe_envio),
+                    'km' => (string) $solicitud->km,
+                ]);
+            }
+
+            return $this->preguntas->responder(
+                $extraccion->preguntaFrecuente,
+                $this->telefonoFlotilla,
+                (string) (tenant()?->nombre_comercial ?? ''),
+                PedidoEstadoService::PORCENTAJE_TARIFA_REGRESO,
+                $this->frases->decir('contacto_sin_telefono'),
+            );
+        }
+
+        // RN-07: no se inventa; se da el contacto y el bot sigue atendiendo.
+        if ($extraccion->intencion === ExtraccionPedido::INTENCION_SIN_RESPUESTA) {
+            return $this->frases->decir('sin_informacion', ['contacto' => $this->frases->contacto($this->telefonoFlotilla)]);
+        }
+
+        return '';
     }
 
     /**

@@ -25,6 +25,9 @@ final readonly class ExtraccionPedido
     /** RN-63: un saludo o plática sin datos no es "no te entendí". */
     public const INTENCION_SALUDO = 'saludo_o_charla';
 
+    /** spec tenant/042, RN-07: una duda sobre el servicio que no está en las preguntas frecuentes. */
+    public const INTENCION_SIN_RESPUESTA = 'pregunta_no_frecuente';
+
     /** RN-61: la reacción más larga que se acepta. */
     public const MAX_REACCION = 120;
 
@@ -43,7 +46,7 @@ final readonly class ExtraccionPedido
 
     private const INTENCIONES = [
         self::INTENCION_PEDIDO, self::INTENCION_CONFIRMAR, self::INTENCION_CANCELAR, self::INTENCION_PERSONA,
-        self::INTENCION_SALUDO, self::INTENCION_OTRA,
+        self::INTENCION_SALUDO, self::INTENCION_SIN_RESPUESTA, self::INTENCION_OTRA,
     ];
 
     /**
@@ -68,6 +71,7 @@ final readonly class ExtraccionPedido
         public string $aceptaDireccionOfrecida = self::NO_DICHO,
         public string $descripcionPaquete = '',
         public string $reaccion = '',
+        public string $preguntaFrecuente = '',
     ) {}
 
     /**
@@ -87,9 +91,10 @@ final readonly class ExtraccionPedido
                 'intencion' => [
                     'type' => 'string',
                     'enum' => self::INTENCIONES,
-                    'description' => 'pedido_envio si da o corrige datos de un envío, o pide uno; confirmar si acepta el resumen ("sí", "va", "confírmalo"); cancelar si ya no quiere el envío; hablar_con_persona si pide hablar con alguien; saludo_o_charla si solo saluda, agradece o platica sin datos ("hola", "¿cómo estás?", "espérame", "ok", "gracias"); otra en cualquier otro caso.',
+                    'description' => 'pedido_envio si da o corrige datos de un envío, o pide uno; confirmar si acepta el resumen ("sí", "va", "confírmalo"); cancelar si ya no quiere el envío; hablar_con_persona si pide hablar con alguien; saludo_o_charla si solo saluda, agradece o platica sin datos ("hola", "¿cómo estás?", "espérame", "ok", "gracias"); pregunta_no_frecuente si pregunta algo sobre el servicio que no está en <preguntas_frecuentes>; otra en cualquier otro caso.',
                 ],
                 'descripcion_paquete' => $texto('Qué se va a enviar, breve y con las palabras del cliente ("un pastel", "documentos", "caja con ropa"). Vacío si el mensaje no lo dice.'),
+                'pregunta_frecuente' => $texto('El id de la pregunta de <preguntas_frecuentes> que hace el cliente, copiado tal cual. Vacío si no hace ninguna de esas preguntas.'),
                 'reaccion' => $texto('Reacción corta y cálida a lo que dijo el cliente, como la diría una persona de la flotilla por WhatsApp: una o dos frases, máximo 100 caracteres, sin preguntas, sin cifras, sin precios, sin tiempos ni promesas. Si te piden saludar, incluye el saludo indicado. Vacío si no hace falta reaccionar.'),
                 'recogida_direccion' => $texto('Dirección donde se recoge, como la escribió el cliente. Vacío si el mensaje no la menciona.'),
                 'entrega_direccion' => $texto('Dirección donde se entrega, como la escribió el cliente. Vacío si el mensaje no la menciona.'),
@@ -111,7 +116,7 @@ final readonly class ExtraccionPedido
             'required' => [
                 'intencion', 'recogida_direccion', 'entrega_direccion', 'destinatario_nombre', 'destinatario_telefono',
                 'quien_paga_envio', 'hay_cobro_producto', 'importe_producto', 'nombre_cliente', 'acepta_direccion_ofrecida',
-                'descripcion_paquete', 'reaccion',
+                'descripcion_paquete', 'reaccion', 'pregunta_frecuente',
             ],
             'additionalProperties' => false,
         ];
@@ -146,6 +151,7 @@ final readonly class ExtraccionPedido
             aceptaDireccionOfrecida: $opcion('acepta_direccion_ofrecida', [self::SI, self::NO]),
             descripcionPaquete: mb_substr($texto('descripcion_paquete'), 0, self::MAX_DESCRIPCION),
             reaccion: self::reaccionSegura(is_string($datos['reaccion'] ?? null) ? $datos['reaccion'] : ''),
+            preguntaFrecuente: mb_substr($texto('pregunta_frecuente'), 0, 60),
         );
     }
 

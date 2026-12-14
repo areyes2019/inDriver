@@ -15,6 +15,7 @@ use App\Services\Whatsapp\ConversacionWhatsappService;
 use App\Services\Whatsapp\ExtraccionFallida;
 use App\Services\Whatsapp\ExtraccionPedido;
 use App\Services\Whatsapp\ExtractorPedidoIA;
+use App\Services\Whatsapp\PreguntasFrecuentes;
 use App\Services\Whatsapp\RespuestaBot;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as PeticionHttp;
@@ -649,4 +650,120 @@ it('una reacción con precio, cifras, preguntas o promesas no llega al cliente',
         ->not->toContain('minutos')
         ->not->toContain('$40')
         ->toContain('¿Cómo se llama la persona que recibe el paquete?');
+});
+
+/*
+| spec tenant/042: preguntas frecuentes. La IA solo elige el id; el texto sale del archivo.
+*/
+
+it('el archivo de preguntas frecuentes carga, sin ids repetidos y solo con variables conocidas', function () {
+    $datos = json_decode(File::get(resource_path('whatsapp/preguntas-frecuentes.json')), true);
+    $ids = array_column($datos['preguntas'], 'id');
+
+    expect($ids)->toBe(array_unique($ids))
+        ->toContain(ConversacionWhatsappService::PREGUNTA_PRECIO);
+
+    foreach ($datos['preguntas'] as $pregunta) {
+        preg_match_all('/\{(\w+)\}/', $pregunta['respuesta'], $variables);
+
+        expect(array_diff($variables[1], PreguntasFrecuentes::VARIABLES))->toBe([])
+            ->and($pregunta['ejemplos'])->not->toBeEmpty();
+    }
+
+    expect(app(PreguntasFrecuentes::class)->paraIa())->toContain('- forma_de_pago: ¿Cómo se paga?');
+});
+
+it('contesta una pregunta frecuente sin pedido a medias y pregunta en qué ayuda', function () {
+    iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'forma_de_pago']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Aceptan tarjeta?']);
+
+    expect($respuesta->texto)
+        ->toContain('Se le paga directamente al repartidor.')
+        ->toContain('comunícate con la flotilla al 4613581090')
+        ->toEndWith('¿Qué vamos a enviar hoy? 🏍️')
+        ->not->toContain('Pásame estos datos')
+        ->and(WhatsappSolicitud::count())->toBe(0);
+});
+
+it('contesta la duda y retoma la pregunta pendiente del pedido en el mismo mensaje', function () {
+    iaDevuelve(
+        ['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan'],
+        ['intencion' => 'otra', 'pregunta_frecuente' => 'cobertura'],
+    );
+    clienteEscribe($this->conversacion, ['texto' => 'Un pastel para Alan']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Hasta dónde llegan?']);
+
+    expect($respuesta->texto)
+        ->toContain('te digo al momento si está dentro de nuestra zona')
+        ->toContain('Alan')
+        ->toMatch('/(calle|dirección)/')
+        ->and(solicitud()->paso)->toBe('entrega');
+});
+
+it('anota los datos y contesta la duda del mismo mensaje', function () {
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'pregunta_frecuente' => 'seguimiento']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Quiero mandar un pastel, ¿me avisan cómo va?']);
+
+    expect($respuesta->texto)->toContain('Te aviso por aquí cuando un repartidor tome tu envío')
+        ->toContain('¿Cómo se llama la persona que recibe el paquete?')
+        ->and(solicitud()->descripcion_paquete)->toBe('Un pastel');
+});
+
+it('al preguntar el precio con las dos direcciones ya anotadas da el precio real', function () {
+    iaDevuelve(
+        ['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', 'entrega_direccion' => 'Morelos 20, Alameda', 'recogida_direccion' => 'Hidalgo 10, Centro'],
+        ['intencion' => 'otra', 'pregunta_frecuente' => 'precio'],
+    );
+    clienteEscribe($this->conversacion, ['texto' => 'Un pastel para Alan de Hidalgo 10 a Morelos 20']);
+
+    expect(clienteEscribe($this->conversacion, ['texto' => '¿Cuánto me va a costar?'])->texto)
+        ->toContain('tu envío sale en $15.00 (6 km)')
+        ->not->toContain('Depende de la distancia');
+});
+
+it('sin las dos direcciones, a la pregunta del precio contesta el texto del archivo', function () {
+    iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'precio']);
+
+    expect(clienteEscribe($this->conversacion, ['texto' => '¿Cuánto cobran?'])->texto)
+        ->toContain('Depende de la distancia por calle');
+});
+
+it('no contesta un id de pregunta que no existe en el archivo', function () {
+    iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'envios_gratis']);
+
+    expect(clienteEscribe($this->conversacion, ['texto' => '¿Es gratis?'])->texto)
+        ->toContain('Pásame estos datos')
+        ->not->toContain('gratis');
+});
+
+it('a una duda fuera del archivo dice que no tiene la información, da el contacto y no se pausa', function () {
+    iaDevuelve(['intencion' => 'pregunta_no_frecuente']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Hacen mudanzas?']);
+
+    expect($respuesta->texto)->toContain('no la tengo por aquí')->toContain('4613581090')
+        ->and($this->conversacion->fresh()->botPausado())->toBeFalse();
+});
+
+it('con el resumen en pantalla contesta la duda y recuerda los botones', function () {
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto(), ['intencion' => 'otra', 'pregunta_frecuente' => 'seguimiento']);
+    clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Me van a avisar?']);
+
+    expect($respuesta->texto)->toContain('Te aviso por aquí')
+        ->toContain('Confirmar, Corregir o Cancelar')
+        ->and(solicitud()->estado)->toBe(WhatsappSolicitud::CONFIRMANDO);
+});
+
+it('sin teléfono de la flotilla cambia la oración del teléfono por el contacto general', function () {
+    $texto = app(PreguntasFrecuentes::class)->responder('agendar', null, 'Moto Uno', 30, 'Comunícate directamente con la flotilla.');
+
+    expect($texto)->not->toContain('{telefono_flotilla}')
+        ->not->toContain(' al .')
+        ->toContain('Comunícate directamente con la flotilla.');
 });

@@ -45,9 +45,16 @@ class ExtractorPedidoIA
         - Si <saludar> trae un saludo, empieza la reacción saludando con esas palabras o parecidas.
           Si dice "no", no saludes de nuevo.
         - Si el mensaje solo da datos y no hay nada que comentar, deja la reacción vacía.
+        - Si el cliente hace una de las preguntas de <preguntas_frecuentes>, pon su id en
+          pregunta_frecuente; la respuesta la da el sistema, tú no la escribas en la reacción. Si
+          pregunta algo del servicio que no está en la lista, usa la intención pregunta_no_frecuente.
+          Un mensaje puede traer datos del envío y una pregunta a la vez: anota las dos cosas.
         TXT;
 
-    public function __construct(private readonly Client $cliente) {}
+    public function __construct(
+        private readonly Client $cliente,
+        private readonly PreguntasFrecuentes $preguntas = new PreguntasFrecuentes,
+    ) {}
 
     /**
      * @param  array<string, string>  $hoja  Los datos ya anotados, en palabras.
@@ -70,7 +77,8 @@ class ExtractorPedidoIA
             $respuesta = $this->cliente->messages->create(
                 model: (string) config('services.anthropic.modelo_whatsapp'),
                 maxTokens: 4000,
-                system: self::SISTEMA,
+                // La lista no cambia entre mensajes, así que va con las instrucciones (spec tenant/042, D-03).
+                system: self::SISTEMA."\n\n<preguntas_frecuentes>\n".$this->preguntas->paraIa()."\n</preguntas_frecuentes>",
                 messages: [['role' => 'user', 'content' => $contenido]],
                 outputConfig: [
                     'effort' => 'low',

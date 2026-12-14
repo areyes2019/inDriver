@@ -1,0 +1,123 @@
+# SPEC-042 — Preguntas frecuentes del bot de WhatsApp
+
+**Metadatos**
+
+| Campo | Valor |
+|---|---|
+| ID | SPEC-042 |
+| Módulo | Pedidos / Canal WhatsApp: respuestas a preguntas frecuentes |
+| Versión | 1.0 |
+| Estado | Aprobada el 2026-12-14. Sin implementar |
+| Depende de | SPEC tenant/031 (pedidos por WhatsApp; D17, D23, RN-22 a RN-24, RN-61 a RN-63) |
+| Reemplaza | — |
+
+---
+
+## 1. Historia de usuario
+
+Como cliente que escribe por WhatsApp quiero que el bot conteste mis dudas ("¿aceptan tarjeta?",
+"¿hasta dónde llegan?") en lugar de repetirme la pregunta del pedido, para resolverlas sin esperar a
+una persona.
+
+## 2. Objetivo
+
+Hoy una duda del cliente se clasifica como `otra` y el bot sigue con la pregunta pendiente del
+pedido, sin contestarla. Con esta spec el bot reconoce las preguntas frecuentes, contesta con un
+texto fijo y aprobado, y retoma el pedido donde iba.
+
+## 3. Alcance
+
+**Incluye**
+
+- Un archivo con las preguntas y respuestas, el mismo para todas las flotillas.
+- Reconocer la pregunta en la misma llamada a la IA de spec 031.
+- Contestar y retomar la pregunta pendiente del pedido.
+- Responder qué hacer cuando la duda no está en el archivo.
+
+**No incluye**
+
+- Una pantalla para editar las preguntas. Se edita el archivo y se despliega.
+- Respuestas distintas por flotilla, salvo las variables.
+- Que la IA redacte respuestas.
+
+## 4. Decisiones
+
+| # | Decisión |
+|---|---|
+| D-01 | Las preguntas y respuestas viven en `backend/resources/whatsapp/preguntas-frecuentes.json`, el mismo para todas las flotillas. Lo que cambia por flotilla va como variable entre llaves (`{telefono_flotilla}`, `{nombre_flotilla}`, `{porcentaje_regreso}`) |
+| D-02 | La IA solo elige el `id` de la pregunta, o ninguno. La respuesta sale tal cual del archivo, como las demás frases fijas (spec 031, D17). La IA no redacta respuestas |
+| D-03 | La elección va en la misma llamada de la extracción (spec 031, RN-22): sin costo ni demora extra |
+| D-04 | Una pregunta que no está en el archivo no se inventa: el bot dice que no tiene esa información y da el teléfono de la flotilla o la opción de hablar con una persona |
+| D-05 | Spec aparte de la 031 porque esa ya es muy larga; la 031 la referencia en su D24 |
+
+## 5. Actores y permisos
+
+| Actor | Qué hace |
+|---|---|
+| Cliente | Pregunta por WhatsApp |
+| Dueño del sistema | Edita el archivo y lo despliega |
+
+## 6. Reglas de negocio
+
+- **RN-01.** Cada pregunta del archivo tiene `id` único, `pregunta`, `ejemplos` (cómo la escriben los clientes) y `respuesta`. Las respuestas solo dicen lo que el sistema ya hace; nunca horarios, pesos, objetos prohibidos ni formas de pago que el sistema no conoce.
+- **RN-02.** La IA recibe la lista de `id`, preguntas y ejemplos, y devuelve en `pregunta_frecuente` el `id` que corresponde al mensaje, o vacío. Un `id` que no existe en el archivo se ignora (spec 031, RN-23).
+- **RN-03.** Si el mensaje trae una pregunta frecuente, el bot contesta su respuesta con las variables de la flotilla. Una variable sin valor (por ejemplo, la flotilla sin teléfono) usa el texto de contacto de spec 031 (`contacto_sin_telefono`).
+- **RN-04.** Si había un pedido a medias, después de la respuesta el bot retoma la pregunta pendiente en el mismo mensaje. Si no lo había, termina con la pregunta de en qué puede ayudar (spec 031, frase `en_que_ayudo`).
+- **RN-05.** Si el mismo mensaje trae datos del pedido, se anotan como siempre y además se contesta la duda.
+- **RN-06.** Si el cliente pregunta el precio y la hoja ya tiene recogida y entrega, el bot da el precio real calculado por el servidor, no el texto genérico. Sin las dos direcciones, contesta el texto del archivo.
+- **RN-07.** Si la IA marca la intención `pregunta_no_frecuente` (una duda sobre el servicio que no está en el archivo), el bot dice que no tiene esa información y da el contacto de la flotilla; no pausa el bot ni marca la conversación. Si el cliente pide una persona, aplica spec 031, RN-59.
+- **RN-08.** La respuesta del archivo nunca reemplaza el resumen con botones: con el pedido en confirmación, se contesta la duda y se recuerdan los botones (spec 031, `pulsa_boton`).
+- **RN-09.** La reacción corta de spec 031 (D23) puede ir antes de la respuesta, con sus mismos límites (RN-61).
+
+## 7. Cambios en archivos
+
+| Archivo | Cambio |
+|---|---|
+| `resources/whatsapp/preguntas-frecuentes.json` | Ya existe (2026-12-14), 14 preguntas |
+| `App\Services\Whatsapp\PreguntasFrecuentes` (nuevo) | Lee el archivo, da la lista para la IA y arma la respuesta con las variables |
+| `ExtraccionPedido` | Campo `pregunta_frecuente` e intención `pregunta_no_frecuente` |
+| `ExtractorPedidoIA` | Manda la lista de preguntas en la llamada |
+| `ConversacionWhatsappService` | Contesta, retoma el pedido y da el precio real (RN-03 a RN-08) |
+| `FrasesBot` | Frase `sin_informacion` para RN-07 |
+| `specs/tenant/031-pedidos-por-whatsapp.md` | D24 y la intención nueva |
+
+## 8. Criterios de aceptación
+
+1. "¿Aceptan tarjeta?" sin pedido a medias recibe la respuesta de `forma_de_pago` con el teléfono de la flotilla y la pregunta de en qué se ayuda.
+2. Con el pedido a medias en "dirección de entrega", "¿hasta dónde llegan?" recibe la respuesta de `cobertura` y, en el mismo mensaje, otra vez la pregunta de la dirección.
+3. "¿Cuánto cuesta?" con recogida y entrega ya anotadas da el precio real; sin ellas, el texto del archivo.
+4. Un `id` inventado por la IA no se contesta.
+5. Una duda fuera del archivo recibe "no tengo esa información" y el contacto; el bot no se pausa.
+6. Con el resumen en pantalla, una pregunta frecuente se contesta y se recuerdan los botones.
+7. Ninguna respuesta del bot a una pregunta frecuente contiene texto redactado por la IA, salvo la reacción de spec 031.
+
+## 9. Pruebas automáticas
+
+En `tests/Feature/WhatsappAsistenteTest.php`, con la IA simulada: los criterios 1 a 6, más que el
+archivo real carga, no tiene `id` repetidos y todas sus variables existen.
+
+## 10. Plan de implementación
+
+1. Servicio `PreguntasFrecuentes` y prueba de carga del archivo.
+2. Campo e intención nuevos en la extracción, y lista en la llamada a la IA.
+3. Respuesta y retoma en la conversación.
+4. Spec 031 y despliegue.
+
+## 11. Riesgos
+
+- **La IA elige una pregunta equivocada.** El cliente recibe una respuesta que no pidió. Los ejemplos de cada pregunta lo reducen; si pasa seguido, se agregan ejemplos.
+- **El archivo crece mucho.** Cada pregunta agrega texto a cada llamada a la IA. Con 14 preguntas es poco; arriba de 50 habría que revisarlo.
+
+## 12. Adiciones técnicas aprobadas
+
+1. La IA solo elige el `id`; la respuesta es texto fijo (D-02).
+2. Misma llamada a la IA (D-03).
+3. Precio real cuando ya hay dos direcciones (RN-06).
+4. Validación del `id` en el servidor (RN-02).
+
+## 13. Asunciones aprobadas
+
+1. El bot contesta la duda en lugar de la pregunta pendiente.
+2. Después retoma el pedido donde iba.
+3. Si el mensaje trae datos y una duda, hace las dos cosas.
+4. Las respuestas son las mismas para todas las flotillas, salvo las variables.
