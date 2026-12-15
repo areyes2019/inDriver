@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Cuenta, por día, cuántas personas abrieron motopanda.mx/PideMotoPanda (el enlace de los anuncios).
-# Lee el registro propio de esa regla en nginx, incluidos los días ya rotados (nginx guarda unos 14).
+# Cuenta, por día, cuántas personas abrieron el enlace de los anuncios: motopanda.mx/whatsapp o
+# motopanda.mx/PideMotoPanda (los dos suman juntos). Lee el registro propio de esa regla en nginx, incluidos los días ya rotados (nginx guarda unos 14).
 # No cuenta los robots que solo leen el enlace para armar la vista previa (Facebook, WhatsApp, etc.).
 #
 #   bash deploy/clics-pide-moto-panda.sh
