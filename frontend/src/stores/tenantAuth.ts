@@ -28,6 +28,8 @@ export interface UsuarioTenant {
   usar_despachadores: 'Sí' | 'No'
   /** spec tenant/037 v1.1, D16: con `false` la licencia se ve deshabilitada. */
   pedir_licencia?: boolean
+  /** spec tenant/044, D-07: Moto Panda habilitó las promociones de la flotilla. */
+  promociones?: boolean
   /** ADMIN_CENTRAL mirando el Panel: el backend rechaza toda escritura. */
   espectador?: boolean
 }

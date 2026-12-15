@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Tenant\Conductor;
 
 use App\Models\Tenant\Pedido;
+use App\Support\PromocionDePedido;
 use App\Support\SeguimientoEnvio;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -37,9 +38,13 @@ class PedidoResource extends JsonResource
             'latitud_entrega' => $this->latitud_entrega,
             'longitud_entrega' => $this->longitud_entrega,
             'modalidad_pago' => $this->modalidad_pago,
-            'importe_envio' => $this->importe_envio,
+            // spec tenant/044, RN-31: lo que el repartidor cobra; $0 con envío gratis. Así la app ya
+            // instalada muestra "Cobrar: $0" y, en un regreso, no le cobra el envío al vendedor.
+            'importe_envio' => PromocionDePedido::importeACobrar($this->resource),
             'importe_cobro' => $this->importe_cobro,
             'tarifa_regreso' => $this->tarifa_regreso,
+            // RN-32: para el letrero de la siguiente versión de la app.
+            'promocion' => PromocionDePedido::para($this->resource),
             // spec tenant/031: el repartidor solo necesita al vendedor para avisar que va de vuelta.
             'telefono_vendedor' => $this->estado === 'EN_REGRESO' ? $this->cliente?->telefono : null,
             'id_vehiculo' => $this->id_vehiculo,

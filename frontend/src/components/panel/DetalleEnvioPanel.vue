@@ -44,9 +44,10 @@ const cobroAlVendedor = computed(() => {
   const viaje = props.viaje
   if (viaje === null || (viaje.estado !== 'EN_REGRESO' && viaje.estado !== 'DEVUELTO')) return null
 
+  // spec tenant/044, RN-23: con envío gratis, el vendedor no paga el envío en el regreso.
   return (
     Number(viaje.importe_cobro ?? 0) +
-    Number(viaje.importe_envio ?? 0) +
+    (viaje.promocion ? 0 : Number(viaje.importe_envio ?? 0)) +
     Number(viaje.tarifa_regreso ?? 0)
   )
 })
@@ -235,11 +236,24 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
       <section class="border-t border-default px-5 py-4">
         <div class="flex items-center justify-between">
-          <span class="text-sm text-body">Envío</span>
+          <span class="text-sm text-body">{{ viaje.promocion ? 'Envío normal' : 'Envío' }}</span>
           <span class="text-sm font-semibold text-heading">
             {{ importeFormateado(viaje.importe_envio) }}
           </span>
         </div>
+        <!-- spec tenant/044, §6.3: el repartidor no le cobra el envío al cliente. -->
+        <template v-if="viaje.promocion">
+          <div class="mt-2 flex items-center justify-between">
+            <span class="text-sm text-body">🎁 Promoción {{ viaje.promocion.codigo }}</span>
+            <span class="text-sm font-semibold text-success-text">
+              −{{ importeFormateado(viaje.importe_envio) }}
+            </span>
+          </div>
+          <div class="mt-2 flex items-center justify-between">
+            <span class="text-sm text-body">Envío a cobrar</span>
+            <span class="text-sm font-semibold text-heading">{{ importeFormateado(0) }}</span>
+          </div>
+        </template>
         <div v-if="cobroAlVendedor !== null" class="mt-2 flex items-center justify-between">
           <span class="text-sm text-body">Cobro al vendedor por el regreso</span>
           <span class="text-sm font-semibold text-heading">

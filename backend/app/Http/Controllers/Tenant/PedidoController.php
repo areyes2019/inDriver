@@ -37,7 +37,7 @@ class PedidoController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = Pedido::query()
-            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo'])
+            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion'])
             ->orderByDesc('id_pedido');
 
         if ($search = $request->query('search')) {
@@ -69,7 +69,7 @@ class PedidoController extends Controller
     public function enTurno(): AnonymousResourceCollection
     {
         $pedidos = Pedido::query()
-            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo'])
+            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion'])
             ->whereIn('estado', PedidoEstadoService::ESTADOS_EN_TURNO)
             // El mismo orden que pinta el Panel: primero los "lo antes posible", después los
             // agendados por hora. MySQL ordena los nulos primero en ascendente, que es lo que hacía
@@ -90,7 +90,7 @@ class PedidoController extends Controller
 
     public function show(Pedido $pedido): JsonResponse
     {
-        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo']);
+        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion']);
 
         return response()->json(new PedidoResource($pedido));
     }
@@ -156,7 +156,7 @@ class PedidoController extends Controller
         }
 
         $pedido->update($data);
-        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo']);
+        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion']);
 
         Auditoria::create([
             'id_usuario' => $request->user('usuario')->id_usuario,
@@ -299,7 +299,7 @@ class PedidoController extends Controller
         $this->estados->transicionar($pedido, $nuevoEstado);
 
         $pedido->save();
-        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo']);
+        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion']);
 
         Auditoria::create([
             'id_usuario' => $request->user('usuario')->id_usuario,

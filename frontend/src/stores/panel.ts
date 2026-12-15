@@ -54,6 +54,8 @@ export interface ViajeEnTurno {
   importe_envio: string | number | null
   importe_cobro?: string | number | null
   tarifa_regreso?: string | number | null
+  /** spec tenant/044, §6.3: el envío va gratis con esta promoción; `importe_envio` sigue siendo la tarifa normal. */
+  promocion?: { codigo: string; importe_normal: string } | null
   id_conductor: number | null
   conductor_nombre: string | null
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Tenant;
 
 use App\Models\Tenant\Pedido;
+use App\Support\PromocionDePedido;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -40,6 +41,8 @@ class PedidoResource extends JsonResource
             'importe_envio' => $this->importe_envio,
             'importe_cobro' => $this->importe_cobro,
             'tarifa_regreso' => $this->tarifa_regreso,
+            // spec tenant/044, §6.3: etiqueta en la lista y desglose en el detalle.
+            'promocion' => PromocionDePedido::para($this->resource),
             'id_despachador' => $this->id_despachador,
             'despachador_nombre' => $this->despachador?->usuario !== null
                 ? trim("{$this->despachador->usuario->nombre} {$this->despachador->usuario->apellido_paterno}")

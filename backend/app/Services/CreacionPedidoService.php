@@ -30,10 +30,12 @@ class CreacionPedidoService
     /**
      * @param  array<string, mixed>  $data
      * @param  int|null  $idUsuario  Quien lo da de alta; `null` cuando no hay un usuario detrás, como en WhatsApp.
+     * @param  (\Closure(Pedido): void)|null  $alInsertar  Corre dentro de la transacción del alta, antes de publicar.
+     *                                                     Si lanza, el pedido no se crea (spec tenant/044, RN-20).
      */
-    public function crear(array $data, ?int $idUsuario): Pedido
+    public function crear(array $data, ?int $idUsuario, ?\Closure $alInsertar = null): Pedido
     {
-        $pedido = $this->insertar($data);
+        $pedido = $this->insertar($data, $alInsertar);
 
         $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo']);
 
@@ -72,12 +74,13 @@ class CreacionPedidoService
      * calcularlo en lugar de devolver un error.
      *
      * @param  array<string, mixed>  $data
+     * @param  (\Closure(Pedido): void)|null  $alInsertar
      */
-    private function insertar(array $data): Pedido
+    private function insertar(array $data, ?\Closure $alInsertar): Pedido
     {
         for ($intento = 1; ; $intento++) {
             try {
-                return DB::transaction(function () use ($data) {
+                return DB::transaction(function () use ($data, $alInsertar) {
                     // `withoutGlobalScopes()`: el número de envío es correlativo del tenant entero,
                     // contando los envíos de prueba antiguos que el scope oculta. Sin esto se
                     // reciclaría el número de uno de ellos.
@@ -89,6 +92,10 @@ class CreacionPedidoService
                         'numero_pedido' => $numeroPedido,
                         'estado' => 'PENDIENTE',
                     ]);
+
+                    if ($alInsertar !== null) {
+                        $alInsertar($pedido);
+                    }
 
                     return $pedido;
                 });

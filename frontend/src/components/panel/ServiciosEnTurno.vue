@@ -227,6 +227,14 @@ const filas = computed<Fila[]>(() =>
                 <span class="truncate text-sm font-semibold text-heading">
                   #{{ fila.viaje.numero_pedido }}
                 </span>
+                <!-- spec tenant/044, §6.3 -->
+                <span
+                  v-if="fila.viaje.promocion"
+                  class="shrink-0 rounded-full bg-success-bg px-2 py-0.5 text-xs font-semibold text-success-text"
+                  :title="`Envío gratis con ${fila.viaje.promocion.codigo}`"
+                >
+                  🎁 {{ fila.viaje.promocion.codigo }}
+                </span>
               </span>
               <span class="shrink-0 text-xs font-medium text-accent">
                 {{ etiquetaFecha(fila.viaje) }}

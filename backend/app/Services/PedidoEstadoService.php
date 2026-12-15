@@ -21,6 +21,7 @@ use App\Models\Tenant\ConsumoViajeTenant;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\VentaViajeConductor;
 use App\Services\Gps\BuzonGps;
+use App\Services\Promociones\PromocionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -113,6 +114,7 @@ class PedidoEstadoService
         private readonly TrackingService $tracking,
         private readonly CambioEnvioService $cambios,
         private readonly BuzonGps $gps,
+        private readonly PromocionService $promociones,
     ) {}
 
     /**
@@ -169,6 +171,8 @@ class PedidoEstadoService
         if ($viajeTrabajado) {
             $this->consumirViajeDelTenant($pedido);
         }
+
+        $this->cerrarPromocion($pedido, $nuevoEstado);
 
         $this->avisarServicioGps($pedido, $nuevoEstado);
 
@@ -381,6 +385,20 @@ class PedidoEstadoService
                 SaldoTenantCambiado::dispatch(SaldoTenantCambiado::MOTIVO_CONSUMO, $pedido->id_pedido, $slug);
             }
         });
+    }
+
+    /**
+     * spec tenant/044, RN-21 y RN-22: el envío gratis se confirma con el viaje trabajado y se
+     * libera si no se hizo. Va diferido como la comisión: con la fila ya escrita, y sin repetir si
+     * `saved()` corre dos veces (solo cambia un uso `APARTADO`). Sin promoción no hace nada.
+     */
+    private function cerrarPromocion(Pedido $pedido, string $nuevoEstado): void
+    {
+        match ($nuevoEstado) {
+            'ENTREGADO', 'DEVUELTO' => $this->diferir($pedido, fn () => $this->promociones->confirmar($pedido)),
+            'CANCELADO', 'INCIDENCIA' => $this->diferir($pedido, fn () => $this->promociones->liberar($pedido)),
+            default => null,
+        };
     }
 
     /**

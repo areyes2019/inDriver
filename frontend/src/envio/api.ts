@@ -13,6 +13,8 @@ export interface Envio {
   posicion: Coordenada | null
   tramo: Tramo | null
   ruta: { puntos: Coordenada[]; segundos: number | null } | null
+  /** spec tenant/044, §6.4: el código con que el envío va gratis. Nunca hay precios. */
+  promocionCodigo: string | null
 }
 
 export type Tramo = 'RECOGIDA' | 'ENTREGA' | 'REGRESO'
@@ -59,6 +61,7 @@ export async function pedirEnvio(slug: string, clave: string): Promise<Envio> {
     posicion: datos.posicion,
     tramo: datos.tramo,
     ruta: datos.ruta,
+    promocionCodigo: datos.promocion_codigo ?? null,
   }
 }
 

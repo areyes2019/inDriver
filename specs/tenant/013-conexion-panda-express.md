@@ -460,3 +460,18 @@ alcance.
     `ConductorController@update` (`tenant/003`) deja de aceptarla en su `PUT`. `OCUPADO`/`DESCANSO`
     quedan sin usarse por ahora, al no existir todavía una forma de que el conductor los elija desde
     la app.
+
+## Cambios por la spec 044 (2026-12-15)
+
+Promociones de envío gratis (spec `tenant/044`, D-01, RN-30 a RN-32), sin publicar otra versión de
+`panda_express`:
+
+- `PedidoOfertaResource` y los pedidos de `GET /conductor/pedidos/disponibles` siguen mandando el
+  `importe_envio` normal: es lo que el repartidor gana ("+ $45").
+- Desde `TOMADO`, `Conductor\PedidoResource` manda en `importe_envio` lo que el repartidor cobra:
+  `0` si el envío es gratis por promoción. `tarifa_regreso` va normal. La app actual ya muestra
+  "Cobrar: $0" (o solo el producto en contra entrega), y en un regreso cobra al vendedor el adelanto
+  y la tarifa de regreso, sin el envío.
+- Los dos resources agregan `promocion: { codigo, importe_normal }` o `null`. La app actual lo
+  ignora; la siguiente versión publicada lo mostrará como "Envío: $0 — Promoción {código}".
+- `pedidos.importe_envio` en la base no cambia: sigue guardando la tarifa normal.

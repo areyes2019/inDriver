@@ -8,6 +8,7 @@ use App\Models\Tenant\AutomaticoBitacora;
 use App\Models\Tenant\Cliente;
 use App\Models\Tenant\DireccionCliente;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\Promocion;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
@@ -18,6 +19,9 @@ use App\Services\CreacionPedidoService;
 use App\Services\GeocodificadorService;
 use App\Services\ModoAutomaticoService;
 use App\Services\PedidoEstadoService;
+use App\Services\Promociones\ActivacionPromocion;
+use App\Services\Promociones\PromocionNoDisponible;
+use App\Services\Promociones\PromocionService;
 use App\Services\Seguimiento\SeguimientoEnlaceService;
 use App\Support\HoraOperacion;
 use App\Support\HorarioAtencion;
@@ -70,6 +74,9 @@ class ConversacionWhatsappService
     /** spec tenant/043, RN-20: el enlace que lleva el botón "Ver mi envío" de esta respuesta. */
     private ?string $enlaceDeLaRespuesta = null;
 
+    /** spec tenant/044, RN-13: la respuesta al código va antes de lo que siga contestando el bot. */
+    private ?string $avisoDePromocion = null;
+
     public function __construct(
         private readonly ExtractorPedidoIA $extractor,
         private readonly GeocodificadorService $geocodificador,
@@ -79,6 +86,7 @@ class ConversacionWhatsappService
         private readonly ModoAutomaticoService $modoAutomatico,
         private readonly ConciliacionClientesService $conciliacion,
         private readonly PreguntasFrecuentes $preguntas,
+        private readonly PromocionService $promociones,
     ) {}
 
     /**
@@ -99,10 +107,16 @@ class ConversacionWhatsappService
             ->implode("\n");
 
         $this->enlaceDeLaRespuesta = null;
+        $this->avisoDePromocion = null;
         $respuesta = $this->responder($conversacion, $pendientes, $telefonoFlotilla);
 
         if ($respuesta === null) {
             return null;
+        }
+
+        if ($this->avisoDePromocion !== null && ! str_starts_with($respuesta->texto, $this->avisoDePromocion)) {
+            $separador = $respuesta->botones === [] ? ' ' : "\n\n";
+            $respuesta = new RespuestaBot(mb_substr($this->avisoDePromocion.$separador.$respuesta->texto, 0, 1024), $respuesta->botones, $respuesta->enlace);
         }
 
         $respuesta = $this->sinRepetir($respuesta);
@@ -152,6 +166,26 @@ class ConversacionWhatsappService
             ->filter(fn (WhatsappMensaje $m) => $m->tipo === 'text' && $m->texto !== null && trim($m->texto) !== '')
             ->pluck('texto')
             ->implode("\n");
+
+        // spec tenant/044, RN-10 a RN-14: el código lo decide el servidor, antes de la IA.
+        if ($texto !== '' && $this->promociones->habilitada()) {
+            $promocion = $this->promociones->buscarEnTexto($texto);
+
+            if ($promocion === null && $this->promociones->mencionaCodigo($texto)) {
+                return $this->texto('promo_no_encontrada');
+            }
+
+            if ($promocion !== null) {
+                $this->avisoDePromocion = $this->fraseDeActivacion(
+                    $this->promociones->activar($promocion, $this->telefonoDe($conversacion), $cliente?->id_cliente),
+                );
+                $texto = $this->promociones->quitarDelTexto($texto, $promocion);
+
+                if ($ubicacion === null && $this->normalizarRestante($texto) === '') {
+                    return $this->soloCodigo($solicitud, $conversacion, $cliente);
+                }
+            }
+        }
 
         if ($ubicacion === null && $texto === '') {
             return $this->texto('solo_texto');
@@ -321,11 +355,14 @@ class ConversacionWhatsappService
             return $this->texto('sin_precio', ['contacto' => $this->frases->contacto($this->telefonoFlotilla)]);
         }
 
+        // spec tenant/044, RN-20: la hoja recuerda con qué promoción se mandó el resumen.
+        $promocion = $this->promociones->promocionPara($this->telefonoDe($conversacion));
         $solicitud->paso = 'confirmacion';
         $solicitud->estado = WhatsappSolicitud::CONFIRMANDO;
+        $solicitud->id_promocion = $promocion?->id_promocion;
         $solicitud->save();
 
-        $resumen = $this->resumen($solicitud, $cliente?->avisos_whatsapp !== false);
+        $resumen = $this->resumen($solicitud, $cliente?->avisos_whatsapp !== false, $promocion, $this->telefonoDe($conversacion));
 
         // spec tenant/042: la duda va antes del resumen solo si cabe entera; el resumen no se corta por ella.
         if ($duda !== '' && mb_strlen($duda."\n\n".$resumen) <= 1024) {
@@ -704,9 +741,23 @@ class ConversacionWhatsappService
         return true;
     }
 
-    private function resumen(WhatsappSolicitud $solicitud, bool $conAvisos): string
+    /**
+     * @param  Promocion|null  $promocion  spec tenant/044, §7: el envío va gratis con ella.
+     */
+    private function resumen(WhatsappSolicitud $solicitud, bool $conAvisos, ?Promocion $promocion = null, ?string $telefono = null): string
     {
         $paga = $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE ? 'tú' : $solicitud->destinatario_nombre;
+        $normal = (float) $solicitud->importe_envio;
+        // RN-23: lo gratis es solo el envío; el regreso se calcula sobre la tarifa normal.
+        $envio = $promocion !== null ? 0.0 : $normal;
+        $lineaEnvio = "🛵 Envío: {$this->pesos($normal)} ({$solicitud->km} km), lo paga {$paga}";
+
+        if ($promocion !== null) {
+            // "Te quedan" ya cuenta el envío de este resumen.
+            $quedan = max(0, $this->promociones->restantesDe($promocion, (string) $telefono) - 1);
+            $paraQuien = $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE ? '' : " para {$solicitud->destinatario_nombre}";
+            $lineaEnvio = "🛵 Envío: ~{$this->pesos($normal)}~ {$this->pesos(0)} ({$solicitud->km} km), gratis{$paraQuien} con {$promocion->codigo} 🎁 (te quedan {$quedan})";
+        }
         $lineas = [
             $this->frases->decir('resumen'),
             '',
@@ -718,19 +769,21 @@ class ConversacionWhatsappService
             "📦 Recoger en: {$solicitud->recogida_direccion}",
             "📍 Entregar en: {$solicitud->entrega_direccion}",
             "👤 Recibe: {$solicitud->destinatario_nombre}, {$solicitud->destinatario_telefono}",
-            "🛵 Envío: {$this->pesos($solicitud->importe_envio)} ({$solicitud->km} km), lo paga {$paga}",
+            $lineaEnvio,
         ];
 
         if ($solicitud->cobro_producto === ExtraccionPedido::SI) {
             $producto = (float) $solicitud->importe_producto;
-            $total = $producto + (float) $solicitud->importe_envio;
-            $regreso = round((float) $solicitud->importe_envio * PedidoEstadoService::PORCENTAJE_TARIFA_REGRESO / 100, 2);
+            $total = $producto + $envio;
+            $regreso = round($normal * PedidoEstadoService::PORCENTAJE_TARIFA_REGRESO / 100, 2);
 
             $lineas[] = "💵 Producto: {$this->pesos($producto)}";
             $lineas[] = "💰 {$solicitud->destinatario_nombre} paga en total: {$this->pesos($total)}";
             $lineas[] = '';
             // D9, D10 y RN-09.
-            $lineas[] = "Al recoger, el repartidor te adelanta {$this->pesos($producto)} por el producto. Si {$solicitud->destinatario_nombre} no paga, te regresa el paquete y tú le devuelves {$this->pesos($producto + (float) $solicitud->importe_envio + $regreso)}: el adelanto, el envío y {$this->pesos($regreso)} por el regreso.";
+            $lineas[] = $promocion !== null
+                ? "Al recoger, el repartidor te adelanta {$this->pesos($producto)} por el producto. Si {$solicitud->destinatario_nombre} no paga, te regresa el paquete y tú le devuelves {$this->pesos($producto + $regreso)}: el adelanto y {$this->pesos($regreso)} por el regreso."
+                : "Al recoger, el repartidor te adelanta {$this->pesos($producto)} por el producto. Si {$solicitud->destinatario_nombre} no paga, te regresa el paquete y tú le devuelves {$this->pesos($producto + $normal + $regreso)}: el adelanto, el envío y {$this->pesos($regreso)} por el regreso.";
         }
 
         // RN-50: confirmar con este aviso a la vista es dar el permiso.
@@ -807,8 +860,30 @@ class ConversacionWhatsappService
             return $this->texto('ya_confirmado', ['folio' => $folio ?? 'tu pedido']);
         }
 
+        // spec tenant/044, RN-20: el envío gratis se aparta en la misma transacción que crea el pedido.
+        // Se aparta la promoción que el cliente vio en el resumen, no la que toque ahora.
+        $telefono = $this->telefonoDe($conversacion);
+        $idPromocion = $solicitud->id_promocion;
+        $apartar = $idPromocion !== null
+            ? fn (Pedido $nuevo) => $this->promociones->apartar((int) $idPromocion, $nuevo, $telefono)
+            : null;
+
         try {
-            $pedido = $this->creacion->crear($this->datosDelPedido($solicitud, $cliente), null);
+            $pedido = $this->creacion->crear($this->datosDelPedido($solicitud, $cliente), null, $apartar);
+        } catch (PromocionNoDisponible) {
+            // Ya no queda: sin pedido, de vuelta al resumen con lo que toque ahora.
+            $vista = Promocion::find($idPromocion);
+            $promocion = $this->promociones->promocionPara($telefono);
+            WhatsappSolicitud::whereKey($solicitud->id_solicitud)->update([
+                'estado' => WhatsappSolicitud::CONFIRMANDO,
+                'id_promocion' => $promocion?->id_promocion,
+            ]);
+            $this->avisoDePromocion = $this->frases->decir('promo_se_acabo_al_confirmar', ['codigo' => (string) $vista?->codigo]);
+
+            return new RespuestaBot(
+                mb_substr($this->resumen($solicitud->fresh(), $cliente?->avisos_whatsapp !== false, $promocion, $telefono), 0, 900),
+                [self::BOTON_CONFIRMAR => 'Confirmar', self::BOTON_CORREGIR => 'Corregir', self::BOTON_CANCELAR => 'Cancelar'],
+            );
         } catch (\Throwable $e) {
             // Se devuelve a CONFIRMANDO para que el reintento del job lo intente otra vez.
             WhatsappSolicitud::whereKey($solicitud->id_solicitud)->update(['estado' => WhatsappSolicitud::CONFIRMANDO]);
@@ -1150,6 +1225,64 @@ class ConversacionWhatsappService
             ->where('direccion', WhatsappMensaje::SALIENTE)
             ->where('enviado_en', '>=', now()->subHours(self::HORAS_PARA_SALUDAR))
             ->exists();
+    }
+
+    /**
+     * spec tenant/044, RN-14: el mensaje solo traía el código. Con el resumen en pantalla se vuelve
+     * a mandar con el envío gratis; con un pedido a medias se repite la pregunta; sin pedido se
+     * pregunta en qué se ayuda.
+     */
+    private function soloCodigo(?WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
+    {
+        if ($solicitud === null || ! $solicitud->exists) {
+            return new RespuestaBot($this->frases->decir('en_que_ayudo', [], $this->recientesDelBot));
+        }
+
+        return $this->avanzar($solicitud, $conversacion, $cliente, '', false, []);
+    }
+
+    /** RN-11: qué contestar al código, según cómo quedó la activación. */
+    private function fraseDeActivacion(ActivacionPromocion $activacion): string
+    {
+        $promocion = $activacion->promocion;
+        $variables = [
+            'codigo' => $promocion->codigo,
+            'gratis' => $this->enviosGratis($promocion->envios_por_cliente),
+            'quedan' => $activacion->restantes === 1 ? 'Te queda 1' : "Te quedan {$activacion->restantes}",
+            'quedan_largo' => $activacion->restantes === 1 ? 'Te queda 1 envío gratis' : "Te quedan {$activacion->restantes} envíos gratis",
+        ];
+
+        return $this->frases->decir(match ($activacion->resultado) {
+            ActivacionPromocion::ACTIVADA => 'promo_activada',
+            ActivacionPromocion::YA_ACTIVA => 'promo_ya_activada',
+            ActivacionPromocion::AGOTADA_CLIENTE => 'promo_agotada_cliente',
+            default => 'promo_terminada',
+        }, $variables);
+    }
+
+    private function enviosGratis(int $cantidad): string
+    {
+        return $cantidad === 1 ? '1 envío gratis' : "{$cantidad} envíos gratis";
+    }
+
+    /**
+     * Lo que queda del mensaje sin el código ni las palabras con que se presenta ("mi código es").
+     * Vacío: el mensaje era solo el código.
+     */
+    private function normalizarRestante(string $texto): string
+    {
+        $sinRelleno = preg_replace('/\b(mi|el|es|tengo|traigo|este|aqu[ií]|c[oó]digo|cup[oó]n|promo|promoci[oó]n|de|descuento)\b/iu', ' ', $texto);
+
+        return $this->promociones->normalizar((string) $sinRelleno);
+    }
+
+    /**
+     * spec tenant/044, RN-09 de las asunciones: los envíos gratis se cuentan por teléfono. Sin
+     * teléfono (solo BSUID), por el usuario de WhatsApp.
+     */
+    private function telefonoDe(WhatsappConversacion $conversacion): string
+    {
+        return TelefonoMexicano::e164($conversacion->telefono) ?? 'wa:'.$conversacion->usuario_whatsapp;
     }
 
     private function telefonoMexicano(string $telefono): ?string

@@ -132,6 +132,8 @@ class ConfiguracionController extends Controller
             'saldo_viajes_tenant' => SaldoViajesTenant::actualONull(),
             'modo_automatico' => ConfiguracionTenant::obtener(ConfiguracionTenant::MODO_AUTOMATICO, ModoAutomaticoService::NO),
             'app_clientes' => ConfiguracionTenant::obtener(ConfiguracionTenant::APP_CLIENTES, 'No'),
+            // spec tenant/044, D-07: solo se lee; lo cambia Moto Panda.
+            'promociones' => ConfiguracionTenant::promocionesHabilitadas(),
             'app_logo_url' => MarcaFlotilla::logoUrl(),
             'app_banner_url' => MarcaFlotilla::bannerUrl(),
         ];

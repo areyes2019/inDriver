@@ -25,7 +25,7 @@ class DatosDeEventoPanel
     public static function pedido(int $idPedido): ?Pedido
     {
         return Pedido::query()
-            ->with('conductor.usuario')
+            ->with(['conductor.usuario', 'promocionUso.promocion'])
             ->find($idPedido);
     }
 

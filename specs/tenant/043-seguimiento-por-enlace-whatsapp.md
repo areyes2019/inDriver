@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-043 |
 | Módulo | Pedidos / Canal WhatsApp: seguimiento en el navegador |
-| Versión | 1.2 |
-| Estado | Aprobada el 2026-12-14. Implementada el 2026-12-15 (ver §18). 1.1 del 2026-12-15: RN-20 contesta los pedidos programados (spec 031, D26). 1.2 del 2026-12-15: la ruta se redibuja antes cuando el repartidor cambia de camino (D-14, RN-13) |
+| Versión | 1.3 |
+| Estado | Aprobada el 2026-12-14. Implementada el 2026-12-15 (ver §18). 1.1 del 2026-12-15: RN-20 contesta los pedidos programados (spec 031, D26). 1.2 del 2026-12-15: la ruta se redibuja antes cuando el repartidor cambia de camino (D-14, RN-13). 1.3 del 2026-12-15: leyenda de envío gratis con promoción (spec 044, RN-09a) |
 | Depende de | SPEC tenant/031 (pedidos por WhatsApp; D19, RN-11, RN-47, RN-48, RN-51, RN-52), SPEC tenant/035 (app de clientes; RN-40, RN-42, RN-43), SPEC tenant/042 (preguntas frecuentes), SPEC tenant/026 (`SeguimientoEnvio`), SPEC tenant/028 (microservicio GPS), SPEC tenant/033 (globo con iniciales), SPEC tenant/041 (D-52 términos de Google, D-54 lada 52 en `wa.me`) |
 | Reemplaza | — |
 
@@ -174,6 +174,9 @@ minuto).
   que falta, siempre con "~". En el regreso no se muestra.
 - **RN-09.** Ningún dato del cliente que pidió (teléfono, dirección guardada, otros pedidos) aparece
   en la página, salvo la recogida y la entrega de ese envío.
+- **RN-09a.** *(1.3)* Si el envío tiene una promoción apartada o confirmada (spec 044), la respuesta
+  trae `promocion_codigo` y la página muestra "🎁 Envío gratis con {código}" bajo los datos del
+  envío. Sin promoción, nada cambia. La página sigue sin mostrar precios.
 
 ### Posición en vivo
 

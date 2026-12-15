@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Tenant\Conductor;
 
 use App\Models\Tenant\PedidoOferta;
+use App\Support\PromocionDePedido;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -35,7 +36,9 @@ class PedidoOfertaResource extends JsonResource
             'latitud_entrega' => $this->pedido->latitud_entrega,
             'longitud_entrega' => $this->pedido->longitud_entrega,
             'modalidad_pago' => $this->pedido->modalidad_pago,
+            // spec tenant/044, RN-30: en la oferta va el precio normal, lo que el repartidor gana.
             'importe_envio' => $this->pedido->importe_envio,
+            'promocion' => PromocionDePedido::para($this->pedido),
             // spec tenant/031: el conductor debe saber antes de aceptar si tendrá que adelantarlo.
             'importe_cobro' => $this->pedido->importe_cobro,
             'estado' => $this->pedido->estado,

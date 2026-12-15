@@ -61,6 +61,17 @@ class ConfiguracionTenant extends Model
     /** Modo de viaje del mapa integrado (D-06): `DOS_RUEDAS` o `AUTO`. Sin fijar, `DOS_RUEDAS`. */
     public const NAVEGACION_MODO_VIAJE = 'navegacion_modo_viaje';
 
+    /**
+     * Promociones de envío gratis (spec tenant/044, D-07): `No` o `Si`. Sin fijar, `No`. Solo la
+     * escribe la administración central; el Panel de la flotilla la lee pero no la cambia.
+     */
+    public const PROMOCIONES = 'promociones';
+
+    public static function promocionesHabilitadas(): bool
+    {
+        return static::obtener(self::PROMOCIONES, 'No') === 'Si';
+    }
+
     public static function appClientesPrendida(): bool
     {
         return static::obtener(self::APP_CLIENTES, 'No') === 'Si';

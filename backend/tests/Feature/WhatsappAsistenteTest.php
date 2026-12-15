@@ -8,6 +8,9 @@ use App\Models\Tenant\Cliente;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoSeguimiento;
+use App\Models\Tenant\Promocion;
+use App\Models\Tenant\PromocionCliente;
+use App\Models\Tenant\PromocionUso;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
@@ -999,4 +1002,118 @@ it('a "¿dónde va mi envío?" con un programado sin publicar dice para cuándo 
 
     expect($respuesta->texto)->toContain('Tu envío PED-000001 está programado para hoy a las 11:00')
         ->and($respuesta->enlace)->toBeNull();
+});
+
+/*
+| spec tenant/044: códigos de promoción de envío gratis. El código lo decide el servidor antes de la
+| IA (D-04), así que en estos casos la IA solo se simula cuando de verdad la llama.
+*/
+
+function promocionDeWhatsapp(array $cambios = []): Promocion
+{
+    ConfiguracionTenant::establecer(ConfiguracionTenant::PROMOCIONES, 'Si');
+
+    return Promocion::create(array_merge([
+        'nombre' => 'Lanzamiento', 'codigo' => 'PANDA04', 'envios_por_cliente' => 3, 'tope_envios' => 50,
+        'fecha_inicio' => now()->subDay()->toDateString(), 'fecha_fin' => now()->addMonth()->toDateString(),
+        'estado' => 'ACTIVA',
+    ], $cambios));
+}
+
+it('activa el código escrito solo, sin preguntarle a la IA', function () {
+    promocionDeWhatsapp();
+    test()->mock(ExtractorPedidoIA::class)->shouldNotReceive('extraer');
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Panda 04']);
+    $otraVez = clienteEscribe($this->conversacion, ['texto' => 'panda04']);
+
+    expect($respuesta->texto)->toBe('¡Listo! Tu código PANDA04 te da 3 envíos gratis. Te quedan 3 🎁 ¿Qué vamos a enviar hoy? 🏍️')
+        ->and($otraVez->texto)->toStartWith('Tu código PANDA04 ya está activo. Te quedan 3 envíos gratis 🎁')
+        ->and(PromocionCliente::sole()->telefono)->toBe('+524613581090');
+});
+
+it('con el código activo el resumen va en $0, el pedido guarda la tarifa normal y aparta el envío gratis', function () {
+    promocionDeWhatsapp();
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '461 358 1090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto());
+
+    clienteEscribe($this->conversacion, ['texto' => 'PANDA04']);
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
+
+    expect($resumen->texto)
+        ->toContain('Envío: ~$15.00~ $0.00 (6 km), gratis para Alan con PANDA04 🎁 (te quedan 2)')
+        ->toContain('Alan paga en total: $300.00')
+        // RN-23: sin el envío; el regreso es el 30% de la tarifa normal.
+        ->toContain('tú le devuelves $304.50: el adelanto y $4.50 por el regreso');
+
+    pulsa($this->conversacion, 'confirmar');
+    $pedido = Pedido::withoutGlobalScopes()->sole();
+    $uso = PromocionUso::sole();
+
+    expect((float) $pedido->importe_envio)->toBe(15.0)
+        ->and($uso->id_pedido)->toBe($pedido->id_pedido)
+        ->and($uso->estado)->toBe('APARTADO')
+        ->and((float) $uso->importe_normal)->toBe(15.0);
+});
+
+it('el código dentro del mensaje del pedido se avisa antes del resumen y no llega a la IA', function () {
+    promocionDeWhatsapp();
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '461 358 1090', 'estado' => 'Activo']);
+    $extracciones = ExtraccionPedido::desdeArreglo(array_merge([
+        'intencion' => 'pedido_envio', 'acepta_direccion_ofrecida' => 'no_dicho',
+    ], pedidoCompleto(['quien_paga_envio' => 'remitente', 'hay_cobro_producto' => 'no', 'importe_producto' => 0])));
+    test()->mock(ExtractorPedidoIA::class)->shouldReceive('extraer')
+        ->withArgs(fn ($hoja, $pregunta, string $texto) => ! str_contains(mb_strtoupper($texto), 'PANDA'))
+        ->andReturn($extracciones);
+
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Tengo el código panda-04, mando un pastel a Alan']);
+
+    expect($resumen->texto)->toStartWith("¡Listo! Tu código PANDA04 te da 3 envíos gratis. Te quedan 3 🎁\n\n")
+        ->toContain('Envío: ~$15.00~ $0.00 (6 km), gratis con PANDA04 🎁 (te quedan 2)')
+        ->and($resumen->botones)->toHaveKey('confirmar');
+});
+
+it('si la promoción se termina antes de confirmar, no crea el pedido y vuelve al resumen con el precio normal', function () {
+    $promocion = promocionDeWhatsapp();
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '461 358 1090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto());
+
+    clienteEscribe($this->conversacion, ['texto' => 'PANDA04']);
+    clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
+    $promocion->update(['estado' => 'PAUSADA']);
+
+    $aviso = pulsa($this->conversacion, 'confirmar');
+
+    expect(Pedido::withoutGlobalScopes()->count())->toBe(0)
+        ->and($aviso->texto)->toStartWith('La promoción PANDA04 se acaba de terminar')
+        ->toContain('Envío: $15.00 (6 km), lo paga Alan')
+        ->and($aviso->botones)->toHaveKey('confirmar');
+
+    pulsa($this->conversacion, 'confirmar');
+
+    expect(Pedido::withoutGlobalScopes()->count())->toBe(1)
+        ->and(PromocionUso::count())->toBe(0);
+});
+
+it('un código mal escrito pide que lo vuelvan a escribir, y una promoción terminada lo dice', function () {
+    promocionDeWhatsapp(['codigo' => 'VERANO26', 'fecha_fin' => now()->subDay()->toDateString()]);
+    promocionDeWhatsapp();
+    test()->mock(ExtractorPedidoIA::class)->shouldNotReceive('extraer');
+
+    $malEscrito = clienteEscribe($this->conversacion, ['texto' => 'Tengo el cupón pandda04']);
+    $terminada = clienteEscribe($this->conversacion, ['texto' => 'verano26']);
+
+    expect($malEscrito->texto)->toBe('No encontré ese código. ¿Me lo escribes de nuevo?')
+        ->and($terminada->texto)->toStartWith('La promoción VERANO26 ya terminó');
+});
+
+it('con la flotilla sin habilitar, el código sigue el camino de siempre', function () {
+    promocionDeWhatsapp();
+    ConfiguracionTenant::establecer(ConfiguracionTenant::PROMOCIONES, 'No');
+    iaDevuelve(['intencion' => 'otra']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'PANDA04']);
+
+    expect($respuesta->texto)->not->toContain('PANDA04')
+        ->and(PromocionCliente::count())->toBe(0);
 });

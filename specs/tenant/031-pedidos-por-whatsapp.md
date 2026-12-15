@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
-| Versión | 1.3 |
-| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71) |
+| Versión | 1.4 |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044) |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -35,6 +35,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 - El regreso del paquete cuando el comprador no paga.
 - Avisos de estado al cliente.
 - Bandeja de conversaciones en el Panel, con respuesta básica del despachador.
+- *Versión 1.4 (D27):* códigos de promoción de envío gratis (RN-72 a RN-76; detalle en spec 044).
 
 **No incluye:**
 
@@ -74,6 +75,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D24 | Preguntas frecuentes (2026-12-14): la IA elige en la misma llamada cuál pregunta del archivo hizo el cliente y el bot contesta el texto fijo de esa respuesta; después retoma el pedido. Detalle en spec tenant/042 |
 | D25 | Seguimiento por enlace (2026-12-14, versión 1.2): el aviso de "repartidor asignado" de un pedido de WhatsApp sale como mensaje con el botón **Ver mi envío**, el enlace escrito y el enlace "Avísale a quien recibe". Ya no es texto simple y nunca lleva el teléfono del repartidor. Detalle en spec tenant/043 |
 | D26 | Pedidos programados (2026-12-15, versión 1.3): si el cliente dice para cuándo quiere el envío ("hoy a las 11", "mañana a las 4 de la tarde"), la IA lo extrae en la misma llamada y el pedido se crea programado, con las reglas de la app de clientes (spec 035, RN-28). Si no dice nada, el pedido es "lo antes posible": el bot no agrega la pregunta "¿para cuándo?". El límite es hoy o mañana y dentro de las 24 horas siguientes, porque los avisos de estado van como texto normal y solo salen con la ventana de 24 horas abierta (D19). Más allá harían falta plantillas aprobadas por Meta |
+| D27 | Promociones (2026-12-15, versión 1.4): el cliente escribe un código de envío gratis ("PANDA04") y sus envíos siguientes salen en $0 hasta gastar los de la promoción. El servidor reconoce el código por texto exacto antes de la IA; la IA nunca decide si hay código ni toca el precio. `importe_envio` sigue guardando la tarifa normal; lo gratis vive en la promoción. Detalle en spec tenant/044 |
 
 ## 4. Reglas del dinero
 
@@ -93,6 +95,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 - **RN-04.** Si no queda claro quién paga o cuánto, el bot pregunta. No supone.
 - **RN-05.** `pago_extra` no se usa aquí: es para cambios de destino (SPEC-022).
 - **RN-06.** El caso "quien envía paga el envío y al destinatario se le cobra un producto" no se admite en esta versión. El bot lo pasa a un despachador.
+- *Versión 1.4 (D27):* con una promoción de envío gratis, `importe_envio` sigue siendo la tarifa (RN-01) y el envío no se le cobra a quien lo pague en cualquiera de las tres modalidades. En un regreso, el vendedor devuelve el adelanto y paga la tarifa de regreso (sobre la tarifa normal), pero no el envío (D10 cambia solo para estos pedidos). Ver spec 044, RN-23.
 
 ### Lo que debe mostrar la app
 
@@ -289,6 +292,14 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 - "Quiero hablar con alguien" también pausa el bot 2 horas. Contestar desde la bandeja quita la marca; "Devolver al bot" quita la marca y la pausa.
 - Cada mensaje escrito desde el Panel guarda quién lo escribió.
 
+### Promociones (versión 1.4, D27)
+
+- **RN-72.** Solo con la flotilla habilitada por Moto Panda (spec 044, D-07). Sin eso, el bot no busca códigos.
+- **RN-73.** Después de BAJA/ALTA (RN-51) y antes de la IA, el servidor busca en el texto un código de promoción normalizado (mayúsculas, sin espacios ni signos). Si lo encuentra, lo activa para el teléfono y contesta con frase fija; el código se quita del texto que va a la IA. Si el mensaje dice "código", "cupón" o "promo" y no coincide ninguno, pide que lo vuelva a escribir (spec 044, RN-11 a RN-13).
+- **RN-74.** El resumen muestra el envío tachado, $0 y cuántos envíos gratis le quedan; si paga quien recibe, dice que va gratis para él (spec 044, §7).
+- **RN-75.** `confirmar()` aparta el envío gratis en la misma transacción que crea el pedido. Si ya no queda, no crea el pedido y vuelve al resumen con el precio normal (spec 044, RN-20).
+- **RN-76.** Las frases de promoción van en `FrasesBot`, con varias versiones al azar (D17).
+
 ## 7. Datos de Meta verificados
 
 Consultado el 2026-11-05.
@@ -406,6 +417,7 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 19. *(1.3)* Una hora que ya pasó, a menos de 30 minutos, fuera del horario de atención o a más de 24 horas no llega al resumen: el bot explica por qué y pide otra.
 20. *(1.3)* "En la tarde" hace que el bot pregunte la hora exacta.
 21. *(1.3)* El resumen y la respuesta con el folio dicen para cuándo quedó el envío.
+22. *(1.4)* "Tengo el código panda 04" activa la promoción; el resumen dice `~$45~ $0`; el pedido se crea con `importe_envio = 45` y un envío gratis apartado. El resto de criterios en spec 044, §12.
 
 ## 11. Pendientes del usuario
 

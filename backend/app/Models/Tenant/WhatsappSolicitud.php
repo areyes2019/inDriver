@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * La hoja del pedido que se arma por WhatsApp (spec tenant/031, D18).
  */
 #[Fillable([
-    'id_conversacion', 'estado', 'paso', 'destinatario_nombre', 'destinatario_telefono', 'descripcion_paquete',
+    'id_conversacion', 'estado', 'paso', 'id_promocion', 'destinatario_nombre', 'destinatario_telefono', 'descripcion_paquete',
     'fecha_servicio', 'hora_desde', 'pide_hora',
     'entrega_texto', 'entrega_direccion', 'entrega_lat', 'entrega_lng',
     'recogida_texto', 'recogida_direccion', 'recogida_lat', 'recogida_lng', 'id_direccion_ofrecida',

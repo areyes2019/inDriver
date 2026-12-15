@@ -254,6 +254,16 @@ const items = computed<ItemSidebar[]>(() => {
     icon: 'tabler:steering-wheel',
   })
   lista.push(solicitudesRegistro)
+
+  // spec tenant/044, D-07: solo si Moto Panda habilitó las promociones de la flotilla.
+  if (auth.usuario?.promociones) {
+    lista.push({
+      label: 'Promociones',
+      to: `/${slug.value}/panel/promociones`,
+      icon: 'tabler:gift',
+    })
+  }
+
   lista.push(tutoriales)
 
   return lista

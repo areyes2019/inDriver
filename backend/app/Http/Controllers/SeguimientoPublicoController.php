@@ -11,6 +11,7 @@ use App\Services\PedidoEstadoService;
 use App\Services\Seguimiento\SeguimientoEnlaceService;
 use App\Support\ColorConductor;
 use App\Support\MarcaFlotilla;
+use App\Support\PromocionDePedido;
 use App\Support\TelefonoMexicano;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -42,6 +43,8 @@ class SeguimientoPublicoController extends Controller
         return response()->json([
             'numero' => $pedido->numero_pedido,
             'estado' => $pedido->estado,
+            // spec tenant/044, §6.4 y spec 043, RN-09a: solo el código, nunca precios.
+            'promocion_codigo' => PromocionDePedido::para($pedido)['codigo'] ?? null,
             'terminado' => $terminado,
             'sin_repartidor' => $pedido->estado === 'CANCELADO'
                 && $pedido->cancelado_por === 'SISTEMA'

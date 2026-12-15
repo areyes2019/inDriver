@@ -8,6 +8,8 @@ use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorEstado;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoSeguimiento;
+use App\Models\Tenant\Promocion;
+use App\Models\Tenant\PromocionUso;
 use App\Models\Tenant\Usuario;
 use App\Services\Seguimiento\PosicionSeguimiento;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -254,4 +256,25 @@ it('avisa a la página abierta cuando el envío cambia de estado', function () {
     pasarA($pedido, 'EN_CAMINO');
 
     Event::assertDispatched(EnvioActualizado::class);
+});
+
+it('con envío gratis muestra el código de la promoción y ningún precio (spec 044, RN-09a)', function () {
+    $sinPromo = pasarA(envioDeWhatsapp(folio: 'PED-000013'), 'TOMADO', repartidorDePrueba());
+    $pedido = envioDeWhatsapp();
+    $promocion = Promocion::create([
+        'nombre' => 'Lanzamiento', 'codigo' => 'PANDA04', 'envios_por_cliente' => 3, 'tope_envios' => 50,
+        'fecha_inicio' => now()->toDateString(), 'fecha_fin' => now()->toDateString(), 'estado' => 'ACTIVA',
+    ]);
+    PromocionUso::create([
+        'id_promocion' => $promocion->id_promocion, 'id_pedido' => $pedido->id_pedido,
+        'telefono' => '+524619998877', 'importe_normal' => 50, 'estado' => 'APARTADO',
+    ]);
+    pasarA($pedido, 'TOMADO', Conductor::first());
+
+    abrirEnlace(PedidoSeguimiento::where('id_pedido', $pedido->id_pedido)->value('clave'))
+        ->assertOk()
+        ->assertJsonPath('promocion_codigo', 'PANDA04')
+        ->assertJsonMissingPath('importe_envio');
+    abrirEnlace(PedidoSeguimiento::where('id_pedido', $sinPromo->id_pedido)->value('clave'))
+        ->assertJsonPath('promocion_codigo', null);
 });

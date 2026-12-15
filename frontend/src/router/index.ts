@@ -242,6 +242,13 @@ const router = createRouter({
       meta: { requiresTenantAuth: true },
     },
     {
+      // spec tenant/044: promociones de envío gratis, solo AdminCliente y con la flotilla habilitada.
+      path: '/:slug/panel/promociones/:id?',
+      name: 'tenant-promociones',
+      component: () => import('../views/tenant/promociones/PromocionesView.vue'),
+      meta: { requiresTenantAuth: true },
+    },
+    {
       // spec tenant/038: una sola ruta con el número opcional, para que el menú la marque activa
       // también con un video abierto (`/tutoriales/04`).
       path: '/:slug/panel/tutoriales/:numero?',
@@ -315,7 +322,8 @@ router.beforeEach(async (to) => {
     if (
       (to.name === 'tenant-configuracion' ||
         to.name === 'tenant-reporte-pagos-conductores' ||
-        to.name === 'tenant-comisiones') &&
+        to.name === 'tenant-comisiones' ||
+        to.name === 'tenant-promociones') &&
       auth.usuario?.rol !== 'AdminCliente'
     ) {
       return { name: 'tenant-clientes-lista', params: { slug } }

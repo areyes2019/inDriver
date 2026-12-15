@@ -165,6 +165,15 @@ class Pedido extends Model
         return $this->hasOne(ComisionConductor::class, 'id_pedido', 'id_pedido');
     }
 
+    /**
+     * El envío gratis del pedido, si lo tiene y no se liberó (spec tenant/044, §8).
+     */
+    public function promocionUso(): HasOne
+    {
+        return $this->hasOne(PromocionUso::class, 'id_pedido', 'id_pedido')
+            ->whereIn('estado', PromocionUso::VIGENTES);
+    }
+
     public function posiciones(): HasMany
     {
         return $this->hasMany(ConductorPosicion::class, 'id_pedido', 'id_pedido');

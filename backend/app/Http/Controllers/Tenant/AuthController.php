@@ -154,6 +154,8 @@ class AuthController extends Controller
         $data['usar_despachadores'] = ConfiguracionTenant::obtener(ConfiguracionTenant::USAR_DESPACHADORES, 'No');
         // spec tenant/037 v1.1, D16: los formularios del Panel muestran la licencia deshabilitada.
         $data['pedir_licencia'] = AltaPerfilConductor::pideLicencia();
+        // spec tenant/044, D-07: el menú muestra Promociones solo si Moto Panda la habilitó.
+        $data['promociones'] = ConfiguracionTenant::promocionesHabilitadas();
 
         return $data;
     }

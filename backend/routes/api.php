@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\ConductorTenantController;
 use App\Http\Controllers\Admin\CreditoPaqueteController;
 use App\Http\Controllers\Admin\EspectadorController;
 use App\Http\Controllers\Admin\PaqueteViajeController;
+use App\Http\Controllers\Admin\PromocionesTenantController;
 use App\Http\Controllers\Admin\TenantController;
 use App\Http\Controllers\Cliente\AccesoController as ClienteAccesoController;
 use App\Http\Controllers\Cliente\CotizacionController as ClienteCotizacionController;
@@ -39,6 +40,7 @@ use App\Http\Controllers\Tenant\DespachadorController;
 use App\Http\Controllers\Tenant\DireccionClienteController;
 use App\Http\Controllers\Tenant\MarcaAppController;
 use App\Http\Controllers\Tenant\PedidoController;
+use App\Http\Controllers\Tenant\PromocionController;
 use App\Http\Controllers\Tenant\SaldoConductorController;
 use App\Http\Controllers\Tenant\SolicitudRegistroController;
 use App\Http\Controllers\Tenant\UsuarioController;
@@ -77,6 +79,8 @@ Route::prefix('admin')->group(function () {
             Route::get('/tenants/{tenant}', [TenantController::class, 'show']);
             Route::put('/tenants/{tenant}', [TenantController::class, 'update']);
             Route::patch('/tenants/{tenant}/estado', [TenantController::class, 'cambiarEstado']);
+            // spec tenant/044, D-07: Moto Panda habilita las promociones por flotilla.
+            Route::patch('/tenants/{tenant}/promociones', [PromocionesTenantController::class, 'update']);
             Route::delete('/tenants/{tenant}', [TenantController::class, 'destroy']);
 
             Route::get('/paquetes-viajes', [PaqueteViajeController::class, 'index']);
@@ -189,6 +193,15 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
             Route::get('/comisiones/resumen', [ComisionController::class, 'resumen']);
             Route::get('/conductores/{conductor}/comisiones', [ComisionController::class, 'conductor']);
             Route::post('/conductores/{conductor}/liquidaciones', [ComisionController::class, 'liquidar']);
+
+            // spec tenant/044: promociones de envío gratis, si Moto Panda habilitó la flotilla.
+            Route::get('/promociones', [PromocionController::class, 'index']);
+            Route::post('/promociones', [PromocionController::class, 'store']);
+            Route::get('/promociones/{promocion}', [PromocionController::class, 'show']);
+            Route::put('/promociones/{promocion}', [PromocionController::class, 'update']);
+            Route::patch('/promociones/{promocion}/estado', [PromocionController::class, 'cambiarEstado']);
+            Route::get('/promociones/{promocion}/conductores/{conductor}', [PromocionController::class, 'conductor']);
+            Route::post('/promociones/{promocion}/conductores/{conductor}/pagos', [PromocionController::class, 'pagar']);
 
             Route::post('/clientes', [ClienteController::class, 'store']);
             Route::put('/clientes/{cliente}', [ClienteController::class, 'update']);

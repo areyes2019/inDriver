@@ -196,6 +196,31 @@ class FrasesBot
         'solo_texto' => [
             'Por ahora solo leo mensajes de texto y ubicaciones. ¿Me lo escribes, porfa?',
         ],
+        // spec tenant/044, §7.
+        'promo_activada' => [
+            '¡Listo! Tu código {codigo} te da {gratis}. {quedan} 🎁',
+            '¡Código {codigo} activado! 🎁 Te da {gratis}. {quedan}.',
+        ],
+        'promo_ya_activada' => [
+            'Tu código {codigo} ya está activo. {quedan_largo} 🎁',
+            'Ya tienes activo tu código {codigo}. {quedan_largo} 🎁',
+        ],
+        'promo_agotada_cliente' => [
+            'Ya usaste tus {gratis} de {codigo}. ¡Gracias por usarlos!',
+            'Tus {gratis} de {codigo} ya se usaron. ¡Gracias por aprovecharlos!',
+        ],
+        'promo_terminada' => [
+            'La promoción {codigo} ya terminó, pero con gusto te llevamos tu envío a su precio normal.',
+            'Esa promoción ({codigo}) ya no está vigente, pero con gusto te llevamos tu envío a su precio normal.',
+        ],
+        'promo_no_encontrada' => [
+            'No encontré ese código. ¿Me lo escribes de nuevo?',
+            'Ese código no me aparece. ¿Me lo vuelves a escribir?',
+        ],
+        'promo_se_acabo_al_confirmar' => [
+            'La promoción {codigo} se acaba de terminar, así que tu envío va a su precio normal. Te dejo el resumen:',
+            'Uy, la promoción {codigo} se acaba de terminar y tu envío va a su precio normal. Este es el resumen:',
+        ],
         'resumen_avisos' => [
             'Te aviso por aquí cómo va tu envío. Si no quieres avisos, escribe BAJA.',
         ],

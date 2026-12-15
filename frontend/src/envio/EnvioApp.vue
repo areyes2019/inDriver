@@ -177,7 +177,8 @@ function moverMoto(posicion: Coordenada): void {
   }
 
   // RN-13 (1.2): dos posiciones seguidas fuera de la ruta; un salto del GPS no basta.
-  if (desvio.registrar(MapService.trimRoute(ID, 'ruta', posicion) === 'FUERA_DEL_TRAZO')) avisarSiSeDesvio()
+  if (desvio.registrar(MapService.trimRoute(ID, 'ruta', posicion) === 'FUERA_DEL_TRAZO'))
+    avisarSiSeDesvio()
   calcularMinutos()
 }
 
@@ -355,6 +356,11 @@ watch(caido, (si) => {
             <dd class="truncate text-right">{{ envio.entrega.direccion }}</dd>
           </div>
         </dl>
+
+        <!-- spec tenant/044, §6.4 -->
+        <p v-if="envio.promocionCodigo" class="mt-4 text-sm font-semibold text-exito">
+          🎁 Envío gratis con {{ envio.promocionCodigo }}
+        </p>
       </section>
     </template>
   </main>

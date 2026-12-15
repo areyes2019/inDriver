@@ -6,6 +6,7 @@ import http from '@/lib/http'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
+import UiToggle from '@/components/ui/UiToggle.vue'
 import UiCiudadAutocomplete from '@/components/ui/UiCiudadAutocomplete.vue'
 import ConductoresTenant from '@/components/admin/ConductoresTenant.vue'
 import type { ResolvedCity } from '@/services/maps/types'
@@ -25,6 +26,8 @@ interface Tenant {
   url_app_clientes: string
   codigo_registro: string | null
   app_clientes_prendida: boolean | null
+  /** spec tenant/044, D-07: `null` si no se pudo leer la base de la flotilla. */
+  promociones_habilitadas: boolean | null
 }
 
 interface PaqueteViaje {
@@ -79,6 +82,28 @@ async function fetchTenant() {
     error.value = 'No se pudo cargar el tenant.'
   } finally {
     loading.value = false
+  }
+}
+
+// --- Promociones (spec tenant/044, D-07) ---
+
+const guardandoPromociones = ref(false)
+const errorPromociones = ref('')
+
+async function cambiarPromociones(habilitado: boolean) {
+  if (!tenant.value) return
+  const anterior = tenant.value.promociones_habilitadas
+  tenant.value.promociones_habilitadas = habilitado
+  guardandoPromociones.value = true
+  errorPromociones.value = ''
+
+  try {
+    await http.patch(`/admin/tenants/${tenant.value.id_tenant}/promociones`, { habilitado })
+  } catch {
+    tenant.value.promociones_habilitadas = anterior
+    errorPromociones.value = 'No se pudo cambiar. Intenta de nuevo.'
+  } finally {
+    guardandoPromociones.value = false
   }
 }
 
@@ -363,6 +388,24 @@ async function onAcreditarPaquete() {
           {{ errorEspectador }}
         </p>
       </div>
+    </UiCard>
+
+    <UiCard v-if="tenant" title="Promociones" class="mt-6">
+      <div class="flex items-center justify-between gap-4">
+        <p class="text-sm text-body">
+          Habilita la pantalla de Promociones de esta flotilla: envíos gratis con código por
+          WhatsApp. Mientras esté apagado, la flotilla no la ve y el bot ignora los códigos.
+        </p>
+        <UiToggle
+          :model-value="tenant.promociones_habilitadas === true"
+          :disabled="guardandoPromociones || tenant.promociones_habilitadas === null"
+          aria-label="Promociones habilitadas"
+          @update:model-value="cambiarPromociones"
+        />
+      </div>
+      <p v-if="errorPromociones" role="alert" class="mt-2 text-sm text-red-600">
+        {{ errorPromociones }}
+      </p>
     </UiCard>
 
     <ConductoresTenant v-if="tenant" :id-tenant="tenant.id_tenant" class="mt-6" />

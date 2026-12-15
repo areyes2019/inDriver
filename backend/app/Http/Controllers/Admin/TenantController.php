@@ -39,6 +39,7 @@ class TenantController extends Controller
     public function show(Tenant $tenant): JsonResponse
     {
         $appClientesPrendida = null;
+        $promocionesHabilitadas = null;
 
         tenancy()->initialize($tenant);
 
@@ -47,6 +48,7 @@ class TenantController extends Controller
 
             try {
                 $appClientesPrendida = ConfiguracionTenant::appClientesPrendida();
+                $promocionesHabilitadas = ConfiguracionTenant::promocionesHabilitadas();
             } catch (\Throwable $e) {
                 Log::warning('No se pudo leer si el tenant tiene prendida la app de clientes.', [
                     'id_tenant' => $tenant->id_tenant,
@@ -62,6 +64,8 @@ class TenantController extends Controller
             'url_panel' => UrlPanelTenant::login($tenant->slug),
             'url_app_clientes' => UrlAppClientesTenant::inicio($tenant->slug),
             'app_clientes_prendida' => $appClientesPrendida,
+            // spec tenant/044, D-07.
+            'promociones_habilitadas' => $promocionesHabilitadas,
         ]);
     }
 
