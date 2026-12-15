@@ -11,6 +11,7 @@ import { estaBuscando, mensajeDe } from '../pide/lib/estados'
 import { minutosRestantes } from '../pide/lib/geo'
 import { avisarDesvio, NoDisponible, pedirEnvio, urlApi, type Envio, type Flotilla } from './api'
 import { enlaceWhatsapp, leerDireccion } from './lib/enlaces'
+import { crearContadorDeDesvio } from './lib/desvio'
 import { escucharEnvio } from './tiempoReal'
 
 /**
@@ -20,8 +21,8 @@ import { escucharEnvio } from './tiempoReal'
  */
 const ID = 'mapa-envio'
 const RESPALDO_MS = 15_000
-/** RN-13: el servidor solo recalcula una vez por minuto; avisar más seguido no sirve de nada. */
-const ENTRE_AVISOS_DE_DESVIO_MS = 60_000
+/** RN-13: el servidor recalcula a lo más cada 30 segundos; avisar más seguido no sirve de nada. */
+const ENTRE_AVISOS_DE_DESVIO_MS = 30_000
 
 const direccion = leerDireccion(window.location.pathname)
 const envio = ref<Envio | null>(null)
@@ -34,6 +35,7 @@ const minutos = ref<number | null>(null)
 let rutaDibujada = ''
 let motoPuesta = false
 let ultimoAvisoDeDesvio = 0
+const desvio = crearContadorDeDesvio()
 let dejarDeEscuchar: (() => void) | null = null
 let respaldo: ReturnType<typeof setInterval> | null = null
 
@@ -148,6 +150,7 @@ function dibujarRuta(): void {
   if (huella === rutaDibujada || trazo.length < 2) return
 
   rutaDibujada = huella
+  desvio.reiniciar()
   MapService.drawPath(ID, 'ruta', trazo, {
     color: '#6D28D9',
     estilo: e.tramo === 'RECOGIDA' ? 'GUIONES' : 'SOLIDO',
@@ -173,7 +176,8 @@ function moverMoto(posicion: Coordenada): void {
     MapService.updateMarker(ID, 'moto', posicion)
   }
 
-  if (MapService.trimRoute(ID, 'ruta', posicion) === 'FUERA_DEL_TRAZO') avisarSiSeDesvio()
+  // RN-13 (1.2): dos posiciones seguidas fuera de la ruta; un salto del GPS no basta.
+  if (desvio.registrar(MapService.trimRoute(ID, 'ruta', posicion) === 'FUERA_DEL_TRAZO')) avisarSiSeDesvio()
   calcularMinutos()
 }
 

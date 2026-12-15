@@ -193,7 +193,7 @@ it('al terminar solo muestra el estado, y a los 30 minutos responde igual que un
         ->and($vencido->json('message'))->toBe('Este seguimiento ya no está disponible.');
 });
 
-it('recalcula solo si la moto se desvió, una vez por minuto y hasta diez veces', function () {
+it('recalcula solo si la moto se desvió, una vez cada 30 segundos y hasta veinte veces', function () {
     $conductor = repartidorDePrueba();
     $pedido = pasarA(envioDeWhatsapp(), 'TOMADO', $conductor);
     $clave = PedidoSeguimiento::sole()->clave;
@@ -202,13 +202,14 @@ it('recalcula solo si la moto se desvió, una vez por minuto y hasta diez veces'
     // Sobre la ruta: no se pide otra.
     abrirEnlace($clave, 'postJson', '/recalcular')->assertOk()->assertJsonPath('recalculada', false);
 
-    // Lejos de la ruta: sí, pero no dos veces en el mismo minuto.
+    // Lejos de la ruta: sí, pero no dos veces en menos de 30 segundos.
     $conductor->estadoActual->update(['ultima_latitud' => 20.52, 'ultima_longitud' => -100.81]);
     abrirEnlace($clave, 'postJson', '/recalcular')->assertJsonPath('recalculada', true);
+    $this->travel(20)->seconds();
     abrirEnlace($clave, 'postJson', '/recalcular')->assertJsonPath('recalculada', false);
 
-    PedidoSeguimiento::sole()->update(['recalculos' => 10]);
-    $this->travel(2)->minutes();
+    PedidoSeguimiento::sole()->update(['recalculos' => 20]);
+    $this->travel(1)->minutes();
     abrirEnlace($clave, 'postJson', '/recalcular')->assertJsonPath('recalculada', false);
 
     Http::assertSentCount(2);

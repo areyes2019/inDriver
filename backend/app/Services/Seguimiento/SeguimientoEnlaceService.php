@@ -25,12 +25,12 @@ class SeguimientoEnlaceService
     /** D-04. */
     public const MINUTOS_TRAS_TERMINAR = 30;
 
-    /** RN-13. */
-    public const METROS_DE_DESVIO = 200;
+    /** RN-13 (1.2, D-14): la línea sigue pronto al repartidor cuando toma otro camino. */
+    public const METROS_DE_DESVIO = 80;
 
-    public const SEGUNDOS_ENTRE_RECALCULOS = 60;
+    public const SEGUNDOS_ENTRE_RECALCULOS = 30;
 
-    public const MAX_RECALCULOS = 10;
+    public const MAX_RECALCULOS = 20;
 
     /** RN-06: estados en los que se comparten el teléfono y la posición del repartidor. */
     public const ESTADOS_CON_REPARTIDOR = ['TOMADO', 'ARRIBADO', 'EN_CAMINO', 'ARRIBADO_A_ENTREGA', 'EN_REGRESO'];

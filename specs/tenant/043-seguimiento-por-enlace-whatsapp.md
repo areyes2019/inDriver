@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-043 |
 | Módulo | Pedidos / Canal WhatsApp: seguimiento en el navegador |
-| Versión | 1.1 |
-| Estado | Aprobada el 2026-12-14. Implementada el 2026-12-15 (ver §18). 1.1 del 2026-12-15: RN-20 contesta los pedidos programados (spec 031, D26) |
+| Versión | 1.2 |
+| Estado | Aprobada el 2026-12-14. Implementada el 2026-12-15 (ver §18). 1.1 del 2026-12-15: RN-20 contesta los pedidos programados (spec 031, D26). 1.2 del 2026-12-15: la ruta se redibuja antes cuando el repartidor cambia de camino (D-14, RN-13) |
 | Depende de | SPEC tenant/031 (pedidos por WhatsApp; D19, RN-11, RN-47, RN-48, RN-51, RN-52), SPEC tenant/035 (app de clientes; RN-40, RN-42, RN-43), SPEC tenant/042 (preguntas frecuentes), SPEC tenant/026 (`SeguimientoEnvio`), SPEC tenant/028 (microservicio GPS), SPEC tenant/033 (globo con iniciales), SPEC tenant/041 (D-52 términos de Google, D-54 lada 52 en `wa.me`) |
 | Reemplaza | — |
 
@@ -68,6 +68,7 @@ aviso trae un segundo enlace para mandarle los datos del envío a quien recibe.
 | D-11 | Página aparte y pequeña, no la app de clientes. No pide registro ni muestra "Instalar". Funciona aunque la app de clientes de la flotilla esté apagada |
 | D-12 | La tarjeta del repartidor nunca tapa el logotipo ni el enlace de condiciones de Google del mapa (como D-52 en la 041) |
 | D-13 | Si el cliente escribió BAJA, el aviso no sale y tampoco el enlace. "¿Dónde va mi envío?" sí lo contesta, porque el cliente lo pidió |
+| D-14 | *(1.2)* Cuando el repartidor toma otro camino, la línea de la ruta cambia pronto al camino nuevo. Se ajusta el recálculo del servidor (RN-13): 80 m en vez de 200, 30 s en vez de 1 minuto, hasta 20 por pedido en vez de 10, y dos posiciones seguidas fuera de la ruta. Se eligió sobre mandar la ruta del Navigation SDK desde la app del repartidor (041): esa sería exacta y sin costo con Google, pero pide versión nueva en Play y solo sirve a quien tiene el mapa integrado. Queda como mejora posible |
 
 ## 5. Actores y permisos
 
@@ -189,9 +190,13 @@ minuto).
 - **RN-12.** El servidor pide la ruta a Google (con `RutaService`) al pasar a `TOMADO` (hacia la
   recogida), a `EN_CAMINO` (hacia la entrega) y a `EN_REGRESO` (de vuelta a la recogida), y la
   guarda en `pedido_seguimientos`. Todos los que abren el enlace reciben esa misma ruta.
-- **RN-13.** Solo se vuelve a pedir si la moto está a más de 200 metros de la ruta guardada, pasó
-  al menos 1 minuto desde la última y el pedido lleva menos de 10. La página puede avisar
-  (`recalcular`), pero quien decide es el servidor, con la última posición que él tiene.
+- **RN-13.** *(1.2, D-14)* Solo se vuelve a pedir si la moto está a más de **80 metros** de la ruta
+  guardada, pasaron al menos **30 segundos** desde la última y el pedido lleva menos de **20**. La
+  página avisa (`recalcular`) solo cuando **dos posiciones seguidas** quedan fuera de la ruta (un
+  salto del GPS no basta), pero quien decide es el servidor, con la última posición que él tiene.
+  Con la ruta nueva se recalcula también el tiempo aproximado (RN-08).
+  - *Versión 1.0:* más de 200 metros, 1 minuto entre recálculos, tope de 10 por pedido y un solo
+    aviso de la página.
 - **RN-14.** Si Google no responde, se dibuja una línea recta y no se muestra el tiempo; se
   reintenta con el siguiente cambio de tramo o desvío.
 - **RN-15.** Las posiciones nuevas solo mueven el marcador; el mapa no se vuelve a cargar.
@@ -253,8 +258,9 @@ minuto).
 7. Al entregarse, la página muestra solo "Entregado"; a los 30 minutos, "Este seguimiento ya no
    está disponible". Una clave inventada muestra lo mismo.
 8. Diez personas abriendo el mismo enlace no generan más rutas a Google que una.
-9. Un desvío de más de 200 m recalcula la ruta una vez por minuto como máximo y 10 veces por pedido
-   como máximo.
+9. *(1.2)* Si el repartidor se sale más de 80 m de la ruta en dos posiciones seguidas, la línea se
+   redibuja por el camino nuevo, con el tiempo aproximado al día; como máximo una vez cada 30
+   segundos y 20 veces por pedido. Una sola posición fuera (salto del GPS) no la cambia.
 10. "Avísale a..." abre el chat con quien recibe y el mensaje ya escrito con folio, repartidor y
     enlace.
 11. Con BAJA, el aviso no sale; "¿dónde va mi envío?" sí devuelve el enlace.
@@ -267,7 +273,9 @@ minuto).
 - `SeguimientoEnlaceTest`: creación solo en WhatsApp, clave única, vencimiento a los 30 minutos,
   clave vencida e inexistente responden igual, teléfono y posición solo en estados permitidos.
 - `SeguimientoRutaTest`: una ruta por tramo, reglas de recálculo y tope, línea recta si Google
-  falla (Google simulado).
+  falla (Google simulado). *(1.2)* 80 m, 30 s y tope de 20.
+- *(1.2)* En la página: una posición fuera de la ruta no avisa; dos seguidas sí; volver a la ruta
+  reinicia la cuenta.
 - En `WhatsappAvisosTest`: el aviso de asignado con `cta_url`, sin teléfono del repartidor, con y
   sin "Avísale a...", respetando BAJA y la ventana de 24 horas.
 - En `WhatsappAsistenteTest`: los cuatro casos de RN-20.
@@ -287,7 +295,8 @@ minuto).
 - **Enlace reenviado de más.** Quien lo tenga ve el nombre y el teléfono del repartidor mientras
   dura el envío. Es aceptado (D-02); se limita a los estados activos y vence a los 30 minutos.
 - **Costo de Google.** Cada apertura carga un mapa. Las rutas quedan acotadas por RN-12 y RN-13,
-  pero las cargas de mapa crecen con las aperturas.
+  pero las cargas de mapa crecen con las aperturas. *(1.2)* Con el tope de 20, un pedido puede
+  pedir hasta 3 rutas de tramo más 20 recálculos; en la práctica muchos menos.
 - **WhatsApp no muestra el botón** en versiones muy viejas de la app. Por eso el enlace va también
   escrito en el texto.
 
@@ -340,3 +349,7 @@ minuto).
   nginx sirve `/envio/` con `envio.html` (`deploy/vps/nginx-motopanda.mx.conf`).
 - Pruebas: `tests/Feature/SeguimientoEnlaceTest.php`, `WhatsappAvisosTest` (aviso con enlace),
   `WhatsappAsistenteTest` (RN-20) y `frontend/src/envio/lib/__tests__/enlaces.test.ts`.
+- *(1.2)* RN-13: constantes de `SeguimientoEnlaceService` (80 m, 30 s, 20). La cuenta de posiciones
+  seguidas fuera de la ruta está en `frontend/src/envio/lib/desvio.ts` y se reinicia cada vez que
+  se dibuja una ruta nueva; la página avisa a lo más cada 30 s. Pruebas: `SeguimientoEnlaceTest`
+  y `frontend/src/envio/lib/__tests__/desvio.test.ts`.
