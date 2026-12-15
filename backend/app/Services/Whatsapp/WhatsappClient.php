@@ -66,6 +66,34 @@ class WhatsappClient
     }
 
     /**
+     * Un mensaje con un botón que abre un enlace (spec tenant/043, §7). Meta admite uno solo por
+     * mensaje, con hasta 20 caracteres en el botón; el enlace también va escrito en el texto, por si
+     * el WhatsApp del cliente no muestra el botón.
+     *
+     * @return string El id que Meta le asignó al mensaje.
+     *
+     * @throws RequestException si Meta rechaza el envío o no responde.
+     * @throws RuntimeException si Meta acepta el envío sin devolver un id.
+     */
+    public function enviarEnlace(WhatsappNumero $numero, WhatsappConversacion $conversacion, string $texto, string $tituloBoton, string $url): string
+    {
+        return $this->enviar($numero, $conversacion, [
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'cta_url',
+                'body' => ['text' => $texto],
+                'action' => [
+                    'name' => 'cta_url',
+                    'parameters' => [
+                        'display_text' => mb_substr($tituloBoton, 0, self::MAX_TITULO_BOTON),
+                        'url' => $url,
+                    ],
+                ],
+            ],
+        ]);
+    }
+
+    /**
      * Marca el mensaje del cliente como leído y le muestra "escribiendo…" mientras se arma la
      * respuesta. Meta quita el indicador al llegar la respuesta o a los 25 segundos.
      *

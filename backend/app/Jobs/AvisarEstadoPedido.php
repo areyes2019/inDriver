@@ -11,6 +11,7 @@ use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Models\WhatsappNumero;
+use App\Services\Seguimiento\SeguimientoEnlaceService;
 use App\Services\Whatsapp\FrasesBot;
 use App\Services\Whatsapp\PlantillasWhatsapp;
 use App\Services\Whatsapp\WhatsappClient;
@@ -124,6 +125,12 @@ class AvisarEstadoPedido implements ShouldQueue
             return;
         }
 
+        if ($momento === 'asignado') {
+            $this->avisarAsignadoConEnlace($cliente, $frases, $numero, $pedido, $conversacion);
+
+            return;
+        }
+
         $texto = $frases->decir("aviso_{$momento}", [
             'folio' => $pedido->numero_pedido,
             'repartidor' => $this->nombreRepartidor($pedido),
@@ -133,6 +140,38 @@ class AvisarEstadoPedido implements ShouldQueue
         ]);
 
         $wamid = $this->enviar($pedido, $momento, fn () => $cliente->enviarTexto($numero, $conversacion, $texto));
+
+        if ($wamid !== null) {
+            $this->guardarEnConversacion($conversacion, $wamid, $texto);
+        }
+    }
+
+    /**
+     * spec tenant/043, §7 y RN-17: el aviso de repartidor asignado lleva el enlace de seguimiento,
+     * con el botón "Ver mi envío", y la línea para avisarle a quien recibe (RN-18). Nunca el
+     * teléfono del repartidor (D-06).
+     */
+    private function avisarAsignadoConEnlace(WhatsappClient $cliente, FrasesBot $frases, WhatsappNumero $numero, Pedido $pedido, WhatsappConversacion $conversacion): void
+    {
+        $seguimientos = app(SeguimientoEnlaceService::class);
+        $clave = $seguimientos->asegurar($pedido)->clave;
+        $slug = (string) $this->tenant->slug;
+        $enlace = $seguimientos->url($slug, $clave);
+
+        $texto = $frases->decir('aviso_asignado', [
+            'folio' => $pedido->numero_pedido,
+            'repartidor' => $this->nombreRepartidor($pedido),
+            'enlace' => $enlace,
+        ]);
+
+        if ($seguimientos->telefonoDeQuienRecibe($pedido) !== null) {
+            $texto .= "\n\n".$frases->decir('avisale_a', [
+                'destinatario' => trim((string) $pedido->nombre_solicitante) ?: 'quien recibe',
+                'enlace' => $seguimientos->urlAvisar($slug, $clave),
+            ]);
+        }
+
+        $wamid = $this->enviar($pedido, 'asignado', fn () => $cliente->enviarEnlace($numero, $conversacion, $texto, 'Ver mi envío', $enlace));
 
         if ($wamid !== null) {
             $this->guardarEnConversacion($conversacion, $wamid, $texto);

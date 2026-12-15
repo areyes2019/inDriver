@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-042 |
 | Módulo | Pedidos / Canal WhatsApp: respuestas a preguntas frecuentes |
-| Versión | 1.0 |
-| Estado | Aprobada el 2026-12-14. Sin implementar |
+| Versión | 1.1 |
+| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043) |
 | Depende de | SPEC tenant/031 (pedidos por WhatsApp; D17, D23, RN-22 a RN-24, RN-61 a RN-63) |
 | Reemplaza | — |
 
@@ -49,6 +49,7 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 | D-03 | La elección va en la misma llamada de la extracción (spec 031, RN-22): sin costo ni demora extra |
 | D-04 | Una pregunta que no está en el archivo no se inventa: el bot dice que no tiene esa información y da el teléfono de la flotilla o la opción de hablar con una persona |
 | D-05 | Spec aparte de la 031 porque esa ya es muy larga; la 031 la referencia en su D24 |
+| D-06 | Versión 1.1 (2026-12-14): la pregunta `donde_va_mi_envio` ("¿dónde va mi envío?") es la única cuya respuesta no sale del archivo: la arma el servidor con el enlace de seguimiento del pedido activo. Detalle en spec tenant/043, RN-20 |
 
 ## 5. Actores y permisos
 
@@ -68,6 +69,7 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 - **RN-07.** Si la IA marca la intención `pregunta_no_frecuente` (una duda sobre el servicio que no está en el archivo), el bot dice que no tiene esa información y da el contacto de la flotilla; no pausa el bot ni marca la conversación. Si el cliente pide una persona, aplica spec 031, RN-59.
 - **RN-08.** La respuesta del archivo nunca reemplaza el resumen con botones: con el pedido en confirmación, se contesta la duda y se recuerdan los botones (spec 031, `pulsa_boton`).
 - **RN-09.** La reacción corta de spec 031 (D23) puede ir antes de la respuesta, con sus mismos límites (RN-61).
+- **RN-10.** *(Versión 1.1)* `donde_va_mi_envio` está en el archivo con sus ejemplos para que la IA la reconozca, pero su `respuesta` queda vacía: la contesta el servidor según la spec 043, RN-20 (enlace del pedido activo, "todavía buscamos repartidor", sin envíos o varios enlaces). Se contesta aunque el cliente haya escrito BAJA. Después aplica RN-04.
 
 ## 7. Cambios en archivos
 

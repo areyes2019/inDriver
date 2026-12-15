@@ -17,6 +17,7 @@ use App\Http\Controllers\Cliente\PedidoController as ClientePedidoController;
 use App\Http\Controllers\Cliente\PerfilController as ClientePerfilController;
 use App\Http\Controllers\ContactoController;
 use App\Http\Controllers\FlotillaCodigoController;
+use App\Http\Controllers\SeguimientoPublicoController;
 use App\Http\Controllers\Tenant\AuthController as TenantAuthController;
 use App\Http\Controllers\Tenant\ClienteController;
 use App\Http\Controllers\Tenant\CodigoRegistroController;
@@ -101,6 +102,13 @@ Route::prefix('admin')->group(function () {
 });
 
 Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
+    // Enlace de seguimiento de los pedidos de WhatsApp (spec tenant/043, §9): público, sin sesión.
+    Route::prefix('envio/{clave}')->group(function () {
+        Route::get('/', [SeguimientoPublicoController::class, 'show'])->middleware('throttle:envio-publico');
+        Route::get('/avisar', [SeguimientoPublicoController::class, 'avisar'])->middleware('throttle:envio-publico');
+        Route::post('/recalcular', [SeguimientoPublicoController::class, 'recalcular'])->middleware('throttle:envio-recalcular');
+    });
+
     Route::post('/login', [TenantAuthController::class, 'login'])->middleware('throttle:tenant-login');
     Route::post('/forgot-password', [TenantAuthController::class, 'forgotPassword']);
     Route::post('/reset-password', [TenantAuthController::class, 'resetPassword']);

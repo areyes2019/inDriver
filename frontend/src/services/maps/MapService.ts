@@ -57,6 +57,19 @@ class MapService {
     return this.provider.drawRoute(containerId, routeId, points, options)
   }
 
+  /**
+   * Dibuja una ruta que ya viene calculada, sin consultar Directions (spec tenant/043, RN-12: la pide
+   * el servidor una vez y la comparten todos los que abren el enlace). Con dos puntos es una recta.
+   */
+  drawPath(
+    containerId: string,
+    routeId: string,
+    path: LatLngLike[],
+    options: RouteOptions = {},
+  ): void {
+    this.provider.drawPath(containerId, routeId, path, options)
+  }
+
   /** Acorta la línea hasta donde va el conductor, sin consultar Directions (spec tenant/026, RN-23). */
   trimRoute(containerId: string, routeId: string, position: LatLngLike): ResultadoRecorte {
     return this.provider.trimRoute(containerId, routeId, position)

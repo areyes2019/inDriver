@@ -8,6 +8,7 @@ use App\Models\Tenant as TenantModel;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\WhatsappNumero;
 use App\Services\Whatsapp\ConversacionWhatsappService;
+use App\Services\Whatsapp\RespuestaBot;
 use App\Services\Whatsapp\WhatsappClient;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -116,9 +117,11 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
             return;
         }
 
-        $wamid = $respuesta->botones === []
-            ? $cliente->enviarTexto($numero, $mensaje->conversacion, $respuesta->texto)
-            : $cliente->enviarBotones($numero, $mensaje->conversacion, $respuesta->texto, $respuesta->botones);
+        $wamid = match (true) {
+            $respuesta->botones !== [] => $cliente->enviarBotones($numero, $mensaje->conversacion, $respuesta->texto, $respuesta->botones),
+            $respuesta->enlace !== null => $cliente->enviarEnlace($numero, $mensaje->conversacion, $respuesta->texto, RespuestaBot::TITULO_ENLACE, $respuesta->enlace),
+            default => $cliente->enviarTexto($numero, $mensaje->conversacion, $respuesta->texto),
+        };
 
         $mensaje->update(['respondido_en' => now()]);
 
@@ -126,7 +129,7 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
             'id_conversacion' => $mensaje->id_conversacion,
             'wamid' => $wamid,
             'direccion' => WhatsappMensaje::SALIENTE,
-            'tipo' => $respuesta->botones === [] ? 'text' : 'interactive',
+            'tipo' => $respuesta->botones === [] && $respuesta->enlace === null ? 'text' : 'interactive',
             'texto' => $respuesta->texto,
             'enviado_en' => now(),
         ]);

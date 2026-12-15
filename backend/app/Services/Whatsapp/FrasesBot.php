@@ -184,9 +184,27 @@ class FrasesBot
         ],
 
         // Avisos de estado (RN-47).
+        // spec tenant/043, §7 y D-06: sin el teléfono del repartidor; se le contacta desde el mapa.
         'aviso_asignado' => [
-            '🏍️ ¡Ya tenemos moto! {repartidor} va por el paquete de tu envío {folio}.',
-            '🏍️ {repartidor} ya va por el paquete de tu envío {folio}.',
+            "🏍️ ¡Ya tenemos moto! {repartidor} va por el paquete de tu envío {folio}.\nSíguelo en el mapa; desde ahí puedes llamarle o escribirle.\n{enlace}",
+            "🏍️ {repartidor} ya va por el paquete de tu envío {folio}.\nMíralo en el mapa y, si lo necesitas, llámale o escríbele desde ahí.\n{enlace}",
+        ],
+        'avisale_a' => [
+            '📲 Avísale a {destinatario}: {enlace}',
+            '📲 Mándale los datos a {destinatario}: {enlace}',
+        ],
+        // spec tenant/043, RN-20: "¿dónde va mi envío?".
+        'donde_va_enlace' => [
+            'Tu envío {folio} lo puedes seguir aquí, en el mapa: {enlace}',
+            'Aquí ves dónde va tu envío {folio}: {enlace}',
+        ],
+        'donde_va_buscando' => [
+            'Todavía estamos buscando repartidor para tu envío {folio}; te mando el enlace en cuanto lo tengamos.',
+            'Tu envío {folio} aún espera repartidor. En cuanto alguien lo tome te mando el enlace para seguirlo.',
+        ],
+        'donde_va_sin_envios' => [
+            'Por ahora no tienes envíos en curso.',
+            'No veo envíos tuyos en camino en este momento.',
         ],
         'aviso_en_camino' => [
             '📦 Tu envío {folio} ya va en camino con {destinatario}.',

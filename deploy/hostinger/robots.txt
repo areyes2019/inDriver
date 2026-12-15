@@ -15,6 +15,7 @@ Disallow: /sanctum/
 Disallow: /app/
 Disallow: /gps/
 Disallow: /pide/
+Disallow: /envio/
 Disallow: /t/
 Disallow: /*/panel
 Disallow: /*/login

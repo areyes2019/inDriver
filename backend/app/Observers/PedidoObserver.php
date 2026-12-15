@@ -9,6 +9,7 @@ use App\Models\Tenant\Conductor;
 use App\Models\Tenant\Pedido;
 use App\Services\OfertaPedidoService;
 use App\Services\PedidoEstadoService;
+use App\Services\Seguimiento\SeguimientoEnlaceService;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -33,6 +34,8 @@ class PedidoObserver
     public function saved(Pedido $pedido): void
     {
         $this->soltarAvisosDiferidos($pedido);
+        // Antes del aviso: el de "repartidor asignado" ya lleva el enlace (spec tenant/043).
+        $this->actualizarSeguimiento($pedido);
         $this->avisarPorWhatsapp($pedido);
 
         if (! $pedido->wasChanged('estado') || $pedido->id_conductor === null) {
@@ -57,6 +60,27 @@ class PedidoObserver
             Log::warning('No se pudo reactivar la cola tras cerrar el envío.', [
                 'id_pedido' => $pedido->id_pedido,
                 'id_conductor' => $pedido->id_conductor,
+                'estado' => $pedido->estado,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * spec tenant/043: el enlace de seguimiento de los pedidos de WhatsApp. Igual que los demás
+     * avisos, que falle no puede tumbar la transición ya guardada.
+     */
+    private function actualizarSeguimiento(Pedido $pedido): void
+    {
+        if (! $pedido->wasChanged('estado')) {
+            return;
+        }
+
+        try {
+            app(SeguimientoEnlaceService::class)->alCambiarEstado($pedido);
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo actualizar el enlace de seguimiento.', [
+                'id_pedido' => $pedido->id_pedido,
                 'estado' => $pedido->estado,
                 'error' => $e->getMessage(),
             ]);

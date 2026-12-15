@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-035 |
 | Módulo | Pedidos / Canal App de clientes |
-| Versión | 1.5 |
-| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28; 1.5: instalar se puede siempre, también con la app apagada, 2026-12-14) |
+| Versión | 1.6 |
+| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28; 1.5: instalar se puede siempre, también con la app apagada, 2026-12-14; 1.6: la posición del repartidor también sirve al seguimiento por enlace de WhatsApp, spec 043, 2026-12-14) |
 | Depende de | SPEC-005 (multi-tenant), SPEC-006 (pedidos, tarifa y máquina de estados), SPEC-015 (tarifas y saldo, RN-C5), SPEC-016 (geocerca), SPEC-020 (oferta y aceptación), SPEC-021 (live tracking), SPEC-024 (publicación), SPEC-025 (TEST/LIVE), SPEC-026 (cola), SPEC-028 (microservicio GPS), SPEC-031 (pedidos por WhatsApp), SPEC-034 (modo automático) |
 | Plan de implementación | [`035-app-clientes-plan.md`](035-app-clientes-plan.md) |
 
@@ -36,6 +36,13 @@
 | Mapa | Ruta y tiempo estimado en el teléfono, con límites de recálculo y tokens de sesión de Places (RN-43, RN-45, RN-48) |
 | Avisos | Varios dispositivos, aislados por flotilla, se desvinculan al cerrar sesión, se envían después de guardar y sin duplicados (RN-50 a RN-54) |
 | Pedidos | 4 columnas nuevas para contacto de recogida y referencias |
+
+### Cambios de la versión 1.6
+
+| Tema | Cambio |
+|---|---|
+| GPS | La pieza de RN-42 también reenvía la posición de pedidos con `origen = WHATSAPP` (de `TOMADO` a `ARRIBADO_A_ENTREGA` y en `EN_REGRESO`) al canal público del enlace de seguimiento, `envio.{slug}.{clave}` (spec 043, RN-10 y RN-11). Para los pedidos de la app nada cambia. La pieza aún no está programada (Fase 6): la construye la spec que se implemente primero, y sirve a las dos |
+| Ruta | La regla de RN-43 (ruta pedida por el teléfono) sigue para la app. El enlace de WhatsApp pide la ruta en el servidor y la comparte (spec 043, D-10) |
 
 ### Cambios de la versión 1.4
 
@@ -605,6 +612,9 @@ Todos bajo `/api/t/{slug}` con el middleware `tenant.slug`, como el resto del si
   - Se engancha en `ConsumirBuzonGps::difundir()` y en `TrackingService::registrarPosicion()`,
     después del filtro de posición que ya existe y del `UbicacionActualizada` actual. Cada posición
     pasa por uno solo de los dos caminos.
+  - *Versión 1.6:* también se emite para pedidos con `origen = WHATSAPP` que tienen enlace de
+    seguimiento, en `TOMADO` a `ARRIBADO_A_ENTREGA` y en `EN_REGRESO`, al canal
+    `envio.{slug}.{clave}` (spec 043, RN-10 y RN-11). La caché guarda también la clave.
   - No se emite si la posición es igual a la última enviada o si pasaron menos de 3 segundos desde
     la última de ese conductor.
   - Si Reverb falla, se pierde ese refresco y nada más, como en el Panel (spec 018, RN-05).

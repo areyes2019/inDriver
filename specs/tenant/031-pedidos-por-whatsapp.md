@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
-| Versión | 1.1 |
-| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042) |
+| Versión | 1.2 |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043 |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -71,6 +71,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D22 | La bandeja de conversaciones del Panel se actualiza por el canal en tiempo real que ya usa el Panel |
 | D23 | Punto medio para que el bot suene humano (2026-12-14): la IA escribe una reacción corta a lo que dijo el cliente (un saludo, un "espérame", un "¿cómo estás?") y el bot la pone antes de su frase fija. La reacción viene en la misma llamada de la extracción, sin costo ni demora extra. Se eligió sobre "la IA redacta todo" porque la IA nunca toca dinero ni promesas, y sobre "solo más frases fijas" porque no se adapta a lo que dice el cliente |
 | D24 | Preguntas frecuentes (2026-12-14): la IA elige en la misma llamada cuál pregunta del archivo hizo el cliente y el bot contesta el texto fijo de esa respuesta; después retoma el pedido. Detalle en spec tenant/042 |
+| D25 | Seguimiento por enlace (2026-12-14, versión 1.2): el aviso de "repartidor asignado" de un pedido de WhatsApp sale como mensaje con el botón **Ver mi envío**, el enlace escrito y el enlace "Avísale a quien recibe". Ya no es texto simple y nunca lleva el teléfono del repartidor. Detalle en spec tenant/043 |
 
 ## 4. Reglas del dinero
 
@@ -226,6 +227,7 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 ### Avisos (etapa 7a)
 
 - **RN-47.** Un pedido creado por WhatsApp avisa a quien lo pidió cuando: se asigna repartidor (con su nombre), va en camino a entregar, se entrega, se cancela o cierra por incidencia, y, en contra entrega, cuando va de regreso y cuando se devuelve. "Llegó a recoger" y "llegó a entregar" no se avisan.
+  - *Versión 1.2 (D25):* el aviso de repartidor asignado lleva el enlace de seguimiento, con las reglas de la spec 043 (RN-17, RN-18). Los demás avisos no cambian.
 - **RN-48.** Esos avisos van como texto normal y solo si la ventana de 24 horas está abierta (D19).
 - **RN-49.** Un pedido del Panel avisa "repartidor asignado" y "entregado" con plantilla de utilidad, solo si tiene un cliente con teléfono que aceptó avisos. Los demás momentos no se avisan.
 - **RN-50.** El permiso se guarda en el cliente con la fecha y quién lo marcó (D21). En el Panel lo marca un usuario en la ficha del cliente; por WhatsApp queda marcado al confirmar el primer pedido, porque el resumen dice "Te aviso por aquí cómo va tu envío. Si no quieres avisos, escribe BAJA".

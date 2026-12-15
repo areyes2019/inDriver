@@ -45,6 +45,52 @@ class RutaService
     }
 
     /**
+     * Ruta por calle para mostrarla en un mapa (spec tenant/043, RN-12): los puntos del trazo general
+     * de Google y su duración. `null` si no hay una ruta real; quien llama decide qué dibujar (RN-14).
+     *
+     * @param  array{lat: float, lng: float}  $origen
+     * @param  array{lat: float, lng: float}  $destino
+     * @return array{puntos: array<int, array{lat: float, lng: float}>, segundos: int|null}|null
+     */
+    public function trazoPorCalle(array $origen, array $destino): ?array
+    {
+        $llave = config('services.google_maps.key');
+
+        if (! is_string($llave) || $llave === '') {
+            return null;
+        }
+
+        try {
+            $respuesta = Http::timeout(10)->get('https://maps.googleapis.com/maps/api/directions/json', [
+                'origin' => "{$origen['lat']},{$origen['lng']}",
+                'destination' => "{$destino['lat']},{$destino['lng']}",
+                'mode' => 'driving',
+                'key' => $llave,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo pedir la ruta del seguimiento', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        $polilinea = $respuesta->json('routes.0.overview_polyline.points');
+
+        if ($respuesta->json('status') !== 'OK' || ! is_string($polilinea) || $polilinea === '') {
+            return null;
+        }
+
+        $puntos = array_map(
+            fn (array $punto) => ['lat' => round($punto['lat'], 6), 'lng' => round($punto['lng'], 6)],
+            $this->decodificar($polilinea),
+        );
+        $segundos = $respuesta->json('routes.0.legs.0.duration.value');
+
+        return count($puntos) >= 2
+            ? ['puntos' => $puntos, 'segundos' => is_numeric($segundos) ? (int) $segundos : null]
+            : null;
+    }
+
+    /**
      * Kilómetros y minutos por calle según Google (spec tenant/035), o `null` si no hay una ruta real.
      * Los minutos pueden faltar aunque haya distancia; los kilómetros nunca.
      *

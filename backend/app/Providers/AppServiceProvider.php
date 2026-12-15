@@ -112,6 +112,18 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(20)->by('cliente-google:'.($request->user('cliente-token')?->id_cliente ?? $request->ip()));
         });
 
+        // Enlace de seguimiento (spec tenant/043, §9): la página consulta cada 15 s si se cae el
+        // socket, y varias personas pueden abrir el mismo enlace desde la misma red.
+        RateLimiter::for('envio-publico', function (Request $request) {
+            return Limit::perMinute(60)->by('envio:'.$request->ip());
+        });
+
+        // Cada recálculo puede costar una ruta de Google; el servidor ya limita a una por minuto y
+        // diez por pedido (RN-13), esto solo frena el abuso.
+        RateLimiter::for('envio-recalcular', function (Request $request) {
+            return Limit::perMinute(6)->by('envio-recalcular:'.$request->ip());
+        });
+
         RateLimiter::for('cliente-app', function (Request $request) {
             return Limit::perMinute(120)->by('cliente:'.($request->user('cliente-token')?->id_cliente ?? $request->ip()));
         });

@@ -314,6 +314,31 @@ export default class GoogleProvider extends BaseProvider {
     }
   }
 
+  drawPath(
+    containerId: string,
+    routeId: string,
+    path: LatLngLike[],
+    options: RouteOptions = {},
+  ): void {
+    const instance = this.instances.get(containerId)
+    if (!instance || path.length < 2) return
+
+    // Un `drawRoute` del mismo id que siga en camino ya no debe pintar encima de esta.
+    instance.dibujosVigentes.set(routeId, ++instance.ultimoDibujo)
+    this.pintarLinea(
+      instance,
+      routeId,
+      path,
+      this.opcionesDeTrazo(options.color ?? '#6366F1', options.estilo),
+    )
+
+    if (!(options.preserveViewport ?? false)) {
+      const limites = new google.maps.LatLngBounds()
+      path.forEach((punto) => limites.extend(punto))
+      instance.map.fitBounds(limites)
+    }
+  }
+
   private pintarLinea(
     instance: MapInstance,
     routeId: string,

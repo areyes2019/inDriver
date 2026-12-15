@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "actualizado": "2026-12-14",
+  "actualizado": "2026-12-15",
   "descripcion": "Respuestas a las preguntas frecuentes de los clientes por WhatsApp (spec tenant/031). Solo dicen lo que el sistema ya hace. Las variables entre llaves se llenan con los datos de cada flotilla, igual que en FrasesBot.",
   "variables": {
     "nombre_flotilla": "Nombre comercial de la flotilla",
@@ -58,9 +58,9 @@
     },
     {
       "id": "seguimiento",
-      "pregunta": "¿Cómo sé cómo va mi envío?",
-      "ejemplos": ["¿dónde viene mi paquete?", "¿ya lo recogieron?"],
-      "respuesta": "Te aviso por aquí cuando un repartidor tome tu envío, cuando vaya en camino y cuando lo entregue. Si no quieres avisos, escribe BAJA; para volver a recibirlos, escribe ALTA."
+      "pregunta": "¿Me avisan cómo va mi envío?",
+      "ejemplos": ["¿me van a avisar?", "¿cómo me entero cuando lo entreguen?"],
+      "respuesta": "Te aviso por aquí cuando un repartidor tome tu envío, cuando vaya en camino y cuando lo entregue. Cuando lo tome te mando un enlace para seguirlo en el mapa. Si no quieres avisos, escribe BAJA; para volver a recibirlos, escribe ALTA."
     },
     {
       "id": "cancelar",
@@ -97,6 +97,12 @@
       "pregunta": "¿Qué cosas pueden enviar?",
       "ejemplos": ["¿pueden llevar comida?", "¿mandan documentos?"],
       "respuesta": "Cuéntame qué es y lo anoto en tu envío para que el repartidor sepa qué va a llevar. Si tienes duda sobre algo en particular, comunícate con la flotilla al {telefono_flotilla}."
+    },
+    {
+      "id": "donde_va_mi_envio",
+      "pregunta": "¿Dónde va mi envío?",
+      "ejemplos": ["¿dónde viene mi paquete?", "¿ya va en camino?", "pásame el link para seguir mi envío", "¿por dónde va el repartidor?"],
+      "respuesta": ""
     }
   ]
 }

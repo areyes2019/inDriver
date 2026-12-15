@@ -5,6 +5,7 @@ use App\Jobs\ProcesarMensajeWhatsapp;
 use App\Models\Tenant;
 use App\Models\Tenant\Cliente;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoSeguimiento;
 use App\Models\Tenant\WhatsappAviso;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
@@ -124,16 +125,23 @@ it('encola el aviso cuando el pedido cambia a un estado que se avisa', function 
     Queue::assertPushed(AvisarEstadoPedido::class, 1);
 });
 
-it('avisa con texto al cliente de un pedido de WhatsApp, una sola vez', function () {
+it('avisa al cliente de un pedido de WhatsApp con el enlace de seguimiento, una sola vez', function () {
+    config(['app.frontend_url' => 'https://motopanda.mx']);
     fingirMetaParaAvisos();
     $pedido = pedidoDeWhatsapp();
 
     avisar($pedido, 'TOMADO');
     avisar($pedido, 'TOMADO');
 
+    // spec tenant/043, §7 y criterio 1: botón "Ver mi envío", enlace escrito y "Avísale a…".
+    $clave = PedidoSeguimiento::sole()->clave;
+    $enlace = "https://motopanda.mx/envio/moto-uno/{$clave}";
+
     Http::assertSentCount(1);
     Http::assertSent(fn (PeticionHttp $p) => $p['to'] === '5214619998877'
-        && $p['text']['body'] === '🏍️ ¡Ya tenemos moto! Tu repartidor va por el paquete de tu envío PED-000012.');
+        && $p['interactive']['type'] === 'cta_url'
+        && $p['interactive']['action']['parameters'] === ['display_text' => 'Ver mi envío', 'url' => $enlace]
+        && $p['interactive']['body']['text'] === "🏍️ ¡Ya tenemos moto! Tu repartidor va por el paquete de tu envío PED-000012.\nSíguelo en el mapa; desde ahí puedes llamarle o escribirle.\n{$enlace}\n\n📲 Avísale a Alan: {$enlace}/avisar");
 
     expect(WhatsappAviso::sole()->estado)->toBe(WhatsappAviso::ENVIADO)
         ->and(WhatsappMensaje::where('tipo', WhatsappMensaje::TIPO_AVISO)->count())->toBe(1);

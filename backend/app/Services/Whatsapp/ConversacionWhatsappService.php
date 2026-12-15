@@ -17,6 +17,7 @@ use App\Services\CreacionPedidoService;
 use App\Services\GeocodificadorService;
 use App\Services\ModoAutomaticoService;
 use App\Services\PedidoEstadoService;
+use App\Services\Seguimiento\SeguimientoEnlaceService;
 use App\Support\HoraOperacion;
 use App\Support\TelefonoMexicano;
 use Illuminate\Support\Collection;
@@ -44,6 +45,12 @@ class ConversacionWhatsappService
     /** spec tenant/042, RN-06: la pregunta frecuente que se contesta con el precio real si ya se puede. */
     public const PREGUNTA_PRECIO = 'precio';
 
+    /** spec tenant/043, RN-20 y spec tenant/042, RN-10: su respuesta la arma el servidor. */
+    public const PREGUNTA_DONDE_VA = 'donde_va_mi_envio';
+
+    /** RN-20: un pedido de WhatsApp que todavía no tiene repartidor. */
+    private const ESTADOS_BUSCANDO = ['PENDIENTE', 'PUBLICADO'];
+
     /** Pasos en los que una ubicación compartida responde la pregunta (RN-41). */
     private const PASOS_DE_DIRECCION = ['entrega', 'recogida', 'recogida_ofrecida'];
 
@@ -54,6 +61,9 @@ class ConversacionWhatsappService
 
     /** Los dos últimos textos del bot juntos: las frases evitan ambos, para no alternar entre dos. */
     private ?string $recientesDelBot = null;
+
+    /** spec tenant/043, RN-20: el enlace que lleva el botón "Ver mi envío" de esta respuesta. */
+    private ?string $enlaceDeLaRespuesta = null;
 
     public function __construct(
         private readonly ExtractorPedidoIA $extractor,
@@ -83,9 +93,19 @@ class ConversacionWhatsappService
             ->pluck('texto')
             ->implode("\n");
 
+        $this->enlaceDeLaRespuesta = null;
         $respuesta = $this->responder($conversacion, $pendientes, $telefonoFlotilla);
 
-        return $respuesta === null ? null : $this->sinRepetir($respuesta);
+        if ($respuesta === null) {
+            return null;
+        }
+
+        $respuesta = $this->sinRepetir($respuesta);
+
+        // RN-20: con un solo enlace, va también como botón. Los botones de respuesta mandan.
+        return $this->enlaceDeLaRespuesta !== null && $respuesta->botones === []
+            ? new RespuestaBot($respuesta->texto, [], $this->enlaceDeLaRespuesta)
+            : $respuesta;
     }
 
     /**
@@ -899,6 +919,10 @@ class ConversacionWhatsappService
     {
         // RN-02: un id que no está en el archivo se ignora.
         if ($this->preguntas->existe($extraccion->preguntaFrecuente)) {
+            if ($extraccion->preguntaFrecuente === self::PREGUNTA_DONDE_VA) {
+                return $this->dondeVaMiEnvio($solicitud);
+            }
+
             // RN-06: con las dos direcciones ya anotadas, el precio es el real.
             if ($extraccion->preguntaFrecuente === self::PREGUNTA_PRECIO && $solicitud->tieneRecogida() && $solicitud->tieneEntrega()
                 && ($solicitud->importe_envio !== null || $this->cotizar($solicitud))) {
@@ -923,6 +947,43 @@ class ConversacionWhatsappService
         }
 
         return '';
+    }
+
+    /**
+     * spec tenant/043, RN-20: el enlace de los envíos en curso de quien escribe. Se contesta aunque
+     * haya escrito BAJA, porque lo está pidiendo (D-13).
+     */
+    private function dondeVaMiEnvio(WhatsappSolicitud $solicitud): string
+    {
+        $seguimientos = app(SeguimientoEnlaceService::class);
+        $pedidos = Pedido::whereIn('id_pedido', WhatsappSolicitud::where('id_conversacion', $solicitud->id_conversacion)
+            ->whereNotNull('id_pedido')
+            ->pluck('id_pedido'))
+            ->whereNotIn('estado', PedidoEstadoService::ESTADOS_FINALES)
+            ->orderBy('id_pedido')
+            ->get();
+
+        if ($pedidos->isEmpty()) {
+            return $this->frases->decir('donde_va_sin_envios');
+        }
+
+        $slug = (string) tenant()?->slug;
+        $enlaces = [];
+        $respuestas = $pedidos->map(function (Pedido $pedido) use ($seguimientos, $slug, &$enlaces) {
+            if (in_array($pedido->estado, self::ESTADOS_BUSCANDO, true)) {
+                return $this->frases->decir('donde_va_buscando', ['folio' => $pedido->numero_pedido]);
+            }
+
+            $enlaces[] = $enlace = $seguimientos->url($slug, $seguimientos->asegurar($pedido)->clave);
+
+            return $this->frases->decir('donde_va_enlace', ['folio' => $pedido->numero_pedido, 'enlace' => $enlace]);
+        });
+
+        if (count($enlaces) === 1) {
+            $this->enlaceDeLaRespuesta = $enlaces[0];
+        }
+
+        return $respuestas->implode("\n");
     }
 
     /**

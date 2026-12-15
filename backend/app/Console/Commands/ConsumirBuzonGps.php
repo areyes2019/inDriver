@@ -9,6 +9,7 @@ use App\Models\Tenant as TenantCentral;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\Pedido;
 use App\Services\Gps\BuzonGps;
+use App\Services\Seguimiento\PosicionSeguimiento;
 use App\Services\TrackingService;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -216,6 +217,9 @@ class ConsumirBuzonGps extends Command
                 'error' => $e->getMessage(),
             ]);
         }
+
+        // spec tenant/043, RN-11: la misma posición, a la página del enlace de seguimiento.
+        app(PosicionSeguimiento::class)->reenviar($slug, $idConductor, $latitud, $longitud);
 
         return true;
     }

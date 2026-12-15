@@ -7,6 +7,7 @@ use App\Models\Tenant\Ciudad;
 use App\Models\Tenant\Cliente;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoSeguimiento;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
@@ -766,4 +767,67 @@ it('sin teléfono de la flotilla cambia la oración del teléfono por el contact
     expect($texto)->not->toContain('{telefono_flotilla}')
         ->not->toContain(' al .')
         ->toContain('Comunícate directamente con la flotilla.');
+});
+
+// spec tenant/043, RN-20 y spec tenant/042, RN-10: "¿dónde va mi envío?" lo contesta el servidor.
+
+function envioDeLaConversacion(WhatsappConversacion $conversacion, string $estado, string $folio): Pedido
+{
+    $pedido = Pedido::create([
+        'numero_pedido' => $folio, 'estado' => $estado, 'origen' => 'WHATSAPP',
+        'nombre_solicitante' => 'Alan', 'telefono_solicitante' => '4611234567',
+        'direccion_recogida' => 'Hidalgo 10, Celaya', 'direccion_entrega' => 'Morelos 20, Celaya',
+        'fecha_servicio' => now()->toDateString(), 'lo_antes_posible' => true,
+        'modalidad_pago' => 'REMITENTE_PAGA_ENVIO', 'importe_envio' => 50, 'importe_cobro' => 0,
+    ]);
+    WhatsappSolicitud::create(['id_conversacion' => $conversacion->id_conversacion, 'estado' => 'CONFIRMADA', 'id_pedido' => $pedido->id_pedido]);
+
+    return $pedido;
+}
+
+it('a "¿dónde va mi envío?" sin envíos en curso dice que no hay ninguno', function () {
+    envioDeLaConversacion($this->conversacion, 'ENTREGADO', 'PED-000001');
+    iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'donde_va_mi_envio']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Dónde va mi envío?']);
+
+    expect($respuesta->texto)->toContain('Por ahora no tienes envíos en curso.')
+        ->and($respuesta->enlace)->toBeNull();
+});
+
+it('a "¿dónde va mi envío?" sin repartidor todavía promete el enlace', function () {
+    envioDeLaConversacion($this->conversacion, 'PUBLICADO', 'PED-000001');
+    iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'donde_va_mi_envio']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Ya va mi paquete?']);
+
+    expect($respuesta->texto)->toContain('Todavía estamos buscando repartidor para tu envío PED-000001')
+        ->and($respuesta->enlace)->toBeNull();
+});
+
+it('a "¿dónde va mi envío?" contesta con el enlace y el botón, aunque haya escrito BAJA', function () {
+    config(['app.frontend_url' => 'https://motopanda.mx']);
+    $cliente = Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    $cliente->cambiarAvisosWhatsapp(false, 'prueba');
+    $this->conversacion->update(['id_cliente' => $cliente->id_cliente]);
+    envioDeLaConversacion($this->conversacion, 'EN_CAMINO', 'PED-000001');
+    iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'donde_va_mi_envio']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Pásame el link de mi envío']);
+    $enlace = 'https://motopanda.mx/envio/moto-uno/'.PedidoSeguimiento::sole()->clave;
+
+    expect($respuesta->texto)->toContain("Tu envío PED-000001 lo puedes seguir aquí, en el mapa: {$enlace}")
+        ->and($respuesta->enlace)->toBe($enlace);
+});
+
+it('a "¿dónde va mi envío?" con dos envíos en curso da un enlace por folio, sin botón', function () {
+    envioDeLaConversacion($this->conversacion, 'TOMADO', 'PED-000001');
+    envioDeLaConversacion($this->conversacion, 'EN_CAMINO', 'PED-000002');
+    iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'donde_va_mi_envio']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Dónde van mis envíos?']);
+
+    expect($respuesta->texto)->toContain('PED-000001')->toContain('PED-000002')
+        ->and(substr_count($respuesta->texto, '/envio/moto-uno/'))->toBe(2)
+        ->and($respuesta->enlace)->toBeNull();
 });

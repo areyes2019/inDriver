@@ -21,6 +21,10 @@ function fallbackPide(): Plugin {
         if (url.startsWith('/pide/') && !esArchivo) {
           req.url = '/pide.html'
         }
+        // Seguimiento por enlace (spec tenant/043): su propia entrada, `envio.html`.
+        if (url.startsWith('/envio/') && !esArchivo) {
+          req.url = '/envio.html'
+        }
         next()
       })
     },
@@ -70,6 +74,8 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         pide: fileURLToPath(new URL('./pide.html', import.meta.url)),
+        // spec tenant/043, D-11: la página del enlace no carga nada de la app de clientes.
+        envio: fileURLToPath(new URL('./envio.html', import.meta.url)),
       },
     },
   },

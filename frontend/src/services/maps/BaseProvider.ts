@@ -53,6 +53,15 @@ export default class BaseProvider {
     throw new Error('Method "drawRoute" must be implemented')
   }
 
+  drawPath(
+    _containerId: string,
+    _routeId: string,
+    _path: LatLngLike[],
+    _options: RouteOptions = {},
+  ): void {
+    throw new Error('Method "drawPath" must be implemented')
+  }
+
   trimRoute(_containerId: string, _routeId: string, _position: LatLngLike): ResultadoRecorte {
     throw new Error('Method "trimRoute" must be implemented')
   }

@@ -9,6 +9,7 @@ use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorEstado;
 use App\Models\Tenant\ConductorPosicion;
 use App\Models\Tenant\Pedido;
+use App\Services\Seguimiento\PosicionSeguimiento;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -84,6 +85,8 @@ class TrackingService
 
         if ($slug = tenant()?->slug) {
             UbicacionActualizada::dispatch($conductor->id_conductor, (float) $datos['latitud'], (float) $datos['longitud'], $slug);
+            // spec tenant/043, RN-11: la misma posición, a la página del enlace de seguimiento.
+            app(PosicionSeguimiento::class)->reenviar($slug, $conductor->id_conductor, (float) $datos['latitud'], (float) $datos['longitud']);
         }
 
         return $posicion;
