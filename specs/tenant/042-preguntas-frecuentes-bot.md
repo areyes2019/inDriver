@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-042 |
 | Módulo | Pedidos / Canal WhatsApp: respuestas a preguntas frecuentes |
-| Versión | 1.1 |
-| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043) |
+| Versión | 1.2 |
+| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043). 1.2 del 2026-12-15: pregunta `como_funciona` (qué es el servicio en general) |
 | Depende de | SPEC tenant/031 (pedidos por WhatsApp; D17, D23, RN-22 a RN-24, RN-61 a RN-63) |
 | Reemplaza | — |
 
@@ -50,6 +50,7 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 | D-04 | Una pregunta que no está en el archivo no se inventa: el bot dice que no tiene esa información y da el teléfono de la flotilla o la opción de hablar con una persona |
 | D-05 | Spec aparte de la 031 porque esa ya es muy larga; la 031 la referencia en su D24 |
 | D-06 | Versión 1.1 (2026-12-14): la pregunta `donde_va_mi_envio` ("¿dónde va mi envío?") es la única cuya respuesta no sale del archivo: la arma el servidor con el enlace de seguimiento del pedido activo. Detalle en spec tenant/043, RN-20 |
+| D-07 | Versión 1.2 (2026-12-15): pregunta nueva `como_funciona` para "¿cómo funciona Moto Panda?" o "¿qué hacen ustedes?", que el cliente usa para preguntar por el servicio en general y no por cómo se hace un pedido. Explica el servicio en cuatro pasos; la pregunta de cierre la pone RN-04. El ejemplo "¿cómo funciona?" sale de `como_pedir`, para que la IA no confunda las dos preguntas |
 
 ## 5. Actores y permisos
 
@@ -70,12 +71,20 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 - **RN-08.** La respuesta del archivo nunca reemplaza el resumen con botones: con el pedido en confirmación, se contesta la duda y se recuerdan los botones (spec 031, `pulsa_boton`).
 - **RN-09.** La reacción corta de spec 031 (D23) puede ir antes de la respuesta, con sus mismos límites (RN-61).
 - **RN-10.** *(Versión 1.1)* `donde_va_mi_envio` está en el archivo con sus ejemplos para que la IA la reconozca, pero su `respuesta` queda vacía: la contesta el servidor según la spec 043, RN-20 (enlace del pedido activo, "todavía buscamos repartidor", sin envíos o varios enlaces). Se contesta aunque el cliente haya escrito BAJA. Después aplica RN-04.
+- **RN-11.** *(Versión 1.2)* `como_funciona` usa la variable `{nombre_flotilla}`, así sirve para cualquier flotilla. Texto aprobado:
+  > En {nombre_flotilla} llevamos tus envíos en moto 🏍️ Así funciona:
+  > 1. Me dices por aquí qué enviamos, dónde lo recogemos y a dónde lo llevamos.
+  > 2. Te enseño un resumen con el precio y tú lo confirmas.
+  > 3. Un repartidor lo recoge y lo entrega. Te aviso cada paso y te mando un enlace para seguirlo en el mapa.
+  > 4. El envío se le paga al repartidor, tú o quien recibe.
+
+  No termina con pregunta: la de cierre la agrega RN-04 ("¿Qué vamos a enviar hoy?" o la pregunta pendiente del pedido), para no mandar dos preguntas seguidas.
 
 ## 7. Cambios en archivos
 
 | Archivo | Cambio |
 |---|---|
-| `resources/whatsapp/preguntas-frecuentes.json` | Ya existe (2026-12-14), 14 preguntas |
+| `resources/whatsapp/preguntas-frecuentes.json` | Ya existe (2026-12-14). *(Versión 1.2)* 17 preguntas: se agrega `como_funciona` y se quita "¿cómo funciona?" de los ejemplos de `como_pedir` |
 | `App\Services\Whatsapp\PreguntasFrecuentes` (nuevo) | Lee el archivo, da la lista para la IA y arma la respuesta con las variables |
 | `ExtraccionPedido` | Campo `pregunta_frecuente` e intención `pregunta_no_frecuente` |
 | `ExtractorPedidoIA` | Manda la lista de preguntas en la llamada |
@@ -92,11 +101,13 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 5. Una duda fuera del archivo recibe "no tengo esa información" y el contacto; el bot no se pausa.
 6. Con el resumen en pantalla, una pregunta frecuente se contesta y se recuerdan los botones.
 7. Ninguna respuesta del bot a una pregunta frecuente contiene texto redactado por la IA, salvo la reacción de spec 031.
+8. *(Versión 1.2)* "¿Cómo funciona Moto Panda?" recibe la respuesta de `como_funciona` con el nombre de la flotilla, no la de `como_pedir`.
 
 ## 9. Pruebas automáticas
 
 En `tests/Feature/WhatsappAsistenteTest.php`, con la IA simulada: los criterios 1 a 6, más que el
-archivo real carga, no tiene `id` repetidos y todas sus variables existen.
+archivo real carga, no tiene `id` repetidos y todas sus variables existen. *(Versión 1.2)* Prueba de que
+`como_funciona` existe y se arma con el nombre de la flotilla.
 
 ## 10. Plan de implementación
 
@@ -108,7 +119,7 @@ archivo real carga, no tiene `id` repetidos y todas sus variables existen.
 ## 11. Riesgos
 
 - **La IA elige una pregunta equivocada.** El cliente recibe una respuesta que no pidió. Los ejemplos de cada pregunta lo reducen; si pasa seguido, se agregan ejemplos.
-- **El archivo crece mucho.** Cada pregunta agrega texto a cada llamada a la IA. Con 14 preguntas es poco; arriba de 50 habría que revisarlo.
+- **El archivo crece mucho.** Cada pregunta agrega texto a cada llamada a la IA. Con 17 preguntas es poco; arriba de 50 habría que revisarlo.
 
 ## 12. Adiciones técnicas aprobadas
 

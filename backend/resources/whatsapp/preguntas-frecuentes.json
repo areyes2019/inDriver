@@ -11,8 +11,14 @@
     {
       "id": "como_pedir",
       "pregunta": "¿Cómo pido un envío?",
-      "ejemplos": ["¿cómo le hago para mandar algo?", "quiero un mandado", "¿cómo funciona?"],
+      "ejemplos": ["¿cómo le hago para mandar algo?", "quiero un mandado", "¿cómo hago un pedido?"],
       "respuesta": "Aquí mismo por WhatsApp 🏍️ Dime qué vamos a enviar, quién lo recibe (nombre y teléfono), a dónde se lo llevamos, dónde lo recogemos y quién paga el envío. Antes de mandar la moto te enseño un resumen con el precio para que lo confirmes."
+    },
+    {
+      "id": "como_funciona",
+      "pregunta": "¿Cómo funciona el servicio?",
+      "ejemplos": ["¿cómo funciona Moto Panda?", "¿qué es Moto Panda?", "¿qué hacen ustedes?", "¿cómo funciona el servicio?", "¿cómo funciona?"],
+      "respuesta": "En {nombre_flotilla} llevamos tus envíos en moto 🏍️ Así funciona:\n1. Me dices por aquí qué enviamos, dónde lo recogemos y a dónde lo llevamos.\n2. Te enseño un resumen con el precio y tú lo confirmas.\n3. Un repartidor lo recoge y lo entrega. Te aviso cada paso y te mando un enlace para seguirlo en el mapa.\n4. El envío se le paga al repartidor, tú o quien recibe."
     },
     {
       "id": "precio",

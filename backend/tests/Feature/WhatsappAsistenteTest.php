@@ -762,6 +762,21 @@ it('con el resumen en pantalla contesta la duda y recuerda los botones', functio
         ->and(solicitud()->estado)->toBe(WhatsappSolicitud::CONFIRMANDO);
 });
 
+it('a "¿cómo funciona?" explica el servicio con el nombre de la flotilla y cierra con una sola pregunta', function () {
+    iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'como_funciona']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Cómo funciona Moto Panda?']);
+    expect(app(PreguntasFrecuentes::class)->responder('como_funciona', null, 'Moto Uno', 30, ''))
+        ->toStartWith('En Moto Uno llevamos tus envíos en moto');
+
+    expect($respuesta->texto)
+        ->toContain('llevamos tus envíos en moto')
+        ->toContain("\n4. El envío se le paga al repartidor")
+        ->not->toContain('{nombre_flotilla}')
+        ->not->toContain('Dime qué vamos a enviar, quién lo recibe')
+        ->and(substr_count($respuesta->texto, '?'))->toBe(1);
+});
+
 it('sin teléfono de la flotilla cambia la oración del teléfono por el contacto general', function () {
     $texto = app(PreguntasFrecuentes::class)->responder('agendar', null, 'Moto Uno', 30, 'Comunícate directamente con la flotilla.');
 
