@@ -11,10 +11,10 @@ export function slugDeRuta(ruta: string): string | null {
 }
 
 /**
- * Pantallas que existen sin la app instalada: la bienvenida y el aviso de "Muy pronto" (con la app
- * apagada no hay nada que instalar).
+ * La única pantalla que existe sin la app instalada es la bienvenida, aun con la app apagada
+ * (1.5): instalar se puede siempre. "Muy pronto" se ve ya instalada.
  */
-const SIN_INSTALAR = new Set(['bienvenida', 'no-disponible'])
+const SIN_INSTALAR = new Set(['bienvenida'])
 
 /** ¿A qué pantalla hay que mandar al cliente, según si la app está instalada? `null` = a la que pidió. */
 export function destinoPorInstalacion(

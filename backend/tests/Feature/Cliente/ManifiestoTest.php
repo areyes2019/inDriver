@@ -65,7 +65,7 @@ it('gives two fleets two different apps', function () {
         ->and($dos['name'])->toBe('Envíos Celaya');
 });
 
-it('serves the manifest even with the app turned off, so the app can show "Muy pronto"', function () {
+it('serves the manifest even with the app turned off, so the app can always be installed', function () {
     manifiestoTenant('moto-celaya', 'Moto Celaya');
 
     $this->get('/api/v1/t/moto-celaya/cliente/manifest.webmanifest')->assertOk();

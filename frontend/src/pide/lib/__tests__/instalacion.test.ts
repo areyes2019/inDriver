@@ -16,9 +16,13 @@ test('sin la app instalada, toda pantalla lleva a la bienvenida (D7: instalació
   }
 })
 
-test('la bienvenida y "Muy pronto" se ven sin instalar', () => {
+test('sin instalar solo existe la bienvenida, aun con la app apagada (1.5)', () => {
   assert.equal(destinoPorInstalacion('bienvenida', false), null)
-  assert.equal(destinoPorInstalacion('no-disponible', false), null)
+  assert.equal(destinoPorInstalacion('no-disponible', false), 'bienvenida')
+})
+
+test('ya instalada, "Muy pronto" abre normal (RN-01 lo decide el router)', () => {
+  assert.equal(destinoPorInstalacion('no-disponible', true), null)
 })
 
 test('ya instalada, la bienvenida no vuelve y lo demás abre normal', () => {

@@ -116,20 +116,21 @@ router.beforeEach(async (to) => {
   const datos = await marca.cargar(slug)
   await sesion.restaurar()
 
-  // RN-01: con la app apagada solo queda el aviso.
+  // D7: la instalación es obligatoria y se ofrece siempre, aun con la app apagada (1.5). En el
+  // navegador solo existe la bienvenida con "Instalar".
+  const destino = destinoPorInstalacion(String(to.name), instalada())
+  if (destino && destino !== to.name) {
+    return { name: destino, params: { slug } }
+  }
+  if (to.name === 'bienvenida') return true
+
+  // RN-01: ya instalada y con la app apagada, solo queda el aviso.
   if (!datos.disponible && to.name !== 'no-disponible') {
     return { name: 'no-disponible', params: { slug } }
   }
   if (datos.disponible && to.name === 'no-disponible') {
     return { name: 'inicio', params: { slug } }
   }
-
-  // D7: la instalación es obligatoria. En el navegador solo existe la bienvenida con "Instalar".
-  const destino = destinoPorInstalacion(String(to.name), instalada())
-  if (destino && destino !== to.name) {
-    return { name: destino, params: { slug } }
-  }
-  if (to.name === 'bienvenida') return true
 
   // RN-02 / D1: sin sesión solo existen registro, entrar y código.
   if (!to.meta.publica && !sesion.activa) {

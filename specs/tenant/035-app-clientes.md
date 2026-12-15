@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-035 |
 | Módulo | Pedidos / Canal App de clientes |
-| Versión | 1.4 |
-| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28) |
+| Versión | 1.5 |
+| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28; 1.5: instalar se puede siempre, también con la app apagada, 2026-12-14) |
 | Depende de | SPEC-005 (multi-tenant), SPEC-006 (pedidos, tarifa y máquina de estados), SPEC-015 (tarifas y saldo, RN-C5), SPEC-016 (geocerca), SPEC-020 (oferta y aceptación), SPEC-021 (live tracking), SPEC-024 (publicación), SPEC-025 (TEST/LIVE), SPEC-026 (cola), SPEC-028 (microservicio GPS), SPEC-031 (pedidos por WhatsApp), SPEC-034 (modo automático) |
 | Plan de implementación | [`035-app-clientes-plan.md`](035-app-clientes-plan.md) |
 
@@ -121,7 +121,7 @@ modo automático, y el conductor lo atiende en `panda_express` sin ningún cambi
 | D4 | Cada flotilla tiene su app en `motopanda.mx/pide/{flotilla}`. `/app/` no se usa porque nginx ya lo manda a Reverb. Para el teléfono son apps distintas: manifiesto, service worker, sesión, almacenamiento y avisos separados por flotilla (RN-05 a RN-09) |
 | D5 | Un mismo correo puede ser cliente de dos flotillas, pero solo usando las dos apps. Las cuentas nunca se mezclan |
 | D6 | El código de acceso llega **por correo**, desde un remitente de MotoPanda con el nombre de la flotilla. El código por WhatsApp se agregará después como otra forma de entrar, sin quitar la del correo (decisión del 2026-11-26) |
-| D7 | **La instalación es obligatoria** (corregida en 1.3, decisión del 2026-11-27). En el navegador la app solo muestra la bienvenida con un botón grande "Instalar": en Android abre el aviso de instalación del teléfono; en iPhone, y en Android cuando el navegador no lo ofrece (por ejemplo, la liga abierta dentro de WhatsApp), muestra la guía de 3 pasos. No existe "Continuar en el navegador": registro, entrada y pedidos solo se usan desde la app instalada. En iPhone evita además que el cliente se registre en Safari, que no comparte la sesión con la app instalada |
+| D7 | **La instalación es obligatoria** (corregida en 1.3, decisión del 2026-11-27). En el navegador la app solo muestra la bienvenida con un botón grande "Instalar": en Android abre el aviso de instalación del teléfono; en iPhone, y en Android cuando el navegador no lo ofrece (por ejemplo, la liga abierta dentro de WhatsApp), muestra la guía de 3 pasos. No existe "Continuar en el navegador": registro, entrada y pedidos solo se usan desde la app instalada. En iPhone evita además que el cliente se registre en Safari, que no comparte la sesión con la app instalada. **1.5 (2026-12-14):** la bienvenida con "Instalar" se ofrece siempre, también con la app apagada (RN-01): como cualquier app, se instala bajo toda circunstancia y "Muy pronto" se ve ya instalada |
 | D8 | Quien pide elige quién paga, con las mismas tres modalidades del Panel, en el paso 3 y con tres tarjetas con ícono. Es igual en Enviar y en Recibir |
 | D9 | Solo dos servicios: Enviar y Recibir. Cada flotilla puede apagar uno de los dos |
 | D10 | El precio lo calcula siempre el servidor con `CotizacionPedidoService`. La cotización queda fija 10 minutos con un sello cifrado del servidor |
@@ -153,13 +153,16 @@ modo automático, y el conductor lo atiende en `panda_express` sin ningún cambi
 ### 6.0 Bienvenida (instalar)
 
 **La única pantalla de la app en el navegador** (D7: instalación obligatoria). Cualquier otra ruta
-abierta sin la app instalada lleva aquí; solo "Muy pronto" (app apagada, RN-01) se ve sin instalar.
+abierta sin la app instalada lleva aquí, también con la app apagada (1.5): instalar se puede
+siempre, y "Muy pronto" (RN-01) se ve ya instalada.
 
 - Encabezado con logo y banner de la flotilla.
 - "Instala {flotilla} en tu celular", con una línea que explica que no se descarga de ninguna tienda.
 - Botón grande amarillo **Instalar** (D7). Al aceptar en Android: "¡Listo! Busca {flotilla} en tu
   pantalla de inicio y ábrela desde ahí para crear tu cuenta".
 - "Para pedir tus mandados necesitas la app instalada." No hay forma de seguir en el navegador.
+  Con la app apagada (RN-01), en su lugar: "Todavía no recibimos pedidos por aquí. Instálala y
+  estará lista cuando abramos."
 
 Abierta desde el ícono (instalada), la app nunca muestra esta pantalla y empieza en Registrarme.
 
@@ -393,6 +396,9 @@ Todos bajo `/api/t/{slug}` con el middleware `tenant.slug`, como el resto del si
 - **RN-01.** Con `app_clientes = No`, `marca` responde que la app no está disponible y la app
   muestra "Esta flotilla todavía no recibe pedidos por aquí", con su teléfono de contacto. Los
   demás endpoints de cliente responden 403, salvo consultar un pedido que ya estaba en curso.
+  **1.5:** este aviso ("Muy pronto") se ve en la app instalada; en el navegador sigue la bienvenida
+  con "Instalar" (D7). Si el Panel prende la app, al volver a abrirla el cliente pasa de "Muy
+  pronto" a usarla sin reinstalar.
 - **RN-02.** Sin sesión, la app solo muestra Registro, Entrar y Código (D1).
 - **RN-03.** La sesión dura hasta que el cliente cierra sesión. El token no caduca por tiempo; se
   revoca al cerrar sesión, al unificar al cliente con otro (RN-18) o si el cliente queda

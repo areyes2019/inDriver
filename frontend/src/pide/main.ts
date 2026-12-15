@@ -30,9 +30,18 @@ createApp(PideApp).use(createPinia()).use(router).mount('#pide')
 
 if (slug) void registrarServiceWorker(slug)
 
-// Al volver a primer plano, la marca vencida se renueva (zonas o app apagada desde el Panel).
+// Al volver a primer plano, la marca vencida se renueva (zonas o app apagada desde el Panel). En
+// "Muy pronto" se pide siempre: si el Panel ya prendió la app, el cliente pasa a usarla (RN-01).
 document.addEventListener('visibilitychange', () => {
   const marca = useMarcaStore()
-  if (document.visibilityState === 'visible' && marca.slug)
-    void marca.cargar(marca.slug).catch(() => {})
+  if (document.visibilityState !== 'visible' || !marca.slug) return
+  const enMuyPronto = router.currentRoute.value.name === 'no-disponible'
+  void marca
+    .cargar(marca.slug, enMuyPronto)
+    .then((datos) => {
+      if (enMuyPronto && datos.disponible) {
+        void router.replace({ name: 'inicio', params: { slug: marca.slug } })
+      }
+    })
+    .catch(() => {})
 })

@@ -10,7 +10,8 @@ import { useMarcaStore } from '../stores/marca'
 
 /**
  * Lo único que la app muestra en el navegador (spec tenant/035, D7: instalación obligatoria). El
- * cliente instala y todo lo demás —registro, entrada, pedidos— lo hace desde la app instalada.
+ * cliente instala y todo lo demás —registro, entrada, pedidos— lo hace desde la app instalada. Se
+ * ofrece también con la app apagada (1.5): el cliente la deja instalada y la usa cuando se prenda.
  */
 const marca = useMarcaStore()
 const { esIphone, puedeInstalarConBoton, recienInstalada, instalar } = useInstalacion()
@@ -82,7 +83,12 @@ async function tocarInstalar(): Promise<void> {
             Te mostraremos cómo hacerlo en tu celular.
           </p>
         </div>
-        <p class="mt-8 text-sm text-suave">Para pedir tus mandados necesitas la app instalada.</p>
+        <p v-if="marca.marca && !marca.marca.disponible" class="mt-8 text-sm text-suave">
+          Todavía no recibimos pedidos por aquí. Instálala y estará lista cuando abramos.
+        </p>
+        <p v-else class="mt-8 text-sm text-suave">
+          Para pedir tus mandados necesitas la app instalada.
+        </p>
       </template>
     </section>
   </main>
