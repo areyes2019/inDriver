@@ -20,6 +20,7 @@ use App\Services\Whatsapp\PreguntasFrecuentes;
 use App\Services\Whatsapp\RespuestaBot;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as PeticionHttp;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -829,5 +830,142 @@ it('a "¿dónde va mi envío?" con dos envíos en curso da un enlace por folio, 
 
     expect($respuesta->texto)->toContain('PED-000001')->toContain('PED-000002')
         ->and(substr_count($respuesta->texto, '/envio/moto-uno/'))->toBe(2)
+        ->and($respuesta->enlace)->toBeNull();
+});
+
+// spec tenant/031, D26 y RN-65 a RN-71: pedidos programados para hoy o mañana.
+
+/** Lunes 15 de diciembre de 2026, 9:00 en Celaya. */
+function lasNueveEnCelaya(): void
+{
+    // phpunit.xml opera en UTC; aquí importa la hora local de la flotilla.
+    config(['app.timezone_operacion' => 'America/Mexico_City']);
+    test()->travelTo(Carbon::parse('2026-12-15 09:00', 'America/Mexico_City'));
+}
+
+function paraLas(string $hora, string $fecha = '2026-12-15'): array
+{
+    return ['cuando' => 'programado', 'fecha' => $fecha, 'hora' => $hora];
+}
+
+it('programa el envío para hoy a las 11 con la ventana de la flotilla y no lo publica todavía', function () {
+    lasNueveEnCelaya();
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto(paraLas('11:00')));
+
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Mándalo hoy a las 11']);
+    $confirmado = pulsa($this->conversacion, 'confirmar');
+    $pedido = Pedido::withoutGlobalScopes()->sole();
+
+    expect($resumen->texto)->toContain('🕐 Programado para hoy a las 11:00')
+        ->and($resumen->botones)->toHaveKey('confirmar')
+        ->and($confirmado->texto)->toContain("Tu envío quedó como {$pedido->numero_pedido}")
+        ->toContain('programado para hoy a las 11:00')
+        ->and((bool) $pedido->lo_antes_posible)->toBeFalse()
+        ->and($pedido->fecha_servicio->toDateString())->toBe('2026-12-15')
+        ->and(substr((string) $pedido->hora_desde, 0, 5))->toBe('11:00')
+        ->and(substr((string) $pedido->hora_hasta, 0, 5))->toBe('12:00')
+        // RN-68: lo publica el comando de los agendados 15 minutos antes (spec 024), no el bot.
+        ->and($pedido->estado)->toBe('PENDIENTE');
+});
+
+it('no acepta una hora que no se puede, dice por qué y la vuelve a preguntar', function (array $cuando, string $motivo) {
+    lasNueveEnCelaya();
+    ConfiguracionTenant::establecer(ConfiguracionTenant::HORARIO_ATENCION, json_encode(array_fill_keys(range(1, 7), ['08:00', '20:00'])));
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto($cuando), paraLas('12:00'));
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
+
+    expect($respuesta->texto)->toContain($motivo)
+        ->and($respuesta->botones)->toBe([])
+        ->and(solicitud()->pide_hora)->toBeTrue()
+        ->and(solicitud()->hora_desde)->toBeNull();
+
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'A las 12']);
+
+    expect($resumen->texto)->toContain('Programado para hoy a las 12:00')
+        ->and(solicitud()->pide_hora)->toBeFalse();
+})->with([
+    'ya pasó' => [paraLas('08:30'), 'Esa hora ya pasó'],
+    'en menos de media hora' => [paraLas('09:20'), 'al menos media hora'],
+    'a más de 24 horas' => [paraLas('09:00', '2026-12-16'), 'para hoy o mañana'],
+    'pasado mañana' => [paraLas('09:00', '2026-12-17'), 'para hoy o mañana'],
+    'fuera del horario' => [paraLas('21:00'), 'A esa hora no estamos dando servicio'],
+]);
+
+it('acepta mañana dentro de las 24 horas', function () {
+    lasNueveEnCelaya();
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto(paraLas('07:00', '2026-12-16')));
+
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Mañana a las 7 de la mañana']);
+
+    expect($resumen->texto)->toContain('Programado para mañana a las 07:00');
+});
+
+it('con una hora vaga pregunta la hora exacta', function () {
+    lasNueveEnCelaya();
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto(['cuando' => 'vago']), paraLas('16:00'));
+
+    $pregunta = clienteEscribe($this->conversacion, ['texto' => 'Lo quiero en la tarde']);
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'A las 4']);
+
+    expect($pregunta->texto)->toContain('¿A qué hora exacta lo quieres?')
+        ->and($pregunta->botones)->toBe([])
+        ->and($resumen->texto)->toContain('Programado para hoy a las 16:00');
+});
+
+it('si al confirmar la hora ya no sirve, no crea el pedido y pregunta otra', function () {
+    lasNueveEnCelaya();
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto(paraLas('11:00')));
+    clienteEscribe($this->conversacion, ['texto' => 'Para las 11']);
+
+    $this->travelTo(Carbon::parse('2026-12-15 10:40', 'America/Mexico_City'));
+    $respuesta = pulsa($this->conversacion, 'confirmar');
+
+    expect($respuesta->texto)->toContain('al menos media hora')
+        ->and(Pedido::withoutGlobalScopes()->count())->toBe(0)
+        ->and(solicitud()->estado)->toBe(WhatsappSolicitud::ABIERTA)
+        ->and(solicitud()->pide_hora)->toBeTrue();
+});
+
+it('corregir con "mejor ya" vuelve el pedido a lo antes posible', function () {
+    lasNueveEnCelaya();
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto(paraLas('11:00')), ['cuando' => 'ya']);
+    clienteEscribe($this->conversacion, ['texto' => 'Para las 11']);
+    pulsa($this->conversacion, 'corregir');
+
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Mejor que sea ya']);
+    pulsa($this->conversacion, 'confirmar');
+
+    expect($resumen->texto)->not->toContain('Programado')
+        ->and((bool) Pedido::withoutGlobalScopes()->sole()->lo_antes_posible)->toBeTrue();
+});
+
+it('una fecha u hora mal formada de la IA se trata como hora vaga', function () {
+    $extractor = new ExtractorPedidoIA(app(Client::class));
+
+    $malas = $extractor->interpretar(json_encode(['cuando' => 'programado', 'fecha' => '15/12/2026', 'hora' => '25:00']));
+    $buenas = $extractor->interpretar(json_encode(['cuando' => 'programado', 'fecha' => '2026-12-15', 'hora' => '11:00']));
+    $ya = $extractor->interpretar(json_encode(['cuando' => 'ya', 'fecha' => '2026-12-15', 'hora' => '11:00']));
+
+    expect($malas->cuando)->toBe(ExtraccionPedido::CUANDO_VAGO)->and($malas->hora)->toBe('')
+        ->and($buenas->cuando)->toBe(ExtraccionPedido::CUANDO_PROGRAMADO)->and($buenas->hora)->toBe('11:00')
+        ->and($ya->fecha)->toBe('');
+});
+
+it('a "¿dónde va mi envío?" con un programado sin publicar dice para cuándo quedó (spec 043 v1.1)', function () {
+    lasNueveEnCelaya();
+    $pedido = envioDeLaConversacion($this->conversacion, 'PENDIENTE', 'PED-000001');
+    $pedido->update(['lo_antes_posible' => false, 'fecha_servicio' => '2026-12-15', 'hora_desde' => '11:00', 'hora_hasta' => '12:00']);
+    iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'donde_va_mi_envio']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Dónde va mi envío?']);
+
+    expect($respuesta->texto)->toContain('Tu envío PED-000001 está programado para hoy a las 11:00')
         ->and($respuesta->enlace)->toBeNull();
 });

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'id_conversacion', 'estado', 'paso', 'destinatario_nombre', 'destinatario_telefono', 'descripcion_paquete',
+    'fecha_servicio', 'hora_desde', 'pide_hora',
     'entrega_texto', 'entrega_direccion', 'entrega_lat', 'entrega_lng',
     'recogida_texto', 'recogida_direccion', 'recogida_lat', 'recogida_lng', 'id_direccion_ofrecida',
     'quien_paga', 'cobro_producto', 'importe_producto', 'importe_envio', 'km', 'cliente_telefono', 'id_pedido',
@@ -49,7 +50,14 @@ class WhatsappSolicitud extends Model
             'importe_producto' => 'float',
             'importe_envio' => 'float',
             'km' => 'float',
+            'pide_hora' => 'boolean',
         ];
+    }
+
+    /** spec tenant/031, RN-68: con fecha y hora el pedido se crea programado. */
+    public function programada(): bool
+    {
+        return $this->fecha_servicio !== null && $this->hora_desde !== null;
     }
 
     public function conversacion(): BelongsTo

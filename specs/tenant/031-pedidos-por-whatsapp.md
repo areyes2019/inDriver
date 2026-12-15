@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
-| Versión | 1.2 |
-| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043 |
+| Versión | 1.3 |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71) |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -29,6 +29,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 - Mensajes de texto, ubicación compartida y botones.
 - Registro automático de clientes nuevos.
 - Pedidos "lo antes posible".
+- *Versión 1.3 (D26):* pedidos programados para hoy o mañana, dentro de las 24 horas siguientes (RN-65 a RN-71).
 - Las tres `modalidad_pago`, con cobro de producto contra entrega.
 - Lo que el repartidor debe entregar y cobrar, visible en la app.
 - El regreso del paquete cuando el comprador no paga.
@@ -38,7 +39,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 **No incluye:**
 
 - Notas de voz.
-- Pedidos agendados por WhatsApp.
+- Pedidos agendados por WhatsApp. *Versión 1.3:* ya se incluyen los de hoy y mañana (D26); siguen fuera los de más de 24 horas, porque sus avisos necesitarían plantillas.
 - Una app aparte para despachadores.
 - Cambios en `gps-service/` o en el motor de ofertas.
 - Cobros en línea. El sistema registra importes, no mueve dinero.
@@ -72,6 +73,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D23 | Punto medio para que el bot suene humano (2026-12-14): la IA escribe una reacción corta a lo que dijo el cliente (un saludo, un "espérame", un "¿cómo estás?") y el bot la pone antes de su frase fija. La reacción viene en la misma llamada de la extracción, sin costo ni demora extra. Se eligió sobre "la IA redacta todo" porque la IA nunca toca dinero ni promesas, y sobre "solo más frases fijas" porque no se adapta a lo que dice el cliente |
 | D24 | Preguntas frecuentes (2026-12-14): la IA elige en la misma llamada cuál pregunta del archivo hizo el cliente y el bot contesta el texto fijo de esa respuesta; después retoma el pedido. Detalle en spec tenant/042 |
 | D25 | Seguimiento por enlace (2026-12-14, versión 1.2): el aviso de "repartidor asignado" de un pedido de WhatsApp sale como mensaje con el botón **Ver mi envío**, el enlace escrito y el enlace "Avísale a quien recibe". Ya no es texto simple y nunca lleva el teléfono del repartidor. Detalle en spec tenant/043 |
+| D26 | Pedidos programados (2026-12-15, versión 1.3): si el cliente dice para cuándo quiere el envío ("hoy a las 11", "mañana a las 4 de la tarde"), la IA lo extrae en la misma llamada y el pedido se crea programado, con las reglas de la app de clientes (spec 035, RN-28). Si no dice nada, el pedido es "lo antes posible": el bot no agrega la pregunta "¿para cuándo?". El límite es hoy o mañana y dentro de las 24 horas siguientes, porque los avisos de estado van como texto normal y solo salen con la ventana de 24 horas abierta (D19). Más allá harían falta plantillas aprobadas por Meta |
 
 ## 4. Reglas del dinero
 
@@ -221,8 +223,31 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 - **RN-64.** Qué se envía es obligatorio (2026-12-14): el bot no muestra el resumen sin ese dato. Es la primera pregunta de RN-35 ("¿Qué vamos a enviar?") y se salta si el cliente ya lo dijo. La IA lo extrae en la misma llamada, como texto breve con las palabras del cliente; el servidor lo recorta a 150 caracteres y lo guarda en la hoja y luego en `pedidos.descripcion_paquete` (spec 006).
 - **RN-43.** "Corregir" pregunta qué se cambia; el cliente lo escribe con sus palabras y la IA actualiza la hoja. "Cancelar" descarta la hoja, y el siguiente mensaje empieza de cero.
 - **RN-44.** Al confirmar se crea el pedido "lo antes posible" con `CreacionPedidoService`, y el bot contesta con el folio. Con la flotilla en TEST, el bot avisa que el servicio no está disponible y no lo crea (D3).
+  - *Versión 1.3 (D26):* si la hoja trae hora, el pedido se crea programado (RN-68) y la respuesta con el folio dice para cuándo quedó.
 - **RN-45.** Una hoja sin actividad durante 2 horas se descarta.
 - **RN-46.** Después de crear el pedido, el bot no avisa los cambios de estado. Eso es la etapa 7.
+
+### Programados (versión 1.3, D26)
+
+- **RN-65.** La IA extrae para cuándo es el envío en la misma llamada de la extracción (RN-22), como fecha y hora en la hora de operación (`app.timezone_operacion`). Recibe la fecha, el día de la semana y la hora actuales de operación para entender "hoy", "mañana", "a las 11" o "en dos horas". Si el cliente no dice nada de hora, el campo queda vacío y el pedido es "lo antes posible".
+- **RN-66.** Si el cliente da una hora vaga ("en la tarde", "al rato", "temprano"), la IA lo marca como vago y el bot pregunta la hora exacta, como cualquier dato que falta (RN-35). La hora se pregunta solo en ese caso; nunca en todos los pedidos.
+- **RN-67.** Laravel valida la hora antes del resumen y otra vez al confirmar (RN-23):
+  - al menos 30 minutos después de ahora;
+  - hoy o mañana, y `hora_desde` + la ventana a no más de 24 horas de ahora (D26);
+  - dentro de `horario_atencion` de la flotilla; sin horario configurado, la flotilla atiende las 24 horas (spec 035, RN-29).
+  Si no cumple, el bot dice por qué con palabras sencillas ("Esa hora ya pasó", "Necesito al menos media hora", "A esa hora no estamos dando servicio; atendemos de 9:00 a 20:00") y pregunta otra hora. Si al confirmar ya no cumple (el cliente tardó en confirmar), no se crea el pedido y se pregunta otra hora.
+- **RN-68.** El pedido programado se crea con `fecha_servicio` = el día elegido, `lo_antes_posible = false`, `hora_desde` = la hora elegida y `hora_hasta` = `hora_desde` + `ventana_programado_min` de la flotilla (60 por defecto, spec 035). Se publica 15 minutos antes de `hora_desde` con el comando de los agendados (spec 024); no hay publicación propia del canal.
+- **RN-69.** El resumen (RN-42) muestra la hora después de qué se envía: "Programado para hoy a las 11:00" o "para mañana a las 16:00". El precio se calcula igual que en un pedido "lo antes posible".
+- **RN-70.** "Corregir" también cambia o quita la hora ("mejor que sea ya" vuelve el pedido a "lo antes posible"). Después de confirmar, cambiar la hora o cancelar lo hace el despachador desde el Panel (spec 022), como en cualquier otro pedido.
+- **RN-71.** La hoja guarda la fecha y la hora elegidas en `whatsapp_solicitudes` (`fecha_servicio`, `hora_desde`, nulas para "lo antes posible"). Una hoja sin actividad se sigue descartando a las 2 horas (RN-45), aunque la hora elegida sea posterior.
+
+**Cómo quedó la versión 1.3** (2026-12-15):
+
+- La IA devuelve `cuando` (`ya`, `programado`, `vago` o `no_dicho`), `fecha` (AAAA-MM-DD) y `hora` (HH:MM). Recibe `<ahora>` en el mensaje, no en las instrucciones, para que estas no cambien cada minuto. Una fecha u hora mal formada se trata como vaga.
+- Además de `fecha_servicio` y `hora_desde`, la hoja tiene `pide_hora`: cuando la hora es vaga o no se puede, el bot pregunta la hora antes que cualquier otro dato.
+- Una hora de 1 a 7 sin "de la mañana" se entiende de la tarde.
+- La ventana usa `HorarioAtencion::ventanaMinutos()` y se corta en 23:59, como en la app de clientes. Los 30 minutos mínimos son los de `CotizacionApp::MINUTOS_MINIMOS_PROGRAMADO`.
+- Pruebas: `tests/Feature/WhatsappAsistenteTest.php` (bloque "pedidos programados").
 
 ### Avisos (etapa 7a)
 
@@ -376,6 +401,11 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 14. Tres mensajes seguidos sin datos ("ok", "espérame", "ya") reciben tres respuestas distintas, y ninguna repite textual la anterior.
 15. Una reacción de la IA con un precio, una cifra o una promesa no llega al cliente: sale solo la frase fija.
 16. "Quiero mandar un pastel a Juan" no vuelve a preguntar qué se envía; un pedido sin ese dato nunca llega al resumen, y el pedido creado lo trae en `descripcion_paquete`.
+17. *(1.3)* "Mándalo hoy a las 11" a las 9:00 crea un pedido con `hora_desde` 11:00, `hora_hasta` 12:00 (ventana de 60) y sin ofertas; a las 10:45 se publica a la flotilla.
+18. *(1.3)* Un pedido sin hora sigue saliendo "lo antes posible", y el bot nunca pregunta "¿para cuándo?" si el cliente no habló de hora.
+19. *(1.3)* Una hora que ya pasó, a menos de 30 minutos, fuera del horario de atención o a más de 24 horas no llega al resumen: el bot explica por qué y pide otra.
+20. *(1.3)* "En la tarde" hace que el bot pregunte la hora exacta.
+21. *(1.3)* El resumen y la respuesta con el folio dicen para cuándo quedó el envío.
 
 ## 11. Pendientes del usuario
 

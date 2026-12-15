@@ -110,6 +110,25 @@ class FrasesBot
             '¿Me pasas tu teléfono a 10 dígitos, para anotarte?',
         ],
 
+        // spec tenant/031, D26 y RN-66/RN-67: la hora de un programado.
+        'hora_exacta' => [
+            '¿A qué hora exacta lo quieres? Por ejemplo, hoy a las 11:00.',
+            '¿A qué hora te lo programo? Dime la hora exacta, porfa.',
+        ],
+        'hora_pasada' => [
+            'Esa hora ya pasó. ¿A qué hora te lo programo?',
+            'Uy, esa hora ya pasó. ¿Para qué hora lo dejamos?',
+        ],
+        'hora_muy_pronto' => [
+            'Para programarlo necesito al menos media hora. ¿A qué hora lo quieres? Si es para ya, dime "lo antes posible".',
+        ],
+        'hora_muy_lejos' => [
+            'Por aquí solo puedo programar envíos para hoy o mañana, dentro de las próximas 24 horas. ¿A qué hora lo quieres?',
+        ],
+        'hora_fuera_de_horario' => [
+            'A esa hora no estamos dando servicio; atendemos {horario}. ¿A qué otra hora lo programo?',
+        ],
+
         'resumen' => [
             'Así quedaría tu envío:',
             'Te dejo el resumen de tu envío:',
@@ -129,6 +148,10 @@ class FrasesBot
         'confirmado' => [
             "¡Listo! Tu envío quedó como {folio} ✅\nYa estamos buscando una moto.",
             "¡Confirmado! Tu folio es {folio} ✅\nEn un momento sale una moto.",
+        ],
+        'confirmado_programado' => [
+            "¡Listo! Tu envío quedó como {folio} ✅\nQuedó programado para {cuando}; unos minutos antes buscamos la moto.",
+            "¡Confirmado! Tu folio es {folio} ✅\nTe lo dejé programado para {cuando}.",
         ],
         'ya_confirmado' => [
             'Ese envío ya quedó confirmado como {folio} ✅',
@@ -201,6 +224,10 @@ class FrasesBot
         'donde_va_buscando' => [
             'Todavía estamos buscando repartidor para tu envío {folio}; te mando el enlace en cuanto lo tengamos.',
             'Tu envío {folio} aún espera repartidor. En cuanto alguien lo tome te mando el enlace para seguirlo.',
+        ],
+        // spec tenant/043 v1.1: un programado que todavía no se publica.
+        'donde_va_programado' => [
+            'Tu envío {folio} está programado para {cuando}. Te mando el enlace en cuanto un repartidor lo tome.',
         ],
         'donde_va_sin_envios' => [
             'Por ahora no tienes envíos en curso.',

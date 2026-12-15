@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-043 |
 | Módulo | Pedidos / Canal WhatsApp: seguimiento en el navegador |
-| Versión | 1.0 |
-| Estado | Aprobada el 2026-12-14. Implementada el 2026-12-15 (ver §18) |
+| Versión | 1.1 |
+| Estado | Aprobada el 2026-12-14. Implementada el 2026-12-15 (ver §18). 1.1 del 2026-12-15: RN-20 contesta los pedidos programados (spec 031, D26) |
 | Depende de | SPEC tenant/031 (pedidos por WhatsApp; D19, RN-11, RN-47, RN-48, RN-51, RN-52), SPEC tenant/035 (app de clientes; RN-40, RN-42, RN-43), SPEC tenant/042 (preguntas frecuentes), SPEC tenant/026 (`SeguimientoEnvio`), SPEC tenant/028 (microservicio GPS), SPEC tenant/033 (globo con iniciales), SPEC tenant/041 (D-52 términos de Google, D-54 lada 52 en `wa.me`) |
 | Reemplaza | — |
 
@@ -217,6 +217,10 @@ minuto).
   - Sin pedidos activos: que no tiene envíos en curso y la pregunta de en qué puede ayudar.
   - Con varios pedidos activos: un enlace por pedido, con su folio.
   - Funciona aunque el cliente haya escrito BAJA (D-13).
+  - *Versión 1.1 (031, D26):* con un pedido programado que todavía no busca repartidor (aún no se
+    publica): "Tu envío #{folio} está programado para hoy a las 11:00 (o mañana a las 16:00). Te
+    mando el enlace en cuanto un repartidor lo tome". Con varios pedidos, cada uno lleva su línea.
+    El enlace sigue naciendo en `TOMADO` (RN-01); nada cambia en la página.
 
 ## 11. Cambios en archivos
 
@@ -255,6 +259,7 @@ minuto).
     enlace.
 11. Con BAJA, el aviso no sale; "¿dónde va mi envío?" sí devuelve el enlace.
 12. Con la ventana de 24 horas cerrada no sale nada; "¿dónde va mi envío?" lo devuelve.
+13. *(1.1)* Con un pedido programado para más tarde, "¿dónde va mi envío?" contesta la hora programada y que el enlace llega cuando lo tome un repartidor.
 13. El logotipo y las condiciones de Google se ven en el mapa en un teléfono pequeño.
 
 ## 13. Pruebas automáticas

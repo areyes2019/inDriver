@@ -42,6 +42,15 @@ final readonly class ExtraccionPedido
 
     public const SI = 'si';
 
+    /** spec tenant/031, D26: "ya", "lo antes posible". */
+    public const CUANDO_YA = 'ya';
+
+    /** D26: una fecha y hora concretas en `fecha` y `hora`. */
+    public const CUANDO_PROGRAMADO = 'programado';
+
+    /** RN-66: "en la tarde", "al rato": el bot pregunta la hora exacta. */
+    public const CUANDO_VAGO = 'vago';
+
     public const NO = 'no';
 
     private const INTENCIONES = [
@@ -72,6 +81,9 @@ final readonly class ExtraccionPedido
         public string $descripcionPaquete = '',
         public string $reaccion = '',
         public string $preguntaFrecuente = '',
+        public string $cuando = self::NO_DICHO,
+        public string $fecha = '',
+        public string $hora = '',
     ) {}
 
     /**
@@ -112,11 +124,18 @@ final readonly class ExtraccionPedido
                 ],
                 'nombre_cliente' => $texto('El nombre del propio cliente, solo si el negocio se lo preguntó y lo contesta. Vacío en otro caso.'),
                 'acepta_direccion_ofrecida' => $siNo('Si el negocio ofreció una dirección guardada para recoger: si si la acepta, no si la rechaza. no_dicho en otro caso.'),
+                'cuando' => [
+                    'type' => 'string',
+                    'enum' => [self::CUANDO_YA, self::CUANDO_PROGRAMADO, self::CUANDO_VAGO, self::NO_DICHO],
+                    'description' => 'Para cuándo quiere el envío. ya si lo quiere lo antes posible ("ya", "ahorita", "en cuanto se pueda"); programado si da un día y una hora concretos o que se calculan ("hoy a las 11", "mañana a las 4", "en dos horas"); vago si da un momento sin hora exacta ("en la tarde", "al rato", "mañana temprano"); no_dicho si el mensaje no habla de cuándo.',
+                ],
+                'fecha' => $texto('Con cuando = programado, el día en formato AAAA-MM-DD, calculado con <ahora>. Vacío en otro caso.'),
+                'hora' => $texto('Con cuando = programado, la hora en formato de 24 horas HH:MM, calculada con <ahora>. Vacío en otro caso.'),
             ],
             'required' => [
                 'intencion', 'recogida_direccion', 'entrega_direccion', 'destinatario_nombre', 'destinatario_telefono',
                 'quien_paga_envio', 'hay_cobro_producto', 'importe_producto', 'nombre_cliente', 'acepta_direccion_ofrecida',
-                'descripcion_paquete', 'reaccion', 'pregunta_frecuente',
+                'descripcion_paquete', 'reaccion', 'pregunta_frecuente', 'cuando', 'fecha', 'hora',
             ],
             'additionalProperties' => false,
         ];
@@ -137,6 +156,20 @@ final readonly class ExtraccionPedido
 
         $intencion = $datos['intencion'] ?? null;
         $importe = $datos['importe_producto'] ?? 0;
+        $cuando = in_array($datos['cuando'] ?? null, [self::CUANDO_YA, self::CUANDO_PROGRAMADO, self::CUANDO_VAGO], true)
+            ? $datos['cuando']
+            : self::NO_DICHO;
+        $fecha = $texto('fecha');
+        $hora = $texto('hora');
+
+        // RN-23: una fecha u hora mal formada no se adivina; se pregunta como una hora vaga.
+        if ($cuando === self::CUANDO_PROGRAMADO && ! self::fechaYHoraValidas($fecha, $hora)) {
+            $cuando = self::CUANDO_VAGO;
+        }
+
+        if ($cuando !== self::CUANDO_PROGRAMADO) {
+            $fecha = $hora = '';
+        }
 
         return new self(
             intencion: in_array($intencion, self::INTENCIONES, true) ? $intencion : self::INTENCION_OTRA,
@@ -152,7 +185,20 @@ final readonly class ExtraccionPedido
             descripcionPaquete: mb_substr($texto('descripcion_paquete'), 0, self::MAX_DESCRIPCION),
             reaccion: self::reaccionSegura(is_string($datos['reaccion'] ?? null) ? $datos['reaccion'] : ''),
             preguntaFrecuente: mb_substr($texto('pregunta_frecuente'), 0, 60),
+            cuando: $cuando,
+            fecha: $fecha,
+            hora: $hora,
         );
+    }
+
+    private static function fechaYHoraValidas(string $fecha, string $hora): bool
+    {
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $fecha, $partes) !== 1
+            || ! checkdate((int) $partes[2], (int) $partes[3], (int) $partes[1])) {
+            return false;
+        }
+
+        return preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $hora) === 1;
     }
 
     /**
@@ -178,6 +224,7 @@ final readonly class ExtraccionPedido
         return $this->recogidaDireccion !== '' || $this->entregaDireccion !== '' || $this->destinatarioNombre !== ''
             || $this->destinatarioTelefono !== '' || $this->quienPagaEnvio !== self::NO_DICHO
             || $this->hayCobroProducto !== self::NO_DICHO || $this->importeProducto > 0 || $this->nombreCliente !== ''
-            || $this->aceptaDireccionOfrecida !== self::NO_DICHO || $this->descripcionPaquete !== '';
+            || $this->aceptaDireccionOfrecida !== self::NO_DICHO || $this->descripcionPaquete !== ''
+            || $this->cuando !== self::NO_DICHO;
     }
 }

@@ -12,6 +12,7 @@ use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Services\Cliente\ConciliacionClientesService;
+use App\Services\Cliente\CotizacionApp;
 use App\Services\CotizacionPedidoService;
 use App\Services\CreacionPedidoService;
 use App\Services\GeocodificadorService;
@@ -19,6 +20,7 @@ use App\Services\ModoAutomaticoService;
 use App\Services\PedidoEstadoService;
 use App\Services\Seguimiento\SeguimientoEnlaceService;
 use App\Support\HoraOperacion;
+use App\Support\HorarioAtencion;
 use App\Support\TelefonoMexicano;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -50,6 +52,9 @@ class ConversacionWhatsappService
 
     /** RN-20: un pedido de WhatsApp que todavía no tiene repartidor. */
     private const ESTADOS_BUSCANDO = ['PENDIENTE', 'PUBLICADO'];
+
+    /** spec tenant/031, D26 y RN-67: un programado empieza a más tardar dentro de 24 horas. */
+    private const HORAS_MAXIMAS_PROGRAMADO = 24;
 
     /** Pasos en los que una ubicación compartida responde la pregunta (RN-41). */
     private const PASOS_DE_DIRECCION = ['entrega', 'recogida', 'recogida_ofrecida'];
@@ -365,6 +370,11 @@ class ConversacionWhatsappService
     {
         $nombre = ['nombre' => $solicitud->destinatario_nombre ?? 'quien recibe'];
 
+        // RN-66 y RN-67: una hora vaga o que no se puede se resuelve antes de seguir.
+        if ($solicitud->pide_hora) {
+            return ['hora', 'hora_exacta', []];
+        }
+
         // RN-64: qué se envía va primero y es obligatorio.
         if ($solicitud->descripcion_paquete === null) {
             return ['descripcion_paquete', 'que_envia', []];
@@ -492,12 +502,85 @@ class ConversacionWhatsappService
             $cambio = true;
         }
 
+        $cambio = $this->aplicarCuando($solicitud, $e, $avisos) || $cambio;
+
         if ($e->nombreCliente !== '' && $cliente === null && $solicitud->paso === 'cliente_nombre') {
             $this->registrarCliente($conversacion, $e->nombreCliente, $solicitud->cliente_telefono);
             $cambio = true;
         }
 
         return $cambio;
+    }
+
+    /**
+     * D26: para cuándo es el envío. Una hora vaga (RN-66) o que no se puede (RN-67) se quita de la
+     * hoja y el bot pregunta otra; "ya" vuelve el pedido a "lo antes posible" (RN-70).
+     *
+     * @param  array<string, string>  $avisos  dato => aviso
+     */
+    private function aplicarCuando(WhatsappSolicitud $solicitud, ExtraccionPedido $e, array &$avisos): bool
+    {
+        if ($e->cuando === ExtraccionPedido::NO_DICHO) {
+            return false;
+        }
+
+        $solicitud->fecha_servicio = null;
+        $solicitud->hora_desde = null;
+        $solicitud->pide_hora = false;
+
+        if ($e->cuando === ExtraccionPedido::CUANDO_YA) {
+            return true;
+        }
+
+        $problema = $e->cuando === ExtraccionPedido::CUANDO_VAGO
+            ? ['hora_exacta', []]
+            : $this->problemaConLaHora($e->fecha, $e->hora);
+
+        if ($problema !== null) {
+            $solicitud->pide_hora = true;
+            $avisos['hora'] = $this->frases->decir($problema[0], $problema[1], $this->recientesDelBot);
+
+            return false;
+        }
+
+        $solicitud->fecha_servicio = $e->fecha;
+        $solicitud->hora_desde = $e->hora;
+
+        return true;
+    }
+
+    /**
+     * RN-67: la frase que explica por qué no se puede esa hora, o `null` si sí se puede.
+     *
+     * @return array{0: string, 1: array<string, string>}|null
+     */
+    private function problemaConLaHora(string $fecha, string $hora): ?array
+    {
+        $momento = HoraOperacion::momento($fecha, $hora);
+
+        if ($momento->lte(now())) {
+            return ['hora_pasada', []];
+        }
+
+        if ($momento->lt(now()->addMinutes(CotizacionApp::MINUTOS_MINIMOS_PROGRAMADO))) {
+            return ['hora_muy_pronto', []];
+        }
+
+        // D26: hoy o mañana, y la ventana completa dentro de las 24 horas de la conversación.
+        $finDeVentana = $momento->copy()->addMinutes(HorarioAtencion::ventanaMinutos());
+
+        if (! in_array($fecha, [HoraOperacion::hoy(), HoraOperacion::manana()], true)
+            || $finDeVentana->gt(now()->addHours(self::HORAS_MAXIMAS_PROGRAMADO))) {
+            return ['hora_muy_lejos', []];
+        }
+
+        $horario = HorarioAtencion::deLaFlotilla();
+
+        if (! $horario->abiertoEn($momento)) {
+            return ['hora_fuera_de_horario', ['horario' => $horario->texto()]];
+        }
+
+        return null;
     }
 
     /**
@@ -628,6 +711,10 @@ class ConversacionWhatsappService
             $this->frases->decir('resumen'),
             '',
             "🎁 Envías: {$solicitud->descripcion_paquete}",
+            // RN-69.
+            ...($solicitud->programada()
+                ? ['🕐 Programado para '.HoraOperacion::enPalabras((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde)]
+                : []),
             "📦 Recoger en: {$solicitud->recogida_direccion}",
             "📍 Entregar en: {$solicitud->entrega_direccion}",
             "👤 Recibe: {$solicitud->destinatario_nombre}, {$solicitud->destinatario_telefono}",
@@ -692,6 +779,23 @@ class ConversacionWhatsappService
      */
     private function confirmar(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
     {
+        // RN-67: si el cliente tardó en confirmar, la hora ya puede no servir. No se crea nada.
+        $problema = $solicitud->programada() && $solicitud->estado === WhatsappSolicitud::CONFIRMANDO
+            ? $this->problemaConLaHora((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde)
+            : null;
+
+        if ($problema !== null) {
+            $solicitud->update([
+                'estado' => WhatsappSolicitud::ABIERTA,
+                'paso' => 'hora',
+                'fecha_servicio' => null,
+                'hora_desde' => null,
+                'pide_hora' => true,
+            ]);
+
+            return $this->texto($problema[0], $problema[1]);
+        }
+
         $tomada = WhatsappSolicitud::whereKey($solicitud->id_solicitud)
             ->where('estado', WhatsappSolicitud::CONFIRMANDO)
             ->whereNull('id_pedido')
@@ -720,7 +824,13 @@ class ConversacionWhatsappService
             $cliente->cambiarAvisosWhatsapp(true, 'Cliente por WhatsApp al confirmar su pedido');
         }
 
-        return $this->texto('confirmado', ['folio' => $pedido->numero_pedido]);
+        // RN-44 (versión 1.3): la respuesta dice para cuándo quedó.
+        return $solicitud->programada()
+            ? $this->texto('confirmado_programado', [
+                'folio' => $pedido->numero_pedido,
+                'cuando' => HoraOperacion::enPalabras((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde),
+            ])
+            : $this->texto('confirmado', ['folio' => $pedido->numero_pedido]);
     }
 
     /**
@@ -745,8 +855,7 @@ class ConversacionWhatsappService
             'direccion_entrega' => mb_substr((string) $solicitud->entrega_direccion, 0, 255),
             'latitud_entrega' => $solicitud->entrega_lat,
             'longitud_entrega' => $solicitud->entrega_lng,
-            'fecha_servicio' => HoraOperacion::hoy(),
-            'lo_antes_posible' => true,
+            ...$this->agenda($solicitud),
             'modalidad_pago' => match (true) {
                 $cobra => 'RECEPTOR_PAGA_ENVIO_PRODUCTOS',
                 $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE => 'REMITENTE_PAGA_ENVIO',
@@ -754,6 +863,31 @@ class ConversacionWhatsappService
             },
             'importe_envio' => $solicitud->importe_envio,
             'importe_cobro' => $cobra ? $solicitud->importe_producto : 0,
+        ];
+    }
+
+    /**
+     * RN-68: un programado lleva la ventana de la flotilla, como en la app de clientes (spec 035,
+     * RN-28). Una ventana que pasaría de medianoche se corta en 23:59, porque `hora_hasta` se
+     * guarda sin fecha.
+     *
+     * @return array{fecha_servicio: string, hora_desde: string|null, hora_hasta: string|null, lo_antes_posible: bool}
+     */
+    private function agenda(WhatsappSolicitud $solicitud): array
+    {
+        if (! $solicitud->programada()) {
+            return ['fecha_servicio' => HoraOperacion::hoy(), 'hora_desde' => null, 'hora_hasta' => null, 'lo_antes_posible' => true];
+        }
+
+        $fecha = (string) $solicitud->fecha_servicio;
+        $desde = HoraOperacion::momento($fecha, (string) $solicitud->hora_desde);
+        $hasta = $desde->copy()->addMinutes(HorarioAtencion::ventanaMinutos());
+
+        return [
+            'fecha_servicio' => $fecha,
+            'hora_desde' => $desde->format('H:i'),
+            'hora_hasta' => $hasta->isSameDay($desde) ? $hasta->format('H:i') : '23:59',
+            'lo_antes_posible' => false,
         ];
     }
 
@@ -893,6 +1027,9 @@ class ConversacionWhatsappService
     {
         return array_filter([
             'Qué se envía' => $solicitud->descripcion_paquete,
+            'Para cuándo' => $solicitud->programada()
+                ? $solicitud->fecha_servicio.' a las '.$solicitud->hora_desde
+                : null,
             'Quien recibe' => $solicitud->destinatario_nombre,
             'Teléfono de quien recibe' => $solicitud->destinatario_telefono,
             'Entrega' => $solicitud->entrega_direccion ?? $solicitud->entrega_texto,
@@ -970,6 +1107,14 @@ class ConversacionWhatsappService
         $slug = (string) tenant()?->slug;
         $enlaces = [];
         $respuestas = $pedidos->map(function (Pedido $pedido) use ($seguimientos, $slug, &$enlaces) {
+            // spec tenant/043 v1.1: un programado que todavía no se publica.
+            if ($pedido->estado === 'PENDIENTE' && ! $pedido->lo_antes_posible && $pedido->fecha_servicio !== null && $pedido->hora_desde !== null) {
+                return $this->frases->decir('donde_va_programado', [
+                    'folio' => $pedido->numero_pedido,
+                    'cuando' => HoraOperacion::enPalabras($pedido->fecha_servicio->toDateString(), (string) $pedido->hora_desde),
+                ]);
+            }
+
             if (in_array($pedido->estado, self::ESTADOS_BUSCANDO, true)) {
                 return $this->frases->decir('donde_va_buscando', ['folio' => $pedido->numero_pedido]);
             }

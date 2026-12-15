@@ -26,6 +26,24 @@ final class HoraOperacion
         return now()->setTimezone(self::zona())->toDateString();
     }
 
+    /** La fecha de mañana para la flotilla, 'YYYY-MM-DD'. */
+    public static function manana(): string
+    {
+        return now()->setTimezone(self::zona())->addDay()->toDateString();
+    }
+
+    /** "hoy a las 11:00", "mañana a las 16:00" o "el 20/12 a las 09:00". */
+    public static function enPalabras(string $fecha, string $hora): string
+    {
+        $dia = match ($fecha) {
+            self::hoy() => 'hoy',
+            self::manana() => 'mañana',
+            default => 'el '.Carbon::parse($fecha)->format('d/m'),
+        };
+
+        return "{$dia} a las ".substr($hora, 0, 5);
+    }
+
     /** El instante real de una fecha y una hora de servicio. Se compara bien contra `now()`. */
     public static function momento(string $fecha, string $hora): Carbon
     {

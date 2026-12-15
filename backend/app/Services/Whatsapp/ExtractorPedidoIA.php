@@ -6,6 +6,7 @@ namespace App\Services\Whatsapp;
 
 use Anthropic\Client;
 use Anthropic\Core\Exceptions\APIException;
+use App\Support\HoraOperacion;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -49,6 +50,11 @@ class ExtractorPedidoIA
           pregunta_frecuente; la respuesta la da el sistema, tú no la escribas en la reacción. Si
           pregunta algo del servicio que no está en la lista, usa la intención pregunta_no_frecuente.
           Un mensaje puede traer datos del envío y una pregunta a la vez: anota las dos cosas.
+        - Para cuándo: si el cliente dice un día y una hora, calcúlalos con <ahora> ("hoy a las 11",
+          "mañana a las 4 de la tarde", "en dos horas") y devuélvelos en fecha y hora. Una hora de
+          1 a 7 sin "de la mañana" es de la tarde. Si dice un momento sin hora exacta ("en la tarde",
+          "al rato", "mañana temprano"), es vago: no inventes la hora. Si no habla de cuándo, es
+          no_dicho; no supongas que lo quiere ya.
         TXT;
 
     public function __construct(
@@ -68,7 +74,10 @@ class ExtractorPedidoIA
             ? 'Todavía no hay datos.'
             : implode("\n", array_map(fn ($campo, $valor) => "{$campo}: {$valor}", array_keys($hoja), $hoja));
 
-        $contenido = "<hoja>\n{$lineasHoja}\n</hoja>\n"
+        // D26 y RN-65: la hora de operación, para entender "hoy", "mañana" o "a las 11". Va en el
+        // mensaje y no en las instrucciones, para que estas no cambien cada minuto.
+        $contenido = '<ahora>'.$this->ahora()."</ahora>\n"
+            ."<hoja>\n{$lineasHoja}\n</hoja>\n"
             .'<pregunta>'.($ultimaPregunta ?? 'Ninguna todavía.')."</pregunta>\n"
             .'<saludar>'.($saludo ?? 'no')."</saludar>\n"
             ."<mensaje>\n{$mensaje}\n</mensaje>";
@@ -105,6 +114,15 @@ class ExtractorPedidoIA
         }
 
         throw new ExtraccionFallida('Claude no devolvió texto.');
+    }
+
+    /** "lunes 2026-12-15, 09:12", en la hora de la flotilla. */
+    private function ahora(): string
+    {
+        $ahora = now()->setTimezone(HoraOperacion::zona());
+        $dias = [1 => 'lunes', 2 => 'martes', 3 => 'miércoles', 4 => 'jueves', 5 => 'viernes', 6 => 'sábado', 7 => 'domingo'];
+
+        return $dias[$ahora->dayOfWeekIso].' '.$ahora->format('Y-m-d, H:i');
     }
 
     /**
