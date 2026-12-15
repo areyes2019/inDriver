@@ -50,6 +50,9 @@ class ExtractorPedidoIA
           pregunta_frecuente; la respuesta la da el sistema, tú no la escribas en la reacción. Si
           pregunta algo del servicio que no está en la lista, usa la intención pregunta_no_frecuente.
           Un mensaje puede traer datos del envío y una pregunta a la vez: anota las dos cosas.
+        - "Inf", "info", "información" o "informes" solos (o con "por favor") piden conocer el
+          servicio: es la pregunta como_funciona, no un saludo ni pregunta_no_frecuente. Si piden
+          información de su envío o pedido, es donde_va_mi_envio.
         - Para cuándo: si el cliente dice un día y una hora, calcúlalos con <ahora> ("hoy a las 11",
           "mañana a las 4 de la tarde", "en dos horas") y devuélvelos en fecha y hora. Una hora de
           1 a 7 sin "de la mañana" es de la tarde. Si dice un momento sin hora exacta ("en la tarde",

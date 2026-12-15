@@ -17,8 +17,8 @@
     {
       "id": "como_funciona",
       "pregunta": "¿Cómo funciona el servicio?",
-      "ejemplos": ["¿cómo funciona Moto Panda?", "¿qué es Moto Panda?", "¿qué hacen ustedes?", "¿cómo funciona el servicio?", "¿cómo funciona?"],
-      "respuesta": "En {nombre_flotilla} llevamos tus envíos en moto 🏍️ Así funciona:\n1. Me dices por aquí qué enviamos, dónde lo recogemos y a dónde lo llevamos.\n2. Te enseño un resumen con el precio y tú lo confirmas.\n3. Un repartidor lo recoge y lo entrega. Te aviso cada paso y te mando un enlace para seguirlo en el mapa.\n4. El envío se le paga al repartidor, tú o quien recibe."
+      "ejemplos": ["¿cómo funciona Moto Panda?", "¿qué es Moto Panda?", "¿qué hacen ustedes?", "¿cómo funciona el servicio?", "¿cómo funciona?", "inf", "info", "información por favor", "quiero información", "informes"],
+      "respuesta": "En {nombre_flotilla} llevamos tus envíos en moto 🏍️ Así funciona:\n1. Me dices por aquí qué enviamos, dónde lo recogemos y a dónde lo llevamos.\n2. Te enseño un resumen con el precio y tú lo confirmas.\n3. Un repartidor lo recoge y lo entrega. Te aviso cada paso y te mando un enlace para seguirlo en el mapa.\n4. El envío se le paga al repartidor, tú o quien recibe.\n\nVentajas:\n• Todo desde WhatsApp, sin descargar nada.\n• Sabes el precio antes de confirmar.\n• Ves a tu repartidor en el mapa mientras lleva tu envío.\n• Si vendes por internet, el repartidor le cobra el producto a tu cliente."
     },
     {
       "id": "precio",
@@ -107,7 +107,7 @@
     {
       "id": "donde_va_mi_envio",
       "pregunta": "¿Dónde va mi envío?",
-      "ejemplos": ["¿dónde viene mi paquete?", "¿ya va en camino?", "pásame el link para seguir mi envío", "¿por dónde va el repartidor?"],
+      "ejemplos": ["¿dónde viene mi paquete?", "¿ya va en camino?", "pásame el link para seguir mi envío", "¿por dónde va el repartidor?", "información de mi envío", "¿info de mi pedido?"],
       "respuesta": ""
     }
   ]

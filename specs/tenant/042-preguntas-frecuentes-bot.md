@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-042 |
 | Módulo | Pedidos / Canal WhatsApp: respuestas a preguntas frecuentes |
-| Versión | 1.2 |
-| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043). 1.2 del 2026-12-15: pregunta `como_funciona` (qué es el servicio en general) |
+| Versión | 1.3 |
+| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043). 1.2 del 2026-12-15: pregunta `como_funciona` (qué es el servicio en general). 1.3 del 2026-12-15: "Inf" / "Información" contesta `como_funciona` con las ventajas |
 | Depende de | SPEC tenant/031 (pedidos por WhatsApp; D17, D23, RN-22 a RN-24, RN-61 a RN-63) |
 | Reemplaza | — |
 
@@ -51,6 +51,7 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 | D-05 | Spec aparte de la 031 porque esa ya es muy larga; la 031 la referencia en su D24 |
 | D-06 | Versión 1.1 (2026-12-14): la pregunta `donde_va_mi_envio` ("¿dónde va mi envío?") es la única cuya respuesta no sale del archivo: la arma el servidor con el enlace de seguimiento del pedido activo. Detalle en spec tenant/043, RN-20 |
 | D-07 | Versión 1.2 (2026-12-15): pregunta nueva `como_funciona` para "¿cómo funciona Moto Panda?" o "¿qué hacen ustedes?", que el cliente usa para preguntar por el servicio en general y no por cómo se hace un pedido. Explica el servicio en cuatro pasos; la pregunta de cierre la pone RN-04. El ejemplo "¿cómo funciona?" sale de `como_pedir`, para que la IA no confunda las dos preguntas |
+| D-08 | Versión 1.3 (2026-12-15): "Inf", "Info", "Información por favor", "Quiero información" o "Informes" piden conocer el servicio y se contestan con `como_funciona`, que ahora agrega las ventajas. Una sola respuesta para "¿cómo funciona?" y para "información", así no hay dos textos casi iguales que mantener. "Información de mi envío" sigue siendo `donde_va_mi_envio` |
 
 ## 5. Actores y permisos
 
@@ -79,15 +80,29 @@ texto fijo y aprobado, y retoma el pedido donde iba.
   > 4. El envío se le paga al repartidor, tú o quien recibe.
 
   No termina con pregunta: la de cierre la agrega RN-04 ("¿Qué vamos a enviar hoy?" o la pregunta pendiente del pedido), para no mandar dos preguntas seguidas.
+- **RN-12.** *(Versión 1.3)* `como_funciona` también responde a "Inf", "Info", "Información por favor", "Quiero información" e "Informes" (van en sus `ejemplos`). Las instrucciones de la IA dicen además que una palabra suelta como "info" o "información" es esta pregunta, no `saludo_o_charla` ni `pregunta_no_frecuente`. "Información de mi envío" o "¿info de mi pedido?" es `donde_va_mi_envio` (se agrega como ejemplo ahí). A los cuatro pasos de RN-11 se suman las ventajas, que solo dicen lo que el sistema ya hace (RN-01). Texto aprobado completo:
+  > En {nombre_flotilla} llevamos tus envíos en moto 🏍️ Así funciona:
+  > 1. Me dices por aquí qué enviamos, dónde lo recogemos y a dónde lo llevamos.
+  > 2. Te enseño un resumen con el precio y tú lo confirmas.
+  > 3. Un repartidor lo recoge y lo entrega. Te aviso cada paso y te mando un enlace para seguirlo en el mapa.
+  > 4. El envío se le paga al repartidor, tú o quien recibe.
+  >
+  > Ventajas:
+  > • Todo desde WhatsApp, sin descargar nada.
+  > • Sabes el precio antes de confirmar.
+  > • Ves a tu repartidor en el mapa mientras lleva tu envío.
+  > • Si vendes por internet, el repartidor le cobra el producto a tu cliente.
+
+  No menciona envíos programados: la respuesta de `agendar` todavía dice "solo lo antes posible" y se contradirían. Sigue sin pregunta al final (RN-04).
 
 ## 7. Cambios en archivos
 
 | Archivo | Cambio |
 |---|---|
-| `resources/whatsapp/preguntas-frecuentes.json` | Ya existe (2026-12-14). *(Versión 1.2)* 17 preguntas: se agrega `como_funciona` y se quita "¿cómo funciona?" de los ejemplos de `como_pedir` |
+| `resources/whatsapp/preguntas-frecuentes.json` | Ya existe (2026-12-14). *(Versión 1.2)* 17 preguntas: se agrega `como_funciona` y se quita "¿cómo funciona?" de los ejemplos de `como_pedir`. *(Versión 1.3)* `como_funciona` suma ejemplos de "información" y las ventajas; `donde_va_mi_envio` suma "información de mi envío" |
 | `App\Services\Whatsapp\PreguntasFrecuentes` (nuevo) | Lee el archivo, da la lista para la IA y arma la respuesta con las variables |
 | `ExtraccionPedido` | Campo `pregunta_frecuente` e intención `pregunta_no_frecuente` |
-| `ExtractorPedidoIA` | Manda la lista de preguntas en la llamada |
+| `ExtractorPedidoIA` | Manda la lista de preguntas en la llamada. *(Versión 1.3)* Regla: "info" o "información" sola es `como_funciona` |
 | `ConversacionWhatsappService` | Contesta, retoma el pedido y da el precio real (RN-03 a RN-08) |
 | `FrasesBot` | Frase `sin_informacion` para RN-07 |
 | `specs/tenant/031-pedidos-por-whatsapp.md` | D24 y la intención nueva |
@@ -102,12 +117,13 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 6. Con el resumen en pantalla, una pregunta frecuente se contesta y se recuerdan los botones.
 7. Ninguna respuesta del bot a una pregunta frecuente contiene texto redactado por la IA, salvo la reacción de spec 031.
 8. *(Versión 1.2)* "¿Cómo funciona Moto Panda?" recibe la respuesta de `como_funciona` con el nombre de la flotilla, no la de `como_pedir`.
+9. *(Versión 1.3)* "Información por favor" o "Inf" recibe la respuesta de `como_funciona` con los pasos, las ventajas y el nombre de la flotilla, más la pregunta de cierre; no "no tengo esa información" ni solo el saludo.
 
 ## 9. Pruebas automáticas
 
 En `tests/Feature/WhatsappAsistenteTest.php`, con la IA simulada: los criterios 1 a 6, más que el
 archivo real carga, no tiene `id` repetidos y todas sus variables existen. *(Versión 1.2)* Prueba de que
-`como_funciona` existe y se arma con el nombre de la flotilla.
+`como_funciona` existe y se arma con el nombre de la flotilla. *(Versión 1.3)* Prueba de que "Información por favor" recibe los pasos y las ventajas.
 
 ## 10. Plan de implementación
 

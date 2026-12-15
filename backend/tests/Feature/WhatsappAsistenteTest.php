@@ -777,6 +777,22 @@ it('a "¿cómo funciona?" explica el servicio con el nombre de la flotilla y cie
         ->and(substr_count($respuesta->texto, '?'))->toBe(1);
 });
 
+// spec tenant/042 v1.3, RN-12: "Información por favor" recibe los pasos y las ventajas.
+it('a "Información por favor" contesta cómo funciona con las ventajas', function () {
+    iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'como_funciona']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Información por favor']);
+
+    expect($respuesta->texto)
+        ->toContain('llevamos tus envíos en moto')
+        ->toContain("\n4. El envío se le paga al repartidor")
+        ->toContain("Ventajas:\n• Todo desde WhatsApp, sin descargar nada.")
+        ->toContain('• Si vendes por internet, el repartidor le cobra el producto a tu cliente.')
+        ->not->toContain('{nombre_flotilla}')
+        ->not->toContain('Esa información no la tengo')
+        ->and(substr_count($respuesta->texto, '?'))->toBe(1);
+});
+
 it('sin teléfono de la flotilla cambia la oración del teléfono por el contacto general', function () {
     $texto = app(PreguntasFrecuentes::class)->responder('agendar', null, 'Moto Uno', 30, 'Comunícate directamente con la flotilla.');
 
