@@ -56,6 +56,8 @@ export interface ViajeEnTurno {
   tarifa_regreso?: string | number | null
   /** spec tenant/044, §6.3: el envío va gratis con esta promoción; `importe_envio` sigue siendo la tarifa normal. */
   promocion?: { codigo: string; importe_normal: string } | null
+  /** spec tenant/045, RN-16: se cobró con la tarifa nocturna. */
+  tarifa_nocturna?: boolean
   id_conductor: number | null
   conductor_nombre: string | null
 }

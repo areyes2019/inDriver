@@ -474,3 +474,70 @@ it('cancels a pedido and stamps fecha_cancelacion', function () {
 
     expect($response->json('fecha_cancelacion'))->not->toBeNull();
 });
+
+// spec tenant/045, RN-17: el Panel pide el precio al servidor, que también lo recalcula al guardar.
+
+/** Tarifas de la flotilla de pedidoUsuario() (10 + km sobre 5 × 5) con nocturna de 22:00 a 06:00. */
+function pedidoEncenderNocturna(Tenant $tenant): void
+{
+    tenancy()->initialize($tenant);
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_ACTIVA, '1');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_DESDE, '22:00');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_HASTA, '06:00');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_BANDERAZO, '20');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_KM_ADICIONAL, '10');
+    tenancy()->end();
+}
+
+it('quotes the Panel price with the tarifa of the moment of the envío', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoEncenderNocturna($tenant);
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(23, 0));
+
+    // Noche: 20 + (9 − 5) × 10 = 60.
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/cotizar', ['distancia_km' => 9, 'lo_antes_posible' => true])
+        ->assertOk()
+        ->assertJson(['importe_envio' => 60, 'tarifa_nocturna' => true]);
+
+    // Programado para mañana a las 10:00: día, 10 + 4 × 5 = 30.
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/cotizar', [
+            'distancia_km' => 9,
+            'lo_antes_posible' => false,
+            'fecha_servicio' => now()->addDay()->toDateString(),
+            'hora_desde' => '10:00',
+        ])
+        ->assertOk()
+        ->assertJson(['importe_envio' => 30, 'tarifa_nocturna' => false]);
+});
+
+it('saves the tarifa nocturna mark on a pedido created at night', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoEncenderNocturna($tenant);
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(23, 0));
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos(['importe_envio' => 60, 'distancia_km' => 9]))
+        ->assertCreated()
+        ->assertJsonPath('tarifa_nocturna', true);
+});
+
+it('rejects saving a Panel price that no longer matches, with the new price', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoEncenderNocturna($tenant);
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(22, 1));
+
+    // El Panel mostró el precio de día (30) a las 21:59; al guardar ya es de noche.
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos(['importe_envio' => 30, 'distancia_km' => 9]))
+        ->assertUnprocessable()
+        ->assertJson(['importe_envio' => 60, 'tarifa_nocturna' => true]);
+
+    tenancy()->initialize($tenant);
+    expect(Pedido::count())->toBe(0);
+    tenancy()->end();
+});

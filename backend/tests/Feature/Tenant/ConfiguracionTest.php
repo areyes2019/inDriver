@@ -183,3 +183,89 @@ it('still serves the configuración when the tenant balance cannot be computed',
         ->assertOk()
         ->assertJsonPath('tarifa_banderazo', '10');
 });
+
+// spec tenant/045: tarifa nocturna.
+
+function configuracionNocturna(array $overrides = []): array
+{
+    return configuracionDatosValidos(array_merge([
+        'tarifa_nocturna_activa' => true,
+        'tarifa_nocturna_desde' => '22:00',
+        'tarifa_nocturna_hasta' => '06:00',
+        'tarifa_nocturna_banderazo' => 45,
+        'tarifa_nocturna_km_adicional' => 10,
+    ], $overrides));
+}
+
+it('saves the tarifa nocturna and returns it', function () {
+    $tenant = configuracionTenant();
+    $admin = configuracionAdminUsuario($tenant);
+
+    $this->actingAs($admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion', configuracionNocturna())
+        ->assertOk()
+        ->assertJsonPath('tarifa_nocturna_activa', true)
+        ->assertJsonPath('tarifa_nocturna_desde', '22:00')
+        ->assertJsonPath('tarifa_nocturna_hasta', '06:00')
+        ->assertJsonPath('tarifa_nocturna_banderazo', '45')
+        ->assertJsonPath('tarifa_nocturna_km_adicional', '10');
+});
+
+it('rejects turning on the tarifa nocturna with a missing field', function (string $campo, string $mensaje) {
+    $tenant = configuracionTenant();
+    $admin = configuracionAdminUsuario($tenant);
+
+    $this->actingAs($admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion', configuracionNocturna([$campo => null]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([$campo => $mensaje]);
+})->with([
+    ['tarifa_nocturna_desde', 'Falta la hora de inicio.'],
+    ['tarifa_nocturna_hasta', 'Falta la hora de fin.'],
+    ['tarifa_nocturna_banderazo', 'Falta el banderazo nocturno.'],
+    ['tarifa_nocturna_km_adicional', 'Falta el kilómetro adicional nocturno.'],
+]);
+
+it('rejects a tarifa nocturna that starts and ends at the same hour', function () {
+    $tenant = configuracionTenant();
+    $admin = configuracionAdminUsuario($tenant);
+
+    $this->actingAs($admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion', configuracionNocturna(['tarifa_nocturna_hasta' => '22:00']))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['tarifa_nocturna_hasta' => 'La hora de inicio y la de fin no pueden ser iguales.']);
+});
+
+it('saves a turned-off tarifa nocturna with empty fields and keeps what was written', function () {
+    $tenant = configuracionTenant();
+    $admin = configuracionAdminUsuario($tenant);
+
+    $this->actingAs($admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion', configuracionNocturna())
+        ->assertOk();
+
+    $this->actingAs($admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion', configuracionNocturna([
+            'tarifa_nocturna_activa' => false,
+            'tarifa_nocturna_desde' => null,
+            'tarifa_nocturna_banderazo' => null,
+        ]))
+        ->assertOk()
+        ->assertJsonPath('tarifa_nocturna_activa', false)
+        ->assertJsonPath('tarifa_nocturna_desde', '22:00')
+        ->assertJsonPath('tarifa_nocturna_banderazo', '45');
+});
+
+it('lets a Despachador read the tarifa nocturna but not change it', function () {
+    $tenant = configuracionTenant();
+    $despachador = configuracionAdminUsuario($tenant, ['email' => 'd@cafeluna.com', 'rol' => 'Despachador']);
+
+    $this->actingAs($despachador, 'usuario')
+        ->getJson('/api/v1/t/cafe-luna/configuracion')
+        ->assertOk()
+        ->assertJsonPath('tarifa_nocturna_activa', false);
+
+    $this->actingAs($despachador, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion', configuracionNocturna())
+        ->assertForbidden();
+});

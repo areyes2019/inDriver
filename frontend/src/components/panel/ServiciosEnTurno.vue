@@ -235,6 +235,14 @@ const filas = computed<Fila[]>(() =>
                 >
                   🎁 {{ fila.viaje.promocion.codigo }}
                 </span>
+                <!-- spec tenant/045, RN-16 -->
+                <span
+                  v-if="fila.viaje.tarifa_nocturna"
+                  class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-heading"
+                  title="Se cobró con la tarifa nocturna"
+                >
+                  🌙 Nocturna
+                </span>
               </span>
               <span class="shrink-0 text-xs font-medium text-accent">
                 {{ etiquetaFecha(fila.viaje) }}

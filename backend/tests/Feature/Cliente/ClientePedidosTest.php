@@ -12,6 +12,7 @@ use App\Services\Cliente\SelloCotizacion;
 use App\Services\Cliente\SolicitudPedidoService;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
@@ -332,4 +333,55 @@ it('tells the Panel the order was cancelled so its card disappears', function ()
 
         return $carga['id_pedido'] === $id && $carga['estado'] === 'CANCELADO';
     });
+});
+
+// spec tenant/045 (035 v1.7, RN-63 y RN-64): tarifa nocturna en la app.
+
+/** De 22:00 a 06:00, 20 de banderazo y 10 por km adicional: 6 km cuestan 30 de noche y 15 de día. */
+function nocturnaEnLaApp($test, string $hora): void
+{
+    config(['app.timezone_operacion' => 'America/Mexico_City']);
+    $test->travelTo(Carbon::parse("2026-12-15 {$hora}", 'America/Mexico_City'));
+    tenancy()->initialize($test->tenant);
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_ACTIVA, '1');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_DESDE, '22:00');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_HASTA, '06:00');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_BANDERAZO, '20');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_KM_ADICIONAL, '10');
+    tenancy()->end();
+}
+
+it('quotes at night with the tarifa nocturna and marks the order (spec 045)', function () {
+    nocturnaEnLaApp($this, '22:30');
+
+    $this->withToken($this->token)
+        ->postJson('/api/v1/t/moto-celaya/cliente/cotizar', solicitudApp())
+        ->assertOk()
+        ->assertJsonPath('importe_envio', 30)
+        ->assertJsonPath('tarifa_nocturna', true);
+
+    pedirApp($this, selladaApp($this, solicitudApp()))->assertCreated();
+
+    tenancy()->initialize($this->tenant);
+    expect(Pedido::withoutGlobalScopes()->sole()->tarifa_nocturna)->toBeTrue();
+});
+
+it('keeps the day price within 5 minutes and re-quotes after them once it is night (spec 045, RN-64)', function () {
+    nocturnaEnLaApp($this, '21:58');
+    $cuerpo = selladaApp($this, solicitudApp());
+
+    $this->travelTo(Carbon::parse('2026-12-15 22:04', 'America/Mexico_City'));
+    pedirApp($this, $cuerpo)
+        ->assertConflict()
+        ->assertJsonPath('motivo', 'SELLO_VENCIDO')
+        ->assertJsonPath('cotizacion.importe_envio', 30)
+        ->assertJsonPath('cotizacion.tarifa_nocturna', true);
+
+    nocturnaEnLaApp($this, '21:58');
+    $cuerpo = selladaApp($this, solicitudApp());
+    $this->travelTo(Carbon::parse('2026-12-15 22:02', 'America/Mexico_City'));
+    pedirApp($this, $cuerpo)->assertCreated()->assertJsonPath('importe_envio', 15);
+
+    tenancy()->initialize($this->tenant);
+    expect(Pedido::withoutGlobalScopes()->sole()->tarifa_nocturna)->toBeFalse();
 });

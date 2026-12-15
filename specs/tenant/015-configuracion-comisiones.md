@@ -662,3 +662,20 @@ Reemplazan o complementan las reglas 1 y 2 de arriba:
 35. No hay relleno retroactivo de consumos. **Decidido al preguntar.**
 36. Cada consumo queda registrado como fila propia (`consumos_viajes_tenant`), no como bandera en
     `pedidos`, para que exista bitácora aunque no haya pantalla todavía.
+
+---
+
+## Cambios por la spec 045 (tarifa nocturna, 2026-12-15)
+
+> Detalle completo en [`045-tarifa-nocturna.md`](045-tarifa-nocturna.md). Aquí solo lo que cambia en
+> esta pantalla.
+
+- El bloque de Tarifas agrega **Tarifa nocturna**: interruptor (apagado por defecto), hora de inicio,
+  hora de fin, banderazo nocturno y kilómetro adicional nocturno. Los kilómetros incluidos son los
+  mismos de día.
+- `configuraciones_tenant` agrega `tarifa_nocturna_activa`, `tarifa_nocturna_desde`,
+  `tarifa_nocturna_hasta`, `tarifa_nocturna_banderazo` y `tarifa_nocturna_km_adicional`.
+- `PUT /configuracion` (solo `AdminCliente`): encendida, exige los cuatro campos y que inicio y fin
+  sean distintos; apagada, no exige nada y conserva lo escrito. `GET /configuracion` devuelve las
+  cinco claves también al `Despachador`, que no puede cambiarlas.
+- Las tres tarifas de día y su bloqueo (spec 006) no cambian.

@@ -20,6 +20,21 @@ class ConfiguracionTenant extends Model
 
     public const KM_ADICIONAL = 'tarifa_km_adicional';
 
+    /**
+     * Tarifa nocturna (spec tenant/045, §5): interruptor `'1'`/`'0'`, horario `HH:MM` a `HH:MM`
+     * (puede cruzar la medianoche) y su propio banderazo y kilómetro adicional. Los kilómetros
+     * incluidos son los de día. Ver `App\Services\TarifaService`.
+     */
+    public const NOCTURNA_ACTIVA = 'tarifa_nocturna_activa';
+
+    public const NOCTURNA_DESDE = 'tarifa_nocturna_desde';
+
+    public const NOCTURNA_HASTA = 'tarifa_nocturna_hasta';
+
+    public const NOCTURNA_BANDERAZO = 'tarifa_nocturna_banderazo';
+
+    public const NOCTURNA_KM_ADICIONAL = 'tarifa_nocturna_km_adicional';
+
     public const MODALIDAD = 'modalidad_conductores';
 
     public const COSTO_VIAJE_PREPAGO = 'costo_viaje_prepago';

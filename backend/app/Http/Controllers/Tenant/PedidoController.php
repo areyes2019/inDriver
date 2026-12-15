@@ -110,9 +110,48 @@ class PedidoController extends Controller
             'descripcion_paquete.max' => 'Qué se envía no puede pasar de 150 caracteres.',
         ])['descripcion_paquete']);
 
+        // spec tenant/045, RN-17: el precio lo decide el servidor con su hora, no el navegador.
+        $cotizacion = $this->cotizacionDelPanel($request, $data);
+        if ($cotizacion !== null && (float) $data['importe_envio'] !== $cotizacion['importe_envio']) {
+            return response()->json([
+                'message' => 'El precio cambió a $'.number_format($cotizacion['importe_envio'], 2).'. Revísalo y guarda otra vez.',
+                'errors' => ['importe_envio' => ['El precio cambió. Revísalo y guarda otra vez.']],
+                ...$cotizacion,
+            ], 422);
+        }
+        $data['tarifa_nocturna'] = $cotizacion['tarifa_nocturna']
+            ?? $this->tarifas->esNocturno($this->momentoDelEnvio($data));
+
         $pedido = $this->creacion->crear([...$data, 'origen' => 'PANEL'], $request->user('usuario')->id_usuario);
 
         return response()->json(new PedidoResource($pedido), 201);
+    }
+
+    /**
+     * El precio de un envío que se está capturando en el Panel (spec tenant/045, RN-17): la distancia
+     * la mide el navegador; la tarifa y la hora, el servidor.
+     */
+    public function cotizar(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'distancia_km' => ['required', 'numeric', 'min:0'],
+            'lo_antes_posible' => ['sometimes', 'boolean'],
+            'fecha_servicio' => ['nullable', 'date'],
+            'hora_desde' => ['nullable', 'date_format:H:i'],
+        ]);
+        $data['lo_antes_posible'] = $request->boolean('lo_antes_posible');
+
+        $tarifas = $this->tarifas->vigentes($this->momentoDelEnvio($data));
+        if ($tarifas === null) {
+            throw ValidationException::withMessages([
+                'importe_envio' => 'El administrador del tenant debe configurar las tarifas antes de poder agendar pedidos.',
+            ]);
+        }
+
+        return response()->json([
+            'importe_envio' => $this->tarifas->importe((float) $data['distancia_km'], $tarifas),
+            'tarifa_nocturna' => $tarifas['nocturna'],
+        ]);
     }
 
     public function update(Request $request, Pedido $pedido): JsonResponse
@@ -351,6 +390,46 @@ class PedidoController extends Controller
                 'importe_envio' => 'El administrador del tenant debe configurar las tarifas antes de poder agendar pedidos.',
             ]);
         }
+    }
+
+    /**
+     * El precio que calcula el servidor para lo que se va a guardar, o `null` si el Panel no mandó
+     * la distancia (una pestaña abierta desde antes de la spec 045): entonces se respeta el importe
+     * que mandó, como antes, y solo se marca el horario.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{importe_envio: float, tarifa_nocturna: bool}|null
+     */
+    private function cotizacionDelPanel(Request $request, array $data): ?array
+    {
+        $distancia = $request->validate([
+            'distancia_km' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+        ])['distancia_km'] ?? null;
+
+        if ($distancia === null) {
+            return null;
+        }
+
+        $tarifas = $this->tarifas->vigentes($this->momentoDelEnvio($data));
+
+        return [
+            'importe_envio' => $this->tarifas->importe((float) $distancia, $tarifas),
+            'tarifa_nocturna' => $tarifas['nocturna'],
+        ];
+    }
+
+    /**
+     * Ahora para "lo antes posible"; el inicio del horario para un programado (spec 045, RN-02).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function momentoDelEnvio(array $data): Carbon
+    {
+        if (! empty($data['lo_antes_posible']) || empty($data['fecha_servicio']) || empty($data['hora_desde'])) {
+            return now();
+        }
+
+        return HoraOperacion::momento(Carbon::parse($data['fecha_servicio'])->toDateString(), $data['hora_desde']);
     }
 
     /**

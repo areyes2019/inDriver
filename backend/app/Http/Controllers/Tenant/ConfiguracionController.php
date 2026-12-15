@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ConfiguracionController extends Controller
 {
@@ -35,10 +36,11 @@ class ConfiguracionController extends Controller
             'comision_porcentaje' => ['required_if:modalidad_conductores,Comision', 'nullable', 'numeric', 'min:0', 'max:100'],
             'usar_despachadores' => ['required', Rule::in(['Sí', 'No'])],
         ]);
+        $nocturna = $this->validarTarifaNocturna($request);
 
         $usabaDespachadoresAntes = ConfiguracionTenant::obtener(ConfiguracionTenant::USAR_DESPACHADORES, 'No');
 
-        DB::transaction(function () use ($data, $usabaDespachadoresAntes) {
+        DB::transaction(function () use ($data, $usabaDespachadoresAntes, $nocturna) {
             ConfiguracionTenant::establecer(ConfiguracionTenant::BANDERAZO, (string) $data['tarifa_banderazo']);
             ConfiguracionTenant::establecer(ConfiguracionTenant::KM_INCLUIDOS, (string) $data['km_incluidos_banderazo']);
             ConfiguracionTenant::establecer(ConfiguracionTenant::KM_ADICIONAL, (string) $data['tarifa_km_adicional']);
@@ -46,6 +48,15 @@ class ConfiguracionController extends Controller
             ConfiguracionTenant::establecer(ConfiguracionTenant::COSTO_VIAJE_PREPAGO, isset($data['costo_viaje_prepago']) ? (string) $data['costo_viaje_prepago'] : null);
             ConfiguracionTenant::establecer(ConfiguracionTenant::COMISION_PORCENTAJE, isset($data['comision_porcentaje']) ? (string) $data['comision_porcentaje'] : null);
             ConfiguracionTenant::establecer(ConfiguracionTenant::USAR_DESPACHADORES, $data['usar_despachadores']);
+
+            // spec tenant/045, D-09: apagada se conserva lo escrito; un campo vacío no borra nada.
+            if ($nocturna !== null) {
+                foreach ($nocturna as $clave => $valor) {
+                    if ($valor !== null) {
+                        ConfiguracionTenant::establecer($clave, $valor);
+                    }
+                }
+            }
 
             if ($usabaDespachadoresAntes === 'Sí' && $data['usar_despachadores'] === 'No') {
                 Despachador::whereIn('estado', ['Activo', 'Suspendido'])->update(['estado' => 'Inactivo']);
@@ -60,6 +71,52 @@ class ConfiguracionController extends Controller
         ]);
 
         return response()->json($this->estadoActual());
+    }
+
+    /**
+     * Tarifa nocturna (spec tenant/045, §5 y D-09). Si la petición no trae el interruptor, no se toca
+     * (devuelve `null`). Encendida exige los cuatro campos y horas distintas; apagada no exige nada.
+     *
+     * @return array<string, string|null>|null Clave de `configuraciones_tenant` → valor a guardar.
+     */
+    private function validarTarifaNocturna(Request $request): ?array
+    {
+        if (! $request->has('tarifa_nocturna_activa')) {
+            return null;
+        }
+
+        $data = $request->validate([
+            'tarifa_nocturna_activa' => ['required', 'boolean'],
+            'tarifa_nocturna_desde' => ['required_if_accepted:tarifa_nocturna_activa', 'nullable', 'date_format:H:i'],
+            'tarifa_nocturna_hasta' => ['required_if_accepted:tarifa_nocturna_activa', 'nullable', 'date_format:H:i'],
+            'tarifa_nocturna_banderazo' => ['required_if_accepted:tarifa_nocturna_activa', 'nullable', 'numeric', 'min:0'],
+            'tarifa_nocturna_km_adicional' => ['required_if_accepted:tarifa_nocturna_activa', 'nullable', 'numeric', 'min:0'],
+        ], [
+            'tarifa_nocturna_desde.required_if_accepted' => 'Falta la hora de inicio.',
+            'tarifa_nocturna_hasta.required_if_accepted' => 'Falta la hora de fin.',
+            'tarifa_nocturna_banderazo.required_if_accepted' => 'Falta el banderazo nocturno.',
+            'tarifa_nocturna_km_adicional.required_if_accepted' => 'Falta el kilómetro adicional nocturno.',
+            'tarifa_nocturna_desde.date_format' => 'Escribe la hora de inicio como HH:MM.',
+            'tarifa_nocturna_hasta.date_format' => 'Escribe la hora de fin como HH:MM.',
+        ]);
+
+        $activa = filter_var($data['tarifa_nocturna_activa'], FILTER_VALIDATE_BOOLEAN);
+
+        if ($activa && $data['tarifa_nocturna_desde'] === $data['tarifa_nocturna_hasta']) {
+            throw ValidationException::withMessages([
+                'tarifa_nocturna_hasta' => 'La hora de inicio y la de fin no pueden ser iguales.',
+            ]);
+        }
+
+        $texto = fn (string $campo): ?string => isset($data[$campo]) ? (string) $data[$campo] : null;
+
+        return [
+            ConfiguracionTenant::NOCTURNA_ACTIVA => $activa ? '1' : '0',
+            ConfiguracionTenant::NOCTURNA_DESDE => $texto('tarifa_nocturna_desde'),
+            ConfiguracionTenant::NOCTURNA_HASTA => $texto('tarifa_nocturna_hasta'),
+            ConfiguracionTenant::NOCTURNA_BANDERAZO => $texto('tarifa_nocturna_banderazo'),
+            ConfiguracionTenant::NOCTURNA_KM_ADICIONAL => $texto('tarifa_nocturna_km_adicional'),
+        ];
     }
 
     /**
@@ -129,6 +186,12 @@ class ConfiguracionController extends Controller
             'costo_viaje_prepago' => ConfiguracionTenant::obtener(ConfiguracionTenant::COSTO_VIAJE_PREPAGO),
             'comision_porcentaje' => ConfiguracionTenant::obtener(ConfiguracionTenant::COMISION_PORCENTAJE),
             'usar_despachadores' => ConfiguracionTenant::obtener(ConfiguracionTenant::USAR_DESPACHADORES, 'No'),
+            // spec tenant/045, §5: el Despachador también la lee; solo AdminCliente la cambia.
+            'tarifa_nocturna_activa' => ConfiguracionTenant::obtener(ConfiguracionTenant::NOCTURNA_ACTIVA) === '1',
+            'tarifa_nocturna_desde' => ConfiguracionTenant::obtener(ConfiguracionTenant::NOCTURNA_DESDE),
+            'tarifa_nocturna_hasta' => ConfiguracionTenant::obtener(ConfiguracionTenant::NOCTURNA_HASTA),
+            'tarifa_nocturna_banderazo' => ConfiguracionTenant::obtener(ConfiguracionTenant::NOCTURNA_BANDERAZO),
+            'tarifa_nocturna_km_adicional' => ConfiguracionTenant::obtener(ConfiguracionTenant::NOCTURNA_KM_ADICIONAL),
             'saldo_viajes_tenant' => SaldoViajesTenant::actualONull(),
             'modo_automatico' => ConfiguracionTenant::obtener(ConfiguracionTenant::MODO_AUTOMATICO, ModoAutomaticoService::NO),
             'app_clientes' => ConfiguracionTenant::obtener(ConfiguracionTenant::APP_CLIENTES, 'No'),

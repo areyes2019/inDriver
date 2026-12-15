@@ -181,7 +181,7 @@ it('no tiene tarifas vigentes si falta alguna', function () {
     expect($servicio->vigentes())->toBeNull();
 
     ConfiguracionTenant::establecer(ConfiguracionTenant::KM_ADICIONAL, '7.5');
-    expect($servicio->vigentes())->toBe(['banderazo' => 40.0, 'km_incluidos' => 3.0, 'km_adicional' => 7.5]);
+    expect($servicio->vigentes())->toBe(['banderazo' => 40.0, 'km_incluidos' => 3.0, 'km_adicional' => 7.5, 'nocturna' => false]);
 });
 
 it('lee la distancia por calle de Google', function () {

@@ -115,6 +115,10 @@ onMounted(() => {
           <dt class="text-suave">Envío</dt>
           <dd class="font-medium">{{ pesos(c.importeEnvio) }}</dd>
         </div>
+        <!-- spec tenant/045, RN-15 -->
+        <p v-if="c.tarifaNocturna" class="flex items-center gap-1.5 text-sm text-suave">
+          <Icon icon="tabler:moon" class="size-4" /> Incluye tarifa nocturna
+        </p>
         <div v-if="c.importeProducto" class="flex justify-between">
           <dt class="text-suave">Producto</dt>
           <dd class="font-medium">{{ pesos(c.importeProducto) }}</dd>

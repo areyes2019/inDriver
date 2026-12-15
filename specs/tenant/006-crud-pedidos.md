@@ -971,3 +971,29 @@ Cualquier otra combinación responde `422`.
 33. El backend no recalcula el total del Panel, pero valida que `importe_envio` sea múltiplo de 5 y
     al menos 5. El redondeo no es retroactivo.
 </content>
+
+---
+
+## Cambios por la spec 045 (tarifa nocturna, 2026-12-15)
+
+> Detalle completo en [`045-tarifa-nocturna.md`](045-tarifa-nocturna.md). Esta sección cambia lo
+> dicho arriba en "Cálculo del total del viaje" y en el supuesto 33.
+
+- **Fórmula.** Si la flotilla tiene la tarifa nocturna encendida y el momento del envío cae en su
+  horario, la fórmula usa `tarifa_nocturna_banderazo` y `tarifa_nocturna_km_adicional` en lugar de
+  las de día. `km_incluidos_banderazo` y el redondeo a múltiplos de $5 no cambian. El momento es la
+  hora de captura para "lo antes posible" y `fecha_servicio` + `hora_desde` para un programado, en
+  la hora del centro de México.
+- **El total lo calcula el servidor.** `NuevaEntregaPanel.vue` deja de calcular `totalViaje` con las
+  tarifas de `GET /configuracion`: pide el precio a `POST /pedidos/cotizar` con la distancia medida y
+  el momento del envío. `POST /pedidos` recibe además `distancia_km`, recalcula el importe y responde
+  `422` con el precio nuevo si no coincide con el enviado. Esto reemplaza el supuesto 33 ("el
+  backend no recalcula el total del Panel").
+- **Marca.** `pedidos.tarifa_nocturna` (booleano, `false` por defecto) se guarda al crear el pedido
+  y no cambia después.
+- **Etiqueta.** La lista de envíos y `DetalleEnvioPanel.vue` muestran "Nocturna" en los pedidos con
+  la marca.
+- **Máquina de estados.** Sin cambios. La tarifa de regreso sigue siendo un porcentaje de
+  `importe_envio`, que ya es el nocturno cuando aplica.
+- **Cargo extra (spec 022).** Usa el kilómetro adicional nocturno si el pedido tiene la marca, sin
+  importar la hora del cambio.

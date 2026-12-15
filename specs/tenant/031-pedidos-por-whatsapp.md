@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
-| Versión | 1.5 |
-| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77) |
+| Versión | 1.6 |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80) |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -77,6 +77,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D26 | Pedidos programados (2026-12-15, versión 1.3): si el cliente dice para cuándo quiere el envío ("hoy a las 11", "mañana a las 4 de la tarde"), la IA lo extrae en la misma llamada y el pedido se crea programado, con las reglas de la app de clientes (spec 035, RN-28). Si no dice nada, el pedido es "lo antes posible": el bot no agrega la pregunta "¿para cuándo?". El límite es hoy o mañana y dentro de las 24 horas siguientes, porque los avisos de estado van como texto normal y solo salen con la ventana de 24 horas abierta (D19). Más allá harían falta plantillas aprobadas por Meta |
 | D27 | Promociones (2026-12-15, versión 1.4): el cliente escribe un código de envío gratis ("PANDA04") y sus envíos siguientes salen en $0 hasta gastar los de la promoción. El servidor reconoce el código por texto exacto antes de la IA; la IA nunca decide si hay código ni toca el precio. `importe_envio` sigue guardando la tarifa normal; lo gratis vive en la promoción. Detalle en spec tenant/044 |
 | D28 | Despedida (2026-12-15): cuando el cliente se despide o deja el envío para después ("cuando lo ocupe lo pido", "suerte"), el bot solo se despide, sin volver a la pregunta del pedido. Antes la charla siempre terminaba con la pregunta pendiente (RN-62) y el bot sonaba insistente: "Aquí estamos cuando lo necesites… ¿Qué vamos a enviar?". La IA lo distingue con una intención propia en la misma llamada, sin costo extra (RN-77) |
+| D29 | Tarifa nocturna (2026-12-15, versión 1.6): si la flotilla la tiene encendida, el bot cotiza con ella según la hora del envío y lo dice en el resumen. Un precio cotizado se respeta 5 minutos aunque cambie el horario; después, si cambió, se vuelve a cotizar. Detalle en spec tenant/045 |
 
 ## 4. Reglas del dinero
 
@@ -305,6 +306,12 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 - **RN-74.** El resumen muestra el envío tachado, $0 y cuántos envíos gratis le quedan; si paga quien recibe, dice que va gratis para él (spec 044, §7).
 - **RN-75.** `confirmar()` aparta el envío gratis en la misma transacción que crea el pedido. Si ya no queda, no crea el pedido y vuelve al resumen con el precio normal (spec 044, RN-20).
 - **RN-76.** Las frases de promoción van en `FrasesBot`, con varias versiones al azar (D17).
+
+### Tarifa nocturna (versión 1.6, D29)
+
+- **RN-78.** `cotizar()` pasa a `CotizacionPedidoService` el momento del envío: ahora para "lo antes posible" y `fecha_servicio` + `hora_desde` para un programado. Guarda en la hoja `importe_envio`, `cotizado_en` y `tarifa_nocturna`. Cuando se borra el importe (cambia una dirección o la hora), se borran también los otros dos (spec 045, RN-01 a RN-03).
+- **RN-79.** Si la cotización es nocturna, el resumen agrega la línea "Incluye tarifa nocturna" junto al precio, también con promoción de envío gratis. La frase va en `FrasesBot` (spec 045, RN-15).
+- **RN-80.** `confirmar()`, antes de crear el pedido: si pasaron más de 5 minutos desde `cotizado_en` y el horario (día o noche) que toca ahora es distinto a `tarifa_nocturna`, vuelve a cotizar, no crea el pedido y regresa al resumen con el precio nuevo para que el cliente confirme otra vez. Con 5 minutos o menos, se respeta el precio aunque ya sea otro horario (spec 045, RN-12 y RN-13). El pedido se crea con `tarifa_nocturna` de la hoja.
 
 ## 7. Datos de Meta verificados
 

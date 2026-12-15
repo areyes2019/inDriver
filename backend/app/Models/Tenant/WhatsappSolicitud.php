@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'fecha_servicio', 'hora_desde', 'pide_hora',
     'entrega_texto', 'entrega_direccion', 'entrega_lat', 'entrega_lng',
     'recogida_texto', 'recogida_direccion', 'recogida_lat', 'recogida_lng', 'id_direccion_ofrecida',
-    'quien_paga', 'cobro_producto', 'importe_producto', 'importe_envio', 'km', 'cliente_telefono', 'id_pedido',
+    'quien_paga', 'cobro_producto', 'importe_producto', 'importe_envio', 'cotizado_en', 'tarifa_nocturna', 'km', 'cliente_telefono', 'id_pedido',
 ])]
 class WhatsappSolicitud extends Model
 {
@@ -49,6 +49,8 @@ class WhatsappSolicitud extends Model
             'recogida_lng' => 'float',
             'importe_producto' => 'float',
             'importe_envio' => 'float',
+            'cotizado_en' => 'datetime',
+            'tarifa_nocturna' => 'boolean',
             'km' => 'float',
             'pide_hora' => 'boolean',
         ];

@@ -23,9 +23,11 @@ use App\Services\Promociones\ActivacionPromocion;
 use App\Services\Promociones\PromocionNoDisponible;
 use App\Services\Promociones\PromocionService;
 use App\Services\Seguimiento\SeguimientoEnlaceService;
+use App\Services\TarifaService;
 use App\Support\HoraOperacion;
 use App\Support\HorarioAtencion;
 use App\Support\TelefonoMexicano;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -87,6 +89,7 @@ class ConversacionWhatsappService
         private readonly ConciliacionClientesService $conciliacion,
         private readonly PreguntasFrecuentes $preguntas,
         private readonly PromocionService $promociones,
+        private readonly TarifaService $tarifas,
     ) {}
 
     /**
@@ -606,6 +609,21 @@ class ConversacionWhatsappService
             return false;
         }
 
+        // spec tenant/045, RN-13: otra hora puede caer en otro horario y llevar otro precio.
+        $cambio = $this->aplicarHora($solicitud, $e, $avisos);
+        if ($solicitud->importe_envio !== null
+            && $this->tarifas->esNocturno($this->momentoDe($solicitud)) !== (bool) $solicitud->tarifa_nocturna) {
+            $this->olvidarPrecio($solicitud);
+        }
+
+        return $cambio;
+    }
+
+    /**
+     * @param  array<string, string>  $avisos  dato => aviso
+     */
+    private function aplicarHora(WhatsappSolicitud $solicitud, ExtraccionPedido $e, array &$avisos): bool
+    {
         $solicitud->fecha_servicio = null;
         $solicitud->hora_desde = null;
         $solicitud->pide_hora = false;
@@ -755,7 +773,7 @@ class ConversacionWhatsappService
         $solicitud->{"{$punto}_lat"} = null;
         $solicitud->{"{$punto}_lng"} = null;
         // Otra dirección es otra distancia: el precio se vuelve a calcular.
-        $solicitud->importe_envio = null;
+        $this->olvidarPrecio($solicitud);
         $solicitud->km = null;
     }
 
@@ -770,6 +788,7 @@ class ConversacionWhatsappService
             ['lat' => (float) $solicitud->recogida_lat, 'lng' => (float) $solicitud->recogida_lng],
             ['lat' => (float) $solicitud->entrega_lat, 'lng' => (float) $solicitud->entrega_lng],
             validarZona: false,
+            momento: $this->momentoDe($solicitud),
         );
 
         if ($cotizacion->motivo === CotizacionPedidoService::SIN_TARIFAS) {
@@ -782,8 +801,27 @@ class ConversacionWhatsappService
 
         $solicitud->km = round((float) $cotizacion->km, 1);
         $solicitud->importe_envio = $cotizacion->importeEnvio;
+        // spec tenant/045, RN-78: con qué horario y cuándo, para respetar el precio 5 minutos.
+        $solicitud->cotizado_en = now();
+        $solicitud->tarifa_nocturna = $cotizacion->nocturna;
 
         return true;
+    }
+
+    /** spec tenant/045, RN-02: ahora para "lo antes posible"; el inicio para un programado. */
+    private function momentoDe(WhatsappSolicitud $solicitud): CarbonInterface
+    {
+        return $solicitud->programada()
+            ? HoraOperacion::momento((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde)
+            : now();
+    }
+
+    /** Sin precio: el siguiente resumen lo vuelve a calcular. */
+    private function olvidarPrecio(WhatsappSolicitud $solicitud): void
+    {
+        $solicitud->importe_envio = null;
+        $solicitud->cotizado_en = null;
+        $solicitud->tarifa_nocturna = false;
     }
 
     /**
@@ -815,6 +853,8 @@ class ConversacionWhatsappService
             "📍 Entregar en: {$solicitud->entrega_direccion}",
             "👤 Recibe: {$solicitud->destinatario_nombre}, {$solicitud->destinatario_telefono}",
             $lineaEnvio,
+            // spec tenant/045, RN-79.
+            ...($solicitud->tarifa_nocturna ? ['🌙 '.$this->frases->decir('incluye_tarifa_nocturna')] : []),
         ];
 
         if ($solicitud->cobro_producto === ExtraccionPedido::SI) {
@@ -892,6 +932,25 @@ class ConversacionWhatsappService
             ]);
 
             return $this->texto($problema[0], $problema[1]);
+        }
+
+        // spec tenant/045, RN-80: pasados 5 minutos, si cambió el horario, se vuelve a cotizar.
+        if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO && $solicitud->importe_envio !== null
+            && $this->tarifas->hayQueRecotizar($solicitud->cotizado_en, (bool) $solicitud->tarifa_nocturna, $this->momentoDe($solicitud))) {
+            if (! $this->cotizar($solicitud)) {
+                $solicitud->save();
+
+                return $this->texto('sin_precio', ['contacto' => $this->frases->contacto($this->telefonoFlotilla)]);
+            }
+            $solicitud->save();
+            $telefono = $this->telefonoDe($conversacion);
+            $promocion = $solicitud->id_promocion !== null ? Promocion::find($solicitud->id_promocion) : null;
+            $this->avisoDePromocion = $this->frases->decir('precio_cambio_horario');
+
+            return new RespuestaBot(
+                mb_substr($this->resumen($solicitud, $cliente?->avisos_whatsapp !== false, $promocion, $telefono), 0, 900),
+                [self::BOTON_CONFIRMAR => 'Confirmar', self::BOTON_CORREGIR => 'Corregir', self::BOTON_CANCELAR => 'Cancelar'],
+            );
         }
 
         $tomada = WhatsappSolicitud::whereKey($solicitud->id_solicitud)
@@ -982,6 +1041,7 @@ class ConversacionWhatsappService
                 default => 'RECEPTOR_PAGA_ENVIO',
             },
             'importe_envio' => $solicitud->importe_envio,
+            'tarifa_nocturna' => (bool) $solicitud->tarifa_nocturna,
             'importe_cobro' => $cobra ? $solicitud->importe_producto : 0,
         ];
     }

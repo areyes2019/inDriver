@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-035 |
 | Módulo | Pedidos / Canal App de clientes |
-| Versión | 1.6 |
-| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28; 1.5: instalar se puede siempre, también con la app apagada, 2026-12-14; 1.6: la posición del repartidor también sirve al seguimiento por enlace de WhatsApp, spec 043, 2026-12-14) |
+| Versión | 1.7 |
+| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28; 1.5: instalar se puede siempre, también con la app apagada, 2026-12-14; 1.6: la posición del repartidor también sirve al seguimiento por enlace de WhatsApp, spec 043, 2026-12-14; 1.7: tarifa nocturna, spec 045, 2026-12-15) |
 | Depende de | SPEC-005 (multi-tenant), SPEC-006 (pedidos, tarifa y máquina de estados), SPEC-015 (tarifas y saldo, RN-C5), SPEC-016 (geocerca), SPEC-020 (oferta y aceptación), SPEC-021 (live tracking), SPEC-024 (publicación), SPEC-025 (TEST/LIVE), SPEC-026 (cola), SPEC-028 (microservicio GPS), SPEC-031 (pedidos por WhatsApp), SPEC-034 (modo automático) |
 | Plan de implementación | [`035-app-clientes-plan.md`](035-app-clientes-plan.md) |
 
@@ -36,6 +36,14 @@
 | Mapa | Ruta y tiempo estimado en el teléfono, con límites de recálculo y tokens de sesión de Places (RN-43, RN-45, RN-48) |
 | Avisos | Varios dispositivos, aislados por flotilla, se desvinculan al cerrar sesión, se envían después de guardar y sin duplicados (RN-50 a RN-54) |
 | Pedidos | 4 columnas nuevas para contacto de recogida y referencias |
+
+### Cambios de la versión 1.7
+
+| Tema | Cambio |
+|---|---|
+| Cotización | Con la tarifa nocturna encendida, `cotizar` usa la tarifa del momento del envío: ahora para "lo antes posible", la hora elegida para un programado (spec 045, D24, RN-63) |
+| Sello | Agrega `cotizado_en` y `tarifa_nocturna`. La vigencia sigue en 10 minutos; el precio se respeta 5 minutos aunque cambie el horario (RN-64) |
+| Confirmación | `PasoConfirmacion.vue` muestra "Incluye tarifa nocturna" cuando aplica (RN-63) |
 
 ### Cambios de la versión 1.6
 
@@ -145,6 +153,7 @@ modo automático, y el conductor lo atiende en `panda_express` sin ningún cambi
 | D23 | En la app, la identidad del cliente es su correo verificado. El teléfono se pide al registrarse para que el repartidor y la flotilla puedan llamarle, pero **no está verificado**: no sirve para entrar ni para unirse a otro cliente |
 | D20 | Un teléfono que aparece en más de un cliente de la flotilla queda "por revisar" hasta que el AdminCliente concilie esos clientes. El sistema nunca elige uno por su cuenta ni une clientes solo. Un teléfono por revisar no impide entrar a la app, porque la identidad es el correo (D23) |
 | D21 | La ruta y el tiempo estimado se calculan en el teléfono del cliente. El tiempo se muestra siempre como aproximado |
+| D24 | Tarifa nocturna (versión 1.7, 2026-12-15): la app cotiza con la tarifa nocturna de la flotilla cuando aplica, lo dice en la confirmación y respeta el precio 5 minutos aunque cambie el horario. Detalle en spec tenant/045 |
 
 ## 5. Actores y permisos
 
@@ -530,6 +539,15 @@ Todos bajo `/api/t/{slug}` con el middleware `tenant.slug`, como el resto del si
   `CotizacionPedidoService` y la app los muestra sin cambios en el frontend.
 - **RN-26.** Si la flotilla no tiene las tres tarifas configuradas, la app no deja cotizar y
   muestra el teléfono de contacto (mismo bloqueo de la spec 006).
+- **RN-63.** (Versión 1.7.) `cotizar` usa la tarifa del momento del envío: ahora para "lo antes
+  posible", la fecha y hora elegidas para un programado (spec 045, RN-01 a RN-03). Si es nocturna,
+  la respuesta lo indica y `PasoConfirmacion.vue` muestra "Incluye tarifa nocturna" junto al precio
+  (spec 045, RN-15). El pedido se crea con `tarifa_nocturna` del sello.
+- **RN-64.** (Versión 1.7.) El sello agrega `cotizado_en` y `tarifa_nocturna`. Al confirmar, si
+  pasaron más de 5 minutos desde `cotizado_en` y el horario (día o noche) que toca ahora es distinto,
+  el servidor responde con una cotización nueva por el mismo camino de RN-24 (la app muestra el
+  precio nuevo y pide confirmar). Con 5 minutos o menos se respeta el precio. La vigencia de 10
+  minutos del sello no cambia (spec 045, RN-12).
 
 ### Detalles y horario
 

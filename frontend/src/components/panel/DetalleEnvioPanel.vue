@@ -236,7 +236,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
       <section class="border-t border-default px-5 py-4">
         <div class="flex items-center justify-between">
-          <span class="text-sm text-body">{{ viaje.promocion ? 'Envío normal' : 'Envío' }}</span>
+          <span class="flex items-center gap-2 text-sm text-body">
+            {{ viaje.promocion ? 'Envío normal' : 'Envío' }}
+            <!-- spec tenant/045, RN-16 -->
+            <span
+              v-if="viaje.tarifa_nocturna"
+              class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-heading"
+            >
+              🌙 Nocturna
+            </span>
+          </span>
           <span class="text-sm font-semibold text-heading">
             {{ importeFormateado(viaje.importe_envio) }}
           </span>

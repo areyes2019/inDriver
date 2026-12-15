@@ -39,6 +39,8 @@ class PedidoResource extends JsonResource
             'lo_antes_posible' => $this->lo_antes_posible,
             'modalidad_pago' => $this->modalidad_pago,
             'importe_envio' => $this->importe_envio,
+            // spec tenant/045, RN-16: etiqueta "Nocturna" en la lista y el detalle.
+            'tarifa_nocturna' => (bool) $this->tarifa_nocturna,
             'importe_cobro' => $this->importe_cobro,
             'tarifa_regreso' => $this->tarifa_regreso,
             // spec tenant/044, §6.3: etiqueta en la lista y desglose en el detalle.

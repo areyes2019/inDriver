@@ -403,6 +403,7 @@ function aCotizacion(c: CotizacionApi): Cotizacion {
     importeEnvio: c.importe_envio,
     importeProducto: c.importe_producto,
     total: c.total,
+    tarifaNocturna: c.tarifa_nocturna === true,
     sello: c.sello,
     venceEn: c.vence_en,
   }
@@ -488,6 +489,8 @@ interface CotizacionApi {
   importe_envio: number
   importe_producto: number
   total: number
+  /** Ausente en un servidor anterior a la spec 045. */
+  tarifa_nocturna?: boolean
   sello: string
   vence_en: string
 }

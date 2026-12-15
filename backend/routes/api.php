@@ -145,6 +145,9 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
                 Route::get('/conductores/activos', [ConductorController::class, 'activos']);
                 // Antes que GET /pedidos/{pedido}, o "en-turno" se tomaría por un id.
                 Route::get('/pedidos/en-turno', [PedidoController::class, 'enTurno']);
+                // spec tenant/045, RN-17: el Panel pide el precio mientras se captura; se repite con
+                // cada cambio de distancia u horario, así que va en el bucket de lectura.
+                Route::post('/pedidos/cotizar', [PedidoController::class, 'cotizar']);
 
                 // Bandeja de WhatsApp (spec tenant/031, etapa 7b): se relee sola con cada aviso del
                 // socket, igual que el Panel, así que va en el mismo bucket de lectura.

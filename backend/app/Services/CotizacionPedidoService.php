@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Tenant\ZonaServicio;
+use Carbon\CarbonInterface;
 
 /**
  * El único motor de cotización fuera del Panel (spec tenant/035, RN-20 y RN-21): lo usan el bot de
@@ -35,8 +36,10 @@ class CotizacionPedidoService
      * @param  array{lat: float, lng: float}  $recogida
      * @param  array{lat: float, lng: float}  $entrega
      * @param  bool  $validarZona  WhatsApp ya valida cada punto al recibirlo; la app lo valida aquí.
+     * @param  CarbonInterface|null  $momento  Cuándo es el envío: ahora para "lo antes posible", el
+     *                                         inicio para un programado (spec tenant/045, RN-02).
      */
-    public function cotizar(array $recogida, array $entrega, bool $validarZona = true): ResultadoCotizacion
+    public function cotizar(array $recogida, array $entrega, bool $validarZona = true, ?CarbonInterface $momento = null): ResultadoCotizacion
     {
         if ($validarZona) {
             foreach (['recogida' => $recogida, 'entrega' => $entrega] as $nombre => $punto) {
@@ -46,7 +49,7 @@ class CotizacionPedidoService
             }
         }
 
-        $tarifas = $this->tarifas->vigentes();
+        $tarifas = $this->tarifas->vigentes($momento);
         if ($tarifas === null) {
             return ResultadoCotizacion::falla(self::SIN_TARIFAS);
         }
@@ -60,6 +63,7 @@ class CotizacionPedidoService
             $medida['km'],
             $medida['minutos'],
             $this->tarifas->importe($medida['km'], $tarifas),
+            $tarifas['nocturna'],
         );
     }
 }

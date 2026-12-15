@@ -173,6 +173,7 @@ function calcular(solicitud: SolicitudPedido): Cotizacion {
     importeEnvio,
     importeProducto,
     total: importeEnvio + importeProducto,
+    tarifaNocturna: false,
     sello: btoa(JSON.stringify({ c: cliente.id, i: importeEnvio, t: Date.now() })),
     venceEn: new Date(Date.now() + 10 * 60_000).toISOString(),
   }

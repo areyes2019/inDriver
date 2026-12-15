@@ -14,6 +14,7 @@ use App\Services\Cliente\SelloCotizacion;
 use App\Services\Cliente\SolicitudPedidoService;
 use App\Services\CotizacionPedidoService;
 use App\Services\PedidoEstadoService;
+use App\Services\TarifaService;
 use App\Support\HoraOperacion;
 use App\Support\HorarioAtencion;
 use App\Support\TelefonoMexicano;
@@ -55,6 +56,7 @@ class PedidoController extends Controller
         private readonly SolicitudPedidoService $solicitudes,
         private readonly CotizacionPedidoService $cotizacion,
         private readonly PedidoEstadoService $estados,
+        private readonly TarifaService $tarifas,
     ) {}
 
     /** `GET /cliente/pedidos?grupo=activos|completados|cancelados`. */
@@ -132,6 +134,12 @@ class PedidoController extends Controller
 
         $sello = $this->sellos->abrir($datos['sello'], $cliente->id_cliente, tenant()->slug, $motivoSello);
 
+        // spec tenant/045, RN-64: pasados 5 minutos, si cambió el horario, es como un sello vencido.
+        if ($sello !== null && $this->tarifas->hayQueRecotizar($sello['cotizado_en'], $sello['nocturna'], $this->cotizacionApp->momentoDelEnvio($datos))) {
+            $sello = null;
+            $motivoSello = 'VENCIDO';
+        }
+
         if ($sello === null && $motivoSello === 'VENCIDO') {
             // RN-24: se cotiza de nuevo; la app reenvía sola si el precio es igual.
             [$estado, $cuerpo] = $this->cotizacionApp->cotizar($cliente->id_cliente, $datos);
@@ -157,7 +165,7 @@ class PedidoController extends Controller
         }
 
         return $this->respuestaDeSolicitud(
-            $this->solicitudes->crear($cliente, $llave, $huella, $this->datosDelPedido($cliente, $datos, $sello['importe_envio'])),
+            $this->solicitudes->crear($cliente, $llave, $huella, $this->datosDelPedido($cliente, $datos, $sello['importe_envio'], $sello['nocturna'])),
             201,
         );
     }
@@ -231,7 +239,7 @@ class PedidoController extends Controller
      * @param  array<string, mixed>  $datos
      * @return array<string, mixed>
      */
-    private function datosDelPedido(Cliente $cliente, array $datos, float $importeEnvio): array
+    private function datosDelPedido(Cliente $cliente, array $datos, float $importeEnvio, bool $nocturna = false): array
     {
         $asap = (bool) $datos['lo_antes_posible'];
         $producto = $datos['modalidad'] === 'RECEPTOR_PAGA_ENVIO_PRODUCTOS' ? (float) $datos['importe_producto'] : 0;
@@ -271,6 +279,7 @@ class PedidoController extends Controller
             'lo_antes_posible' => $asap,
             'modalidad_pago' => $datos['modalidad'],
             'importe_envio' => $importeEnvio,
+            'tarifa_nocturna' => $nocturna,
             'importe_cobro' => $producto,
         ];
     }

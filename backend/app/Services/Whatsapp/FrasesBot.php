@@ -227,6 +227,14 @@ class FrasesBot
             'La promoción {codigo} se acaba de terminar, así que tu envío va a su precio normal. Te dejo el resumen:',
             'Uy, la promoción {codigo} se acaba de terminar y tu envío va a su precio normal. Este es el resumen:',
         ],
+        // spec tenant/045, RN-79 y RN-80.
+        'incluye_tarifa_nocturna' => [
+            'Incluye tarifa nocturna',
+        ],
+        'precio_cambio_horario' => [
+            'Ya cambió el horario y el precio de tu envío es otro. Te dejo el resumen actualizado:',
+            'Como ya cambió el horario, tu envío tiene otro precio. Este es el resumen actualizado:',
+        ],
         'resumen_avisos' => [
             'Te aviso por aquí cómo va tu envío. Si no quieres avisos, escribe BAJA.',
         ],

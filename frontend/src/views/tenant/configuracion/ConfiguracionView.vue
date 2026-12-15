@@ -57,7 +57,19 @@ const form = reactive({
   costo_viaje_prepago: '0',
   comision_porcentaje: '0',
   usar_despachadores: 'No' as 'Sí' | 'No',
+  // spec tenant/045, §5: apagada, los campos pueden quedar vacíos y el servidor conserva lo escrito.
+  tarifa_nocturna_activa: false,
+  tarifa_nocturna_desde: '',
+  tarifa_nocturna_hasta: '',
+  tarifa_nocturna_banderazo: '',
+  tarifa_nocturna_km_adicional: '',
 })
+
+const ayudaNocturna = computed(() =>
+  form.tarifa_nocturna_desde && form.tarifa_nocturna_hasta
+    ? `Se cobra de ${form.tarifa_nocturna_desde} a ${form.tarifa_nocturna_hasta}, todos los días. Los kilómetros incluidos son los mismos que de día.`
+    : 'Los kilómetros incluidos son los mismos que de día.',
+)
 
 // `null` cuando el backend no pudo calcularlo (spec tenant/015): se dice, no se pinta un 0 falso.
 const saldoTenant = ref<number | null>(null)
@@ -87,6 +99,11 @@ async function fetchConfiguracion() {
     form.costo_viaje_prepago = data.costo_viaje_prepago ?? '0'
     form.comision_porcentaje = data.comision_porcentaje ?? '0'
     form.usar_despachadores = data.usar_despachadores ?? 'No'
+    form.tarifa_nocturna_activa = data.tarifa_nocturna_activa === true
+    form.tarifa_nocturna_desde = data.tarifa_nocturna_desde ?? ''
+    form.tarifa_nocturna_hasta = data.tarifa_nocturna_hasta ?? ''
+    form.tarifa_nocturna_banderazo = data.tarifa_nocturna_banderazo ?? ''
+    form.tarifa_nocturna_km_adicional = data.tarifa_nocturna_km_adicional ?? ''
     valorOriginalUsarDespachadores.value = form.usar_despachadores
     saldoTenant.value = data.saldo_viajes_tenant ?? null
     appClientes.value = data.app_clientes === 'Si'
@@ -448,6 +465,72 @@ onBeforeUnmount(() => {
               {{ fieldErrors.tarifa_km_adicional }}
             </span>
           </label>
+
+          <fieldset class="space-y-4 rounded-lg border border-gray-200 p-4">
+            <legend class="px-1 text-sm font-semibold text-heading">Tarifa nocturna</legend>
+            <label class="flex cursor-pointer items-center gap-3">
+              <input
+                v-model="form.tarifa_nocturna_activa"
+                type="checkbox"
+                class="h-4 w-4 rounded border-gray-300 text-accent focus:ring-accent"
+              />
+              <span class="text-sm text-heading">Cobrar distinto de noche</span>
+            </label>
+
+            <template v-if="form.tarifa_nocturna_activa">
+              <div class="grid grid-cols-2 gap-3">
+            <label class="block">
+              <span class="mb-1 block text-sm font-medium text-heading">Desde</span>
+              <input
+                v-model="form.tarifa_nocturna_desde"
+                type="time"
+                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+              />
+              <span v-if="fieldErrors.tarifa_nocturna_desde" class="mt-1 block text-sm text-red-600">
+                {{ fieldErrors.tarifa_nocturna_desde }}
+              </span>
+            </label>
+            <label class="block">
+              <span class="mb-1 block text-sm font-medium text-heading">Hasta</span>
+              <input
+                v-model="form.tarifa_nocturna_hasta"
+                type="time"
+                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+              />
+              <span v-if="fieldErrors.tarifa_nocturna_hasta" class="mt-1 block text-sm text-red-600">
+                {{ fieldErrors.tarifa_nocturna_hasta }}
+              </span>
+            </label>
+              </div>
+            <label class="block">
+              <span class="mb-1 block text-sm font-medium text-heading">Banderazo nocturno</span>
+              <input
+                v-model="form.tarifa_nocturna_banderazo"
+                type="number"
+                step="0.01"
+                min="0"
+                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+              />
+              <span v-if="fieldErrors.tarifa_nocturna_banderazo" class="mt-1 block text-sm text-red-600">
+                {{ fieldErrors.tarifa_nocturna_banderazo }}
+              </span>
+            </label>
+            <label class="block">
+              <span class="mb-1 block text-sm font-medium text-heading">Kilómetro adicional nocturno</span>
+              <input
+                v-model="form.tarifa_nocturna_km_adicional"
+                type="number"
+                step="0.01"
+                min="0"
+                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+              />
+              <span v-if="fieldErrors.tarifa_nocturna_km_adicional" class="mt-1 block text-sm text-red-600">
+                {{ fieldErrors.tarifa_nocturna_km_adicional }}
+              </span>
+            </label>
+              <p class="text-sm text-body">{{ ayudaNocturna }}</p>
+            </template>
+          </fieldset>
 
           <p v-if="errorConfig" role="alert" class="text-sm text-red-600">{{ errorConfig }}</p>
           <p v-if="successConfig" class="text-sm text-green-600">{{ successConfig }}</p>

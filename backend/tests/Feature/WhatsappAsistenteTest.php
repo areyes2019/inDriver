@@ -1196,3 +1196,85 @@ it('con la flotilla sin habilitar, el código sigue el camino de siempre', funct
     expect($respuesta->texto)->not->toContain('PANDA04')
         ->and(PromocionCliente::count())->toBe(0);
 });
+
+// spec tenant/045 (031 v1.6, D29): tarifa nocturna por WhatsApp.
+
+/** De 22:00 a 06:00, 20 de banderazo y 10 por km adicional: 6 km cuestan 30 de noche y 15 de día. */
+function nocturnaEnCelaya(string $hora): void
+{
+    config(['app.timezone_operacion' => 'America/Mexico_City']);
+    test()->travelTo(Carbon::parse("2026-12-15 {$hora}", 'America/Mexico_City'));
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_ACTIVA, '1');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_DESDE, '22:00');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_HASTA, '06:00');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_BANDERAZO, '20');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::NOCTURNA_KM_ADICIONAL, '10');
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+}
+
+it('de noche cotiza con la tarifa nocturna, lo dice en el resumen y marca el pedido', function () {
+    nocturnaEnCelaya('22:30');
+    iaDevuelve(pedidoCompleto());
+
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
+    pulsa($this->conversacion, 'confirmar');
+    $pedido = Pedido::withoutGlobalScopes()->sole();
+
+    expect($resumen->texto)->toContain('Envío: $30.00 (6 km)')
+        ->toContain('🌙 Incluye tarifa nocturna')
+        // spec 045, RN-08: el regreso es el 30% del envío nocturno: 300 + 30 + 9.
+        ->toContain('tú le devuelves $339.00')
+        ->and((float) $pedido->importe_envio)->toBe(30.0)
+        ->and($pedido->tarifa_nocturna)->toBeTrue();
+});
+
+it('respeta el precio de día si confirma dentro de 5 minutos aunque ya sea de noche', function () {
+    nocturnaEnCelaya('21:58');
+    iaDevuelve(pedidoCompleto());
+
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
+    $this->travelTo(Carbon::parse('2026-12-15 22:02', 'America/Mexico_City'));
+    pulsa($this->conversacion, 'confirmar');
+    $pedido = Pedido::withoutGlobalScopes()->sole();
+
+    expect($resumen->texto)->toContain('Envío: $15.00 (6 km)')->not->toContain('tarifa nocturna')
+        ->and((float) $pedido->importe_envio)->toBe(15.0)
+        ->and($pedido->tarifa_nocturna)->toBeFalse();
+});
+
+it('pasados 5 minutos y ya de noche, vuelve a cotizar y pide confirmar otra vez', function () {
+    nocturnaEnCelaya('21:58');
+    iaDevuelve(pedidoCompleto());
+
+    clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
+    $this->travelTo(Carbon::parse('2026-12-15 22:04', 'America/Mexico_City'));
+    $nuevo = pulsa($this->conversacion, 'confirmar');
+
+    expect(Pedido::withoutGlobalScopes()->count())->toBe(0)
+        ->and($nuevo->texto)->toContain('Ya cambió el horario')
+        ->toContain('Envío: $30.00 (6 km)')
+        ->toContain('🌙 Incluye tarifa nocturna')
+        ->and($nuevo->botones)->toHaveKey('confirmar');
+
+    pulsa($this->conversacion, 'confirmar');
+    $pedido = Pedido::withoutGlobalScopes()->sole();
+
+    expect((float) $pedido->importe_envio)->toBe(30.0)->and($pedido->tarifa_nocturna)->toBeTrue();
+});
+
+it('de noche un envío con promoción sigue gratis y guarda el precio nocturno (spec 045, RN-10)', function () {
+    nocturnaEnCelaya('23:00');
+    promocionDeWhatsapp();
+    iaDevuelve(pedidoCompleto());
+
+    clienteEscribe($this->conversacion, ['texto' => 'PANDA04']);
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
+    pulsa($this->conversacion, 'confirmar');
+    $pedido = Pedido::withoutGlobalScopes()->sole();
+
+    expect($resumen->texto)->toContain('Envío: ~$30.00~ $0.00 (6 km)')
+        ->toContain('🌙 Incluye tarifa nocturna')
+        ->and((float) $pedido->importe_envio)->toBe(30.0)
+        ->and($pedido->tarifa_nocturna)->toBeTrue()
+        ->and((float) PromocionUso::sole()->importe_normal)->toBe(30.0);
+});

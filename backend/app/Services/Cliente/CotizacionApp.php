@@ -7,6 +7,7 @@ namespace App\Services\Cliente;
 use App\Services\CotizacionPedidoService;
 use App\Support\HoraOperacion;
 use App\Support\HorarioAtencion;
+use Carbon\CarbonInterface;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -82,6 +83,18 @@ class CotizacionApp
     }
 
     /**
+     * Ahora para "lo antes posible"; la fecha y hora elegidas para un programado (spec 045, RN-02).
+     *
+     * @param  array<string, mixed>  $datos
+     */
+    public function momentoDelEnvio(array $datos): CarbonInterface
+    {
+        return (bool) ($datos['lo_antes_posible'] ?? true)
+            ? now()
+            : HoraOperacion::momento((string) $datos['fecha'], (string) $datos['hora']);
+    }
+
+    /**
      * Cotiza y sella. Devuelve el código HTTP y el cuerpo: 200 con la cotización, o 422 con
      * `motivo` (`FUERA_DE_ZONA` y `punto`, `SIN_RUTA` o `SIN_TARIFAS`).
      *
@@ -93,6 +106,7 @@ class CotizacionApp
         $resultado = $this->cotizacion->cotizar(
             ['lat' => (float) $datos['recogida']['lat'], 'lng' => (float) $datos['recogida']['lng']],
             ['lat' => (float) $datos['entrega']['lat'], 'lng' => (float) $datos['entrega']['lng']],
+            momento: $this->momentoDelEnvio($datos),
         );
 
         if (! $resultado->ok()) {
@@ -111,12 +125,15 @@ class CotizacionApp
             'importe_envio' => $resultado->importeEnvio,
             'importe_producto' => $importeProducto,
             'total' => $resultado->importeEnvio + $importeProducto,
+            // spec tenant/045, RN-63: la app muestra "Incluye tarifa nocturna".
+            'tarifa_nocturna' => $resultado->nocturna,
             'sello' => $this->sellos->sellar(
                 $idCliente,
                 tenant()->slug,
                 $condiciones,
                 (float) $resultado->km,
                 (float) $resultado->importeEnvio,
+                $resultado->nocturna,
             ),
             'vence_en' => now()->addMinutes(SelloCotizacion::VIGENCIA_MINUTOS)->toIso8601String(),
         ]];

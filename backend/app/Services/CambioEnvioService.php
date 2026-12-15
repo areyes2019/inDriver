@@ -8,7 +8,6 @@ use App\Events\Tenant\PedidoDireccionActualizada;
 use App\Jobs\AvisarSinConfirmar;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorEstado;
-use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoCambio;
 use App\Models\Tenant\PedidoCotizacion;
@@ -106,7 +105,8 @@ class CambioEnvioService
         $distanciaVieja = $this->haversineKm($latActual, $lngActual, (float) $pedido->latitud_entrega, (float) $pedido->longitud_entrega);
         $distanciaExtraKm = max(0.0, $distanciaNueva - $distanciaVieja);
 
-        $tarifaKmAdicional = (float) ConfiguracionTenant::obtener(ConfiguracionTenant::KM_ADICIONAL, '0');
+        // spec tenant/045, RN-09: el kilómetro del horario que tuvo el envío, no el de ahora.
+        $tarifaKmAdicional = app(TarifaService::class)->kmAdicional((bool) $pedido->tarifa_nocturna);
         $cargoExtra = round($distanciaExtraKm * $tarifaKmAdicional, 2);
 
         return PedidoCotizacion::create([

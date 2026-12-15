@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Cliente;
 
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 
 /**
@@ -23,7 +24,7 @@ class SelloCotizacion
     /**
      * @param  array<string, mixed>  $condiciones  Lo que define el precio (ver `condiciones()`).
      */
-    public function sellar(int $idCliente, string $slug, array $condiciones, float $km, float $importeEnvio): string
+    public function sellar(int $idCliente, string $slug, array $condiciones, float $km, float $importeEnvio, bool $nocturna = false): string
     {
         return Crypt::encryptString((string) json_encode([
             'v' => self::VERSION,
@@ -32,6 +33,9 @@ class SelloCotizacion
             'condiciones' => $condiciones,
             'km' => $km,
             'importe_envio' => $importeEnvio,
+            // spec tenant/045, RN-64: con qué horario y cuándo se cotizó.
+            'nocturna' => $nocturna,
+            'cotizado' => now()->getTimestamp(),
             'vence' => now()->addMinutes(self::VIGENCIA_MINUTOS)->getTimestamp(),
         ]));
     }
@@ -40,7 +44,10 @@ class SelloCotizacion
      * El contenido del sello si es auténtico, del cliente y de la flotilla, y sigue vigente. `null` si
      * no; `$motivo` dice por qué.
      *
-     * @return array{km: float, importe_envio: float, condiciones: array<string, mixed>}|null
+     * Un sello de antes de la spec 045 no trae `nocturna` ni `cotizado`: cuenta como de día y
+     * cotizado al abrirse su vigencia.
+     *
+     * @return array{km: float, importe_envio: float, condiciones: array<string, mixed>, nocturna: bool, cotizado_en: Carbon}|null
      */
     public function abrir(string $sello, int $idCliente, string $slug, ?string &$motivo = null): ?array
     {
@@ -74,6 +81,10 @@ class SelloCotizacion
             'km' => (float) $datos['km'],
             'importe_envio' => (float) $datos['importe_envio'],
             'condiciones' => $datos['condiciones'],
+            'nocturna' => (bool) ($datos['nocturna'] ?? false),
+            'cotizado_en' => Carbon::createFromTimestamp(
+                (int) ($datos['cotizado'] ?? $datos['vence'] - self::VIGENCIA_MINUTOS * 60),
+            ),
         ];
     }
 

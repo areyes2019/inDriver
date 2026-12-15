@@ -108,6 +108,8 @@ export interface Cotizacion {
   importeEnvio: number
   importeProducto: number
   total: number
+  /** spec tenant/045, RN-15: se cotizó con la tarifa nocturna de la flotilla. */
+  tarifaNocturna: boolean
   /** Sello cifrado del servidor (RN-23). La app no lo interpreta. */
   sello: string
   /** ISO 8601. */

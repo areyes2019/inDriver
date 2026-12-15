@@ -4,7 +4,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
 import http from '@/lib/http'
-import { redondearTarifa } from '@/lib/tarifa'
+import { Icon } from '@iconify/vue'
 import UiAddressAutocomplete from '@/components/ui/UiAddressAutocomplete.vue'
 import UiVistaPreviaRuta from '@/components/ui/UiVistaPreviaRuta.vue'
 import UiModalidadPagoSelector, {
@@ -136,22 +136,13 @@ async function onClienteChange() {
   }
 }
 
-const tarifaBanderazo = ref(0)
-const kmIncluidosBanderazo = ref(0)
-const tarifaKmAdicional = ref(0)
 const tarifasConfiguradas = ref(false)
 
 async function cargarConfiguracion() {
   try {
     const { data } = await http.get(`/t/${slug}/configuracion`)
-    tarifaBanderazo.value = Number(data.tarifa_banderazo) || 0
-    kmIncluidosBanderazo.value = Number(data.km_incluidos_banderazo) || 0
-    tarifaKmAdicional.value = Number(data.tarifa_km_adicional) || 0
     tarifasConfiguradas.value = Boolean(data.tarifas_configuradas)
   } catch {
-    tarifaBanderazo.value = 0
-    kmIncluidosBanderazo.value = 0
-    tarifaKmAdicional.value = 0
     tarifasConfiguradas.value = false
   }
 }
@@ -162,11 +153,49 @@ function onDistancia(km: number | null) {
   distanciaKm.value = km
 }
 
-const totalViaje = computed(() => {
-  if (!tarifasConfiguradas.value || distanciaKm.value === null) return null
-  const kmCobrables = Math.max(0, distanciaKm.value - kmIncluidosBanderazo.value)
-  return redondearTarifa(tarifaBanderazo.value + kmCobrables * tarifaKmAdicional.value)
-})
+// spec tenant/045, RN-17: el precio lo calcula el servidor con su hora y la tarifa que toque (de
+// día o nocturna); el navegador solo mide la distancia.
+const totalViaje = ref<number | null>(null)
+const tarifaNocturna = ref(false)
+let cotizacionEnCurso = 0
+
+async function cotizar() {
+  const turno = ++cotizacionEnCurso
+  const programadoIncompleto = !form.lo_antes_posible && (!form.fecha_servicio || !form.hora_desde)
+
+  if (!tarifasConfiguradas.value || distanciaKm.value === null || programadoIncompleto) {
+    totalViaje.value = null
+    tarifaNocturna.value = false
+    return
+  }
+
+  try {
+    const { data } = await http.post(`/t/${slug}/pedidos/cotizar`, {
+      distancia_km: distanciaKm.value,
+      lo_antes_posible: form.lo_antes_posible,
+      fecha_servicio: form.lo_antes_posible ? null : form.fecha_servicio,
+      hora_desde: form.lo_antes_posible ? null : form.hora_desde,
+    })
+    if (turno !== cotizacionEnCurso) return
+    totalViaje.value = Number(data.importe_envio)
+    tarifaNocturna.value = Boolean(data.tarifa_nocturna)
+  } catch {
+    if (turno !== cotizacionEnCurso) return
+    totalViaje.value = null
+    tarifaNocturna.value = false
+  }
+}
+
+watch(
+  () => [
+    tarifasConfiguradas.value,
+    distanciaKm.value,
+    form.lo_antes_posible,
+    form.fecha_servicio,
+    form.hora_desde,
+  ],
+  cotizar,
+)
 
 watch(
   () => form.modalidad_pago,
@@ -241,6 +270,7 @@ async function onSubmit() {
     await http.post(`/t/${slug}/pedidos`, {
       ...form,
       importe_envio: totalViaje.value.toFixed(2),
+      distancia_km: distanciaKm.value,
       latitud_recogida: recogidaCoord.value?.lat ?? null,
       longitud_recogida: recogidaCoord.value?.lng ?? null,
       latitud_entrega: entregaCoord.value?.lat ?? null,
@@ -250,6 +280,13 @@ async function onSubmit() {
     emit('agendado')
   } catch (err) {
     if (axios.isAxiosError(err) && err.response?.status === 422) {
+      // spec tenant/045, RN-17: el precio cambió mientras se capturaba; se muestra el nuevo.
+      if (typeof err.response.data?.importe_envio === 'number') {
+        totalViaje.value = err.response.data.importe_envio
+        tarifaNocturna.value = Boolean(err.response.data.tarifa_nocturna)
+        error.value = err.response.data.message ?? 'El precio cambió. Revísalo y guarda otra vez.'
+        return
+      }
       const errors = err.response.data?.errors ?? {}
       for (const [field, messages] of Object.entries(errors)) {
         fieldErrors[field] = (messages as string[])[0] ?? ''
@@ -440,6 +477,10 @@ async function onSubmit() {
       >
         <span class="block text-sm font-medium text-heading">Total del viaje</span>
         <span class="block text-lg font-semibold text-heading">$ {{ totalViaje.toFixed(2) }}</span>
+        <span v-if="tarifaNocturna" class="mt-1 inline-flex items-center gap-1 text-sm text-body">
+          <Icon icon="lucide:moon" class="h-4 w-4" aria-hidden="true" />
+          Incluye tarifa nocturna
+        </span>
         <span v-if="fieldErrors.importe_envio" class="mt-1 block text-sm text-red-600">
           {{ fieldErrors.importe_envio }}
         </span>
