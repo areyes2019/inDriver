@@ -129,6 +129,18 @@ Requiere que `DB_QUEUE_CONNECTION=mysql` esté en el `.env` de producción (ver
 de tenant se guarda en la base **del tenant**, y el worker —que corre sin tenancy— mira la
 **central** y nunca lo encuentra.
 
+## Enlace corto de los anuncios (motopanda.mx/PideMotoPanda)
+
+Una regla de `deploy/vps/nginx-motopanda.mx.conf` (`location ~* ^/pidemotopanda/?$`) responde con
+un 302 directo a `https://wa.me/525639194419?text=Hola, necesito un Moto Panda`: no hay página
+intermedia ni pasa por Laravel. Para cambiar el número o el texto se edita esa línea y se sube el
+archivo como en el paso 7 de la instalación (respaldo, `nginx -t`, `systemctl reload nginx`).
+
+Cada clic queda en `/var/log/nginx/pide-moto-panda.log` (nginx rota sus registros y guarda unos 14
+días). Para ver cuántos por día, sin contar los robots de vista previa:
+
+    bash deploy/clics-pide-moto-panda.sh
+
 ## Cuando algo no funciona
 
 - **`deploy/verify.sh` dice que una ruta de API responde HTML en vez de JSON**: revisa el server
