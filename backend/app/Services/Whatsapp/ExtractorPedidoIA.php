@@ -46,6 +46,11 @@ class ExtractorPedidoIA
         - Si <saludar> trae un saludo, empieza la reacción saludando con esas palabras o parecidas.
           Si dice "no", no saludes de nuevo.
         - Si el mensaje solo da datos y no hay nada que comentar, deja la reacción vacía.
+        - Si el cliente se despide o deja el envío para después ("cuando lo ocupe lo pido", "luego
+          te escribo", "suerte", "bye"), la intención es despedida y la reacción es una despedida
+          cálida ("¡Con gusto! Aquí estamos cuando lo necesites 😊", "¡Gracias, igualmente!"). En
+          ese caso el sistema no agrega ninguna pregunta. Un "ok" o "gracias" a media plática, sin
+          despedirse, sigue siendo saludo_o_charla.
         - Si el cliente hace una de las preguntas de <preguntas_frecuentes>, pon su id en
           pregunta_frecuente; la respuesta la da el sistema, tú no la escribas en la reacción. Si
           pregunta algo del servicio que no está en la lista, usa la intención pregunta_no_frecuente.

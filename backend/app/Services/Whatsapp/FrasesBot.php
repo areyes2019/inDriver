@@ -28,6 +28,12 @@ class FrasesBot
             '¿En qué te ayudo? ¿Mandamos algo hoy?',
             'Cuéntame, ¿qué te llevamos hoy?',
         ],
+        // RN-77: cuando el cliente se despide y la IA no dio reacción.
+        'despedida' => [
+            '¡Con gusto! Aquí estamos cuando lo necesites 🏍️',
+            '¡Va! Cuando quieras mandar algo, aquí estamos 🙂',
+            '¡Gracias por escribir! Aquí andamos cuando lo ocupes 🏍️',
+        ],
         // RN-62: para no mandar dos veces seguidas el mismo texto.
         'retomar' => ['Sin prisa 🙂', 'Aquí sigo.', 'Cuando puedas.'],
 

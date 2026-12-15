@@ -240,6 +240,14 @@ class ConversacionWhatsappService
         // spec tenant/042: la duda se contesta con texto fijo y después se retoma el pedido.
         $duda = $extraccion !== null ? $this->contestarDuda($extraccion, $solicitud) : '';
 
+        if ($intencion === ExtraccionPedido::INTENCION_DESPEDIDA) {
+            $despedida = $this->despedirse($solicitud, $esNueva, $cambio, $avisos, $saludo, $reaccion, $duda, $conversacion, $cliente);
+
+            if ($despedida !== null) {
+                return $despedida;
+            }
+        }
+
         if ($duda !== '') {
             // RN-04: sin pedido a medias, se pregunta en qué se ayuda. La hoja no se guarda.
             if ($esNueva && ! $cambio && $avisos === []) {
@@ -274,6 +282,43 @@ class ConversacionWhatsappService
         }
 
         return $this->avanzar($solicitud, $conversacion, $cliente, $saludo, $cambio, $avisos, $reaccion !== '' || $duda !== '', $duda);
+    }
+
+    /**
+     * RN-77: ante una despedida el bot solo se despide, sin pregunta del pedido ni botones. Devuelve
+     * `null` cuando toca seguir el flujo normal: hay avisos de un dato, o los datos nuevos completan
+     * la hoja y sale el resumen.
+     *
+     * @param  array<string, string>  $avisos
+     */
+    private function despedirse(WhatsappSolicitud $solicitud, bool $esNueva, bool $cambio, array $avisos, string $saludo, string $reaccion, string $duda, WhatsappConversacion $conversacion, ?Cliente $cliente): ?RespuestaBot
+    {
+        if ($avisos !== []) {
+            return null;
+        }
+
+        if ($cambio) {
+            // siguientePaso() anota la dirección ofrecida; aquí no se ofrece, así que se restaura.
+            $ofrecida = $solicitud->id_direccion_ofrecida;
+            $faltaAlgo = $this->siguientePaso($solicitud, $conversacion, $cliente) !== null;
+            $solicitud->id_direccion_ofrecida = $ofrecida;
+
+            if (! $faltaAlgo) {
+                return null;
+            }
+
+            $solicitud->paso ??= 'bienvenida';
+            $solicitud->estado = WhatsappSolicitud::ABIERTA;
+            $solicitud->save();
+        }
+
+        $partes = array_filter([
+            trim($saludo),
+            $duda,
+            $reaccion === '' && $duda === '' ? $this->frases->decir('despedida', [], $this->recientesDelBot) : null,
+        ]);
+
+        return new RespuestaBot(implode(' ', $partes));
     }
 
     /**

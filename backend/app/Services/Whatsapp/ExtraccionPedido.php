@@ -25,6 +25,9 @@ final readonly class ExtraccionPedido
     /** RN-63: un saludo o plática sin datos no es "no te entendí". */
     public const INTENCION_SALUDO = 'saludo_o_charla';
 
+    /** RN-77: el cliente se despide o deja el envío para después; el bot no insiste. */
+    public const INTENCION_DESPEDIDA = 'despedida';
+
     /** spec tenant/042, RN-07: una duda sobre el servicio que no está en las preguntas frecuentes. */
     public const INTENCION_SIN_RESPUESTA = 'pregunta_no_frecuente';
 
@@ -55,7 +58,7 @@ final readonly class ExtraccionPedido
 
     private const INTENCIONES = [
         self::INTENCION_PEDIDO, self::INTENCION_CONFIRMAR, self::INTENCION_CANCELAR, self::INTENCION_PERSONA,
-        self::INTENCION_SALUDO, self::INTENCION_SIN_RESPUESTA, self::INTENCION_OTRA,
+        self::INTENCION_SALUDO, self::INTENCION_DESPEDIDA, self::INTENCION_SIN_RESPUESTA, self::INTENCION_OTRA,
     ];
 
     /**
@@ -103,7 +106,7 @@ final readonly class ExtraccionPedido
                 'intencion' => [
                     'type' => 'string',
                     'enum' => self::INTENCIONES,
-                    'description' => 'pedido_envio si da o corrige datos de un envío, o pide uno; confirmar si acepta el resumen ("sí", "va", "confírmalo"); cancelar si ya no quiere el envío; hablar_con_persona si pide hablar con alguien; saludo_o_charla si solo saluda, agradece o platica sin datos ("hola", "¿cómo estás?", "espérame", "ok", "gracias"); pregunta_no_frecuente si pregunta algo sobre el servicio que no está en <preguntas_frecuentes>; otra en cualquier otro caso.',
+                    'description' => 'pedido_envio si da o corrige datos de un envío, o pide uno; confirmar si acepta el resumen ("sí", "va", "confírmalo"); cancelar si ya no quiere el envío; hablar_con_persona si pide hablar con alguien; saludo_o_charla si solo saluda, agradece o platica sin datos ("hola", "¿cómo estás?", "espérame", "ok", "gracias"); despedida si se despide o deja el envío para después ("cuando lo ocupe lo pido", "luego te escribo", "suerte", "bye", "gracias, es todo"), aunque traiga algún dato o una pregunta; pregunta_no_frecuente si pregunta algo sobre el servicio que no está en <preguntas_frecuentes>; otra en cualquier otro caso.',
                 ],
                 'descripcion_paquete' => $texto('Qué se va a enviar, breve y con las palabras del cliente ("un pastel", "documentos", "caja con ropa"). Vacío si el mensaje no lo dice.'),
                 'pregunta_frecuente' => $texto('El id de la pregunta de <preguntas_frecuentes> que hace el cliente, copiado tal cual. Vacío si no hace ninguna de esas preguntas.'),

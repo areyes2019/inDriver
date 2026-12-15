@@ -658,6 +658,85 @@ it('una reacción con precio, cifras, preguntas o promesas no llega al cliente',
 });
 
 /*
+| D28 y RN-77 (2026-12-15): cuando el cliente se despide, el bot solo se despide.
+*/
+
+it('a una despedida sin pedido le contesta solo la reacción, sin pregunta y sin guardar la hoja', function () {
+    iaDevuelve(['intencion' => 'despedida', 'reaccion' => '¡Gracias, igualmente! 😊']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Suerte']);
+
+    expect($respuesta->texto)->toBe('¡Gracias, igualmente! 😊')
+        ->and(WhatsappSolicitud::count())->toBe(0);
+});
+
+it('sin reacción de la IA, la despedida sale de la frase fija', function () {
+    iaDevuelve(['descripcion_paquete' => 'Un pastel'], ['intencion' => 'despedida']);
+    clienteEscribe($this->conversacion, ['texto' => 'Un pastel']);
+
+    expect(clienteEscribe($this->conversacion, ['texto' => 'Bye'])->texto)
+        ->toBe('¡Con gusto! Aquí estamos cuando lo necesites 🏍️');
+});
+
+it('con un pedido a medias no insiste y, si el cliente vuelve, sigue donde iba', function () {
+    iaDevuelve(
+        ['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan'],
+        ['intencion' => 'despedida', 'reaccion' => '¡Con gusto! Aquí estamos cuando lo necesites 😊'],
+        ['intencion' => 'saludo_o_charla', 'reaccion' => '¡Hola de nuevo!'],
+    );
+    clienteEscribe($this->conversacion, ['texto' => 'Un pastel para Alan']);
+
+    $despedida = clienteEscribe($this->conversacion, ['texto' => 'Cuando lo ocupe lo pido']);
+    $regreso = clienteEscribe($this->conversacion, ['texto' => 'Hola otra vez']);
+
+    expect($despedida->texto)->toBe('¡Con gusto! Aquí estamos cuando lo necesites 😊')
+        ->and($regreso->texto)->toContain('Alan')
+        ->and(solicitud()->estado)->toBe(WhatsappSolicitud::ABIERTA)
+        ->and(solicitud()->destinatario_nombre)->toBe('Alan');
+});
+
+it('con el resumen en pantalla se despide sin recordar los botones', function () {
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto(), ['intencion' => 'despedida', 'reaccion' => '¡Va, gracias!']);
+    clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Luego lo confirmo, gracias']);
+
+    expect($respuesta->texto)->toBe('¡Va, gracias!')
+        ->and($respuesta->botones)->toBe([])
+        ->and(solicitud()->estado)->toBe(WhatsappSolicitud::CONFIRMANDO);
+});
+
+it('una despedida con datos los anota sin preguntar, y si completan la hoja manda el resumen', function () {
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(
+        ['intencion' => 'despedida', 'descripcion_paquete' => 'Un pastel', 'reaccion' => '¡Va, aquí estamos!'],
+        ['intencion' => 'despedida', ...array_diff_key(pedidoCompleto(), ['descripcion_paquete' => true])],
+    );
+
+    $parcial = clienteEscribe($this->conversacion, ['texto' => 'Es un pastel, luego te paso lo demás']);
+
+    expect($parcial->texto)->toBe('¡Va, aquí estamos!')
+        ->and(solicitud()->descripcion_paquete)->toBe('Un pastel');
+
+    $completo = clienteEscribe($this->conversacion, ['texto' => 'Ahí van los datos, bye']);
+
+    expect($completo->botones)->not->toBe([]);
+});
+
+it('una despedida con pregunta frecuente la contesta sin la pregunta de cierre', function () {
+    iaDevuelve(['intencion' => 'despedida', 'pregunta_frecuente' => 'precio']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Cuánto cuesta? Luego te escribo']);
+
+    expect($respuesta->texto)
+        ->toContain('Depende de la distancia por calle')
+        ->toEndWith('No pagas nada hasta que confirmes.')
+        ->not->toContain('¿Qué vamos a enviar')
+        ->and(WhatsappSolicitud::count())->toBe(0);
+});
+
+/*
 | spec tenant/042: preguntas frecuentes. La IA solo elige el id; el texto sale del archivo.
 */
 

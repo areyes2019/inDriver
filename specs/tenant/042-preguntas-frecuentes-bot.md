@@ -6,9 +6,9 @@
 |---|---|
 | ID | SPEC-042 |
 | Módulo | Pedidos / Canal WhatsApp: respuestas a preguntas frecuentes |
-| Versión | 1.3 |
-| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043). 1.2 del 2026-12-15: pregunta `como_funciona` (qué es el servicio en general). 1.3 del 2026-12-15: "Inf" / "Información" contesta `como_funciona` con las ventajas |
-| Depende de | SPEC tenant/031 (pedidos por WhatsApp; D17, D23, RN-22 a RN-24, RN-61 a RN-63) |
+| Versión | 1.4 |
+| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043). 1.2 del 2026-12-15: pregunta `como_funciona` (qué es el servicio en general). 1.3 del 2026-12-15: "Inf" / "Información" contesta `como_funciona` con las ventajas. 1.4, reescrita el 2026-12-15: sin pregunta de cierre cuando el cliente se despide (D-09, RN-04) |
+| Depende de | SPEC tenant/031 (pedidos por WhatsApp; D17, D23, D28, RN-22 a RN-24, RN-61 a RN-63, RN-77) |
 | Reemplaza | — |
 
 ---
@@ -52,6 +52,7 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 | D-06 | Versión 1.1 (2026-12-14): la pregunta `donde_va_mi_envio` ("¿dónde va mi envío?") es la única cuya respuesta no sale del archivo: la arma el servidor con el enlace de seguimiento del pedido activo. Detalle en spec tenant/043, RN-20 |
 | D-07 | Versión 1.2 (2026-12-15): pregunta nueva `como_funciona` para "¿cómo funciona Moto Panda?" o "¿qué hacen ustedes?", que el cliente usa para preguntar por el servicio en general y no por cómo se hace un pedido. Explica el servicio en cuatro pasos; la pregunta de cierre la pone RN-04. El ejemplo "¿cómo funciona?" sale de `como_pedir`, para que la IA no confunda las dos preguntas |
 | D-08 | Versión 1.3 (2026-12-15): "Inf", "Info", "Información por favor", "Quiero información" o "Informes" piden conocer el servicio y se contestan con `como_funciona`, que ahora agrega las ventajas. Una sola respuesta para "¿cómo funciona?" y para "información", así no hay dos textos casi iguales que mantener. "Información de mi envío" sigue siendo `donde_va_mi_envio` |
+| D-09 | Si el cliente pregunta y en el mismo mensaje se despide ("¿cuánto cuesta? luego te escribo"), el bot contesta la duda y no agrega la pregunta de cierre, para no insistir (spec 031, D28 y RN-77) |
 
 ## 5. Actores y permisos
 
@@ -65,7 +66,7 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 - **RN-01.** Cada pregunta del archivo tiene `id` único, `pregunta`, `ejemplos` (cómo la escriben los clientes) y `respuesta`. Las respuestas solo dicen lo que el sistema ya hace; nunca horarios, pesos, objetos prohibidos ni formas de pago que el sistema no conoce.
 - **RN-02.** La IA recibe la lista de `id`, preguntas y ejemplos, y devuelve en `pregunta_frecuente` el `id` que corresponde al mensaje, o vacío. Un `id` que no existe en el archivo se ignora (spec 031, RN-23).
 - **RN-03.** Si el mensaje trae una pregunta frecuente, el bot contesta su respuesta con las variables de la flotilla. Una variable sin valor (por ejemplo, la flotilla sin teléfono) usa el texto de contacto de spec 031 (`contacto_sin_telefono`).
-- **RN-04.** Si había un pedido a medias, después de la respuesta el bot retoma la pregunta pendiente en el mismo mensaje. Si no lo había, termina con la pregunta de en qué puede ayudar (spec 031, frase `en_que_ayudo`).
+- **RN-04.** Si había un pedido a medias, después de la respuesta el bot retoma la pregunta pendiente en el mismo mensaje. Si no lo había, termina con la pregunta de en qué puede ayudar (spec 031, frase `en_que_ayudo`). Si la IA marca la intención `despedida` (spec 031, RN-77), no hay pregunta de cierre ni recordatorio de botones (RN-08): solo la respuesta, con la reacción antes si la hay.
 - **RN-05.** Si el mismo mensaje trae datos del pedido, se anotan como siempre y además se contesta la duda.
 - **RN-06.** Si el cliente pregunta el precio y la hoja ya tiene recogida y entrega, el bot da el precio real calculado por el servidor, no el texto genérico. Sin las dos direcciones, contesta el texto del archivo.
 - **RN-07.** Si la IA marca la intención `pregunta_no_frecuente` (una duda sobre el servicio que no está en el archivo), el bot dice que no tiene esa información y da el contacto de la flotilla; no pausa el bot ni marca la conversación. Si el cliente pide una persona, aplica spec 031, RN-59.
@@ -118,6 +119,7 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 7. Ninguna respuesta del bot a una pregunta frecuente contiene texto redactado por la IA, salvo la reacción de spec 031.
 8. *(Versión 1.2)* "¿Cómo funciona Moto Panda?" recibe la respuesta de `como_funciona` con el nombre de la flotilla, no la de `como_pedir`.
 9. *(Versión 1.3)* "Información por favor" o "Inf" recibe la respuesta de `como_funciona` con los pasos, las ventajas y el nombre de la flotilla, más la pregunta de cierre; no "no tengo esa información" ni solo el saludo.
+10. "¿Cuánto cuesta? Luego te escribo" recibe la respuesta de `precio` sin la pregunta de cierre.
 
 ## 9. Pruebas automáticas
 
