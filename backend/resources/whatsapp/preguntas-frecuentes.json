@@ -87,6 +87,12 @@
       "respuesta": "Por ahora solo leo mensajes de texto y ubicaciones. Si me compartes tu ubicación desde WhatsApp, la tomo como la dirección que te esté preguntando."
     },
     {
+      "id": "trabajar_con_nosotros",
+      "pregunta": "¿Están contratando? ¿Cómo puedo trabajar con ustedes?",
+      "ejemplos": ["¿están contratando?", "¿cómo puedo trabajar con ustedes?", "quiero ser repartidor", "¿buscan motociclistas?", "¿hay vacantes?"],
+      "respuesta": "¡Muchas gracias por su interés en formar parte de nuestro equipo! 😊 Nos da mucho gusto que piense en nosotros. Con todo gusto le damos más información: le invitamos a comunicarse al 4613581090, donde le atenderemos con mucho cariño y resolveremos todas sus dudas."
+    },
+    {
       "id": "que_envian",
       "pregunta": "¿Qué cosas pueden enviar?",
       "ejemplos": ["¿pueden llevar comida?", "¿mandan documentos?"],
