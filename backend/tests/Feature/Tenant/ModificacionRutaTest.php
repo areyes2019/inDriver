@@ -1,5 +1,6 @@
 <?php
 
+use App\Events\Tenant\PendienteCambioRutaActualizado;
 use App\Models\Tenant;
 use App\Models\Tenant\CambioRutaPendiente;
 use App\Models\Tenant\Conductor;
@@ -23,6 +24,7 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as PeticionHttp;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 
@@ -654,4 +656,33 @@ it('ofrece un envío con la ruta por modificar solo a repartidores con la app 1.
     app(OfertaPedidoService::class)->ofertar($pedido->fresh());
 
     expect(PedidoOferta::where('id_pedido', $pedido->id_pedido)->pluck('id_conductor')->all())->toBe([$this->conductor->id_conductor]);
+});
+
+it('pide un motivo de al menos 5 caracteres', function () {
+    $pedido = mrPedido();
+
+    $this->actingAs($this->admin, 'usuario')
+        ->postJson(mrUrl("/pedidos/{$pedido->id_pedido}/modificaciones"), ['entrega' => MR_NUEVA_ENTREGA, 'motivo' => 'Ya'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['motivo']);
+});
+
+it('avisa al menú del Panel cuántos pendientes quedan por resolver', function () {
+    mrNuevaEntregaMasLarga();
+    $solicitud = mrSolicitar(mrPedido());
+    mrResponder($solicitud, 'PA');
+    Event::fake([PendienteCambioRutaActualizado::class]);
+
+    app(ModificacionRutaService::class)->confirmarAcuerdo($solicitud->fresh(), $this->admin, null);
+
+    Event::assertDispatched(PendienteCambioRutaActualizado::class, fn ($e) => $e->porResolver === 2
+        && collect($e->broadcastOn())->contains(fn ($canal) => $canal->name === 'private-tenant.moto-celaya.panel'));
+});
+
+it('le dice al Panel si la flotilla tiene encendido modificar la ruta', function () {
+    $this->actingAs($this->admin, 'usuario')->getJson(mrUrl('/me'))->assertOk()->assertJsonPath('modificar_ruta', true);
+
+    ConfiguracionTenant::establecer(ConfiguracionTenant::MODIFICAR_RUTA, 'No');
+
+    $this->actingAs($this->admin, 'usuario')->getJson(mrUrl('/me'))->assertJsonPath('modificar_ruta', false);
 });

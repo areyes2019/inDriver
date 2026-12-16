@@ -6,6 +6,9 @@ import { SALTO_MS, ZOOM_ENFOQUE, rellenoPorPaneles } from '@/services/maps/enfoq
 import { iniciales } from '@/lib/iniciales'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import { usePanelStore, type ConductorActivo } from '@/stores/panel'
+import { sePuedeModificarRuta } from '@/lib/estadosPedido'
+
+const emit = defineEmits<{ modificarRuta: [idPedido: number] }>()
 
 /**
  * Mapa del Panel (specs tenant/009, tenant/021, tenant/026, tenant/027).
@@ -159,6 +162,35 @@ function dibujarTramoSiCambio(conductor: ConductorActivo, forzar: boolean) {
 }
 
 /**
+ * spec tenant/046, §12: el menú de la gotita. Se arma al tocarla, con lo que diga el store en ese
+ * momento: los envíos del conductor que todavía se pueden modificar.
+ */
+function abrirMenu(idConductor: number) {
+  const conductor = panel.conductores.get(idConductor)
+  if (!conductor) return
+
+  const puedeModificar = tenantAuth.usuario?.modificar_ruta === true && !tenantAuth.esEspectador
+  const envios = [...panel.viajes.values()].filter(
+    (viaje) => viaje.id_conductor === idConductor && sePuedeModificarRuta(viaje.estado),
+  )
+
+  if (!puedeModificar || envios.length === 0) {
+    mapService.mostrarMenu(CONTAINER_ID, String(idConductor), conductor.nombre, [])
+    return
+  }
+
+  mapService.mostrarMenu(
+    CONTAINER_ID,
+    String(idConductor),
+    conductor.nombre,
+    envios.map((viaje) => ({
+      texto: envios.length === 1 ? 'Modificar ruta' : `Modificar ruta #${viaje.numero_pedido}`,
+      alElegir: () => emit('modificarRuta', viaje.id_pedido),
+    })),
+  )
+}
+
+/**
  * Lleva el mapa al estado que dice el store. Mientras el conjunto de conductores visibles no cambie
  * —el caso normal, porque lo que llega todo el rato son posiciones— solo se mueven los marcadores:
  * `MapService` no expone quitar uno suelto, así que rehacer el conjunto se reserva para cuando
@@ -183,7 +215,12 @@ function sincronizarMapa(lista: ConductorActivo[]) {
         CONTAINER_ID,
         String(conductor.id_conductor),
         posicionDe(conductor) as LatLngLike,
-        { title: conductor.nombre, color: conductor.color, iniciales: iniciales(conductor.nombre) },
+        {
+          title: conductor.nombre,
+          color: conductor.color,
+          iniciales: iniciales(conductor.nombre),
+          onClick: () => abrirMenu(conductor.id_conductor),
+        },
       )
       dibujarTramoSiCambio(conductor, true)
     }

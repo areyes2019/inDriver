@@ -41,10 +41,11 @@ class ModificacionRutaController extends Controller
         $datos = [
             ...$this->validarPuntos($request),
             ...$request->validate([
-                'motivo' => ['required', 'string', 'max:200'],
+                'motivo' => ['required', 'string', 'min:5', 'max:200'],
                 'telefono_solicitante' => ['nullable', 'string', 'max:20'],
             ], [
                 'motivo.required' => 'Escribe el motivo del cambio.',
+                'motivo.min' => 'El motivo debe tener al menos 5 caracteres.',
             ]),
         ];
 

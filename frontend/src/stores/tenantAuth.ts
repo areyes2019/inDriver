@@ -30,6 +30,8 @@ export interface UsuarioTenant {
   pedir_licencia?: boolean
   /** spec tenant/044, D-07: Moto Panda habilitó las promociones de la flotilla. */
   promociones?: boolean
+  /** spec tenant/046, RN-65: la flotilla tiene encendido "Modificar ruta". */
+  modificar_ruta?: boolean
   /** ADMIN_CENTRAL mirando el Panel: el backend rechaza toda escritura. */
   espectador?: boolean
 }

@@ -18,6 +18,17 @@ export interface MarkerOptions {
    * punta; con solo `color`, un punto; sin color, el pin de Google.
    */
   iniciales?: string
+  /** spec tenant/046, §7.1: el despachador arrastra la recogida o la entrega nueva. */
+  draggable?: boolean
+  onDragEnd?: (posicion: LatLngLike) => void
+  /** spec tenant/046, §12: tocar la gotita del conductor abre su menú. */
+  onClick?: () => void
+}
+
+/** Una opción del menú que sale sobre un marcador (spec tenant/046, §12). */
+export interface AccionMenuMarcador {
+  texto: string
+  alElegir: () => void
 }
 
 /** Trazo de la polilínea (spec tenant/026, RN-14/RN-15): guiones camino a la recogida, sólido camino a la entrega. */

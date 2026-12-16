@@ -7,6 +7,7 @@ import { type EstadoConexion } from '@/services/realtime'
 import { useBandejaWhatsappStore } from '@/stores/bandejaWhatsapp'
 import { useModoAutomaticoStore } from '@/stores/modoAutomatico'
 import { useSolicitudesRegistroStore } from '@/stores/solicitudesRegistro'
+import { usePendientesCambioRutaStore } from '@/stores/pendientesCambioRuta'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import { EVENTO_ESPECTADOR_BLOQUEADO } from '@/lib/http'
 
@@ -133,9 +134,32 @@ watch(
   { immediate: true },
 )
 
+// spec tenant/046, RN-32: pendientes por cambios de ruta, con la flotilla que tenga encendido
+// "Modificar ruta". Los ven y los resuelven AdminCliente y Despachador (RN-01).
+const pendientesCambioRuta = usePendientesCambioRutaStore()
+const veCambiosDeRuta = computed(
+  () => puedeVerBandeja.value && auth.usuario?.modificar_ruta === true,
+)
+let usaPendientesCambioRuta = false
+
+watch(
+  [slug, veCambiosDeRuta],
+  ([slugActual, puede]) => {
+    if (usaPendientesCambioRuta) {
+      pendientesCambioRuta.detener()
+      usaPendientesCambioRuta = false
+    }
+    if (!slugActual || !puede) return
+    pendientesCambioRuta.iniciar(slugActual)
+    usaPendientesCambioRuta = true
+  },
+  { immediate: true },
+)
+
 onUnmounted(() => {
   if (usaBandeja) bandeja.detener()
   if (usaSolicitudes) solicitudes.detener()
+  if (usaPendientesCambioRuta) pendientesCambioRuta.detener()
 })
 
 onMounted(() => {
@@ -214,6 +238,18 @@ const items = computed<ItemSidebar[]>(() => {
     badge: solicitudes.pendientes,
   }
 
+  // spec tenant/046, RN-32: cobros de acuerdos con clientes y ajustes a favor de repartidores.
+  const cambiosDeRuta: ItemSidebar[] = veCambiosDeRuta.value
+    ? [
+        {
+          label: 'Pendientes por cambios de ruta',
+          to: `/${slug.value}/panel/cambios-de-ruta`,
+          icon: 'tabler:route',
+          badge: pendientesCambioRuta.porResolver,
+        },
+      ]
+    : []
+
   // spec tenant/038 (D9): al final del menú, para todos los roles.
   const tutoriales: ItemSidebar = {
     label: 'Tutoriales',
@@ -223,8 +259,8 @@ const items = computed<ItemSidebar[]>(() => {
 
   if (esDespachador.value) {
     return esOperativo.value
-      ? [panel, conversaciones, solicitudesRegistro, tutoriales]
-      : [conversaciones, solicitudesRegistro, tutoriales]
+      ? [panel, conversaciones, solicitudesRegistro, ...cambiosDeRuta, tutoriales]
+      : [conversaciones, solicitudesRegistro, ...cambiosDeRuta, tutoriales]
   }
 
   const lista: ItemSidebar[] = []
@@ -264,6 +300,7 @@ const items = computed<ItemSidebar[]>(() => {
     })
   }
 
+  lista.push(...cambiosDeRuta)
   lista.push(tutoriales)
 
   return lista

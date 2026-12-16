@@ -1,4 +1,5 @@
 import type {
+  AccionMenuMarcador,
   AddressSuggestion,
   FitTarget,
   LatLngBoundsLike,
@@ -129,5 +130,18 @@ export default class BaseProvider {
 
   destroy(_containerId: string): void {
     throw new Error('Method "destroy" must be implemented')
+  }
+
+  mostrarMenu(
+    _containerId: string,
+    _markerId: string,
+    _titulo: string,
+    _acciones: AccionMenuMarcador[],
+  ): void {
+    throw new Error('Method "mostrarMenu" must be implemented')
+  }
+
+  cerrarMenu(_containerId: string): void {
+    throw new Error('Method "cerrarMenu" must be implemented')
   }
 }

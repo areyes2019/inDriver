@@ -4,14 +4,20 @@ import { useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import axios from 'axios'
 import http from '@/lib/http'
-import { faseDe, sePuedeCancelar, sePuedeCerrarPorIncidencia } from '@/lib/estadosPedido'
+import {
+  faseDe,
+  sePuedeCancelar,
+  sePuedeCerrarPorIncidencia,
+  sePuedeModificarRuta,
+} from '@/lib/estadosPedido'
 import { usePanelStore } from '@/stores/panel'
+import { useTenantAuthStore } from '@/stores/tenantAuth'
 import UiConfirmDialog from '@/components/ui/UiConfirmDialog.vue'
 import type { ViajeEnTurno } from '@/stores/panel'
 
 const props = defineProps<{ viaje: ViajeEnTurno | null }>()
 
-const emit = defineEmits<{ cerrar: []; cancelado: [] }>()
+const emit = defineEmits<{ cerrar: []; cancelado: []; modificarRuta: [idPedido: number] }>()
 
 const route = useRoute()
 const slug = route.params.slug as string
@@ -21,6 +27,82 @@ const cancelando = ref(false)
 const errorCancelar = ref<string | null>(null)
 const motivoIncidencia = ref('')
 const panel = usePanelStore()
+const auth = useTenantAuthStore()
+
+// spec tenant/046, §12: el botón sale con la flotilla encendida, en los estados de §5 y para quien
+// opera (RN-01); un espectador solo mira.
+const modificable = computed(
+  () =>
+    props.viaje !== null &&
+    auth.usuario?.modificar_ruta === true &&
+    !auth.esEspectador &&
+    sePuedeModificarRuta(props.viaje.estado),
+)
+const pendienteRuta = computed(() => props.viaje?.modificacion_pendiente ?? null)
+
+const TEXTO_PASO: Record<string, string> = {
+  CLIENTE: 'Esperando respuesta del cliente',
+  RECEPTOR: 'Esperando que el receptor acepte',
+  ACUERDO: 'Falta confirmar el pago por acuerdo',
+}
+
+// --- Historial de modificaciones (RN-62) ---
+
+interface ModificacionHistorial {
+  uuid: string
+  estado: string
+  motivo: string
+  motivo_cierre: string | null
+  rechazada_por: string | null
+  importe_anterior: string
+  importe_nuevo: string
+  adicional: string
+  cubre_adicional: string | null
+  recogida_nueva: { direccion: string } | null
+  entrega_nueva: { direccion: string } | null
+  usuario: string | null
+  created_at: string | null
+}
+
+const ESTADO_HISTORIAL: Record<string, string> = {
+  pendiente: 'Pendiente',
+  autorizada: 'Autorizada',
+  aplicada: 'Aplicada',
+  rechazada: 'Rechazada',
+  expirada: 'Sin respuesta',
+  cancelada: 'Cancelada',
+}
+
+const historialAbierto = ref(false)
+const historial = ref<ModificacionHistorial[] | null>(null)
+const errorHistorial = ref(false)
+const fechaCorta = new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' })
+
+async function cargarHistorial() {
+  const viaje = props.viaje
+  if (!viaje) return
+  errorHistorial.value = false
+  try {
+    const { data } = await http.get(`/t/${slug}/pedidos/${viaje.id_pedido}/modificaciones`)
+    if (props.viaje?.id_pedido === viaje.id_pedido) historial.value = data.modificaciones
+  } catch {
+    errorHistorial.value = true
+  }
+}
+
+function alternarHistorial() {
+  historialAbierto.value = !historialAbierto.value
+  if (historialAbierto.value) void cargarHistorial()
+}
+
+// Una solicitud que cambia mientras el historial está abierto se refleja sin recargar a mano.
+watch(
+  () => panel.ultimaModificacion,
+  (cambio) => {
+    if (historialAbierto.value && cambio?.id_pedido === props.viaje?.id_pedido)
+      void cargarHistorial()
+  },
+)
 
 const formatoImporte = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
 
@@ -70,6 +152,8 @@ watch(
     confirmando.value = false
     errorCancelar.value = null
     motivoIncidencia.value = ''
+    historialAbierto.value = false
+    historial.value = null
   },
 )
 
@@ -201,6 +285,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             {{ viaje.telefono_solicitante ?? '—' }}
           </span>
         </div>
+        <!-- spec tenant/046, RN-02: quien contrató, cuando no es un cliente registrado. -->
+        <div
+          v-if="!viaje.id_cliente && (viaje.nombre_contratante || viaje.telefono_contratante)"
+          class="mt-2 flex items-center gap-2"
+        >
+          <Icon icon="flat-color-icons:manager" width="18" height="18" aria-hidden="true" />
+          <span class="text-sm text-body">Solicitante:</span>
+          <span class="truncate text-sm font-semibold text-heading">
+            {{ [viaje.nombre_contratante, viaje.telefono_contratante].filter(Boolean).join(' · ') }}
+          </span>
+        </div>
         <!-- spec 006: los envíos de antes del 2026-12-14 no lo tienen; ahí no se muestra. -->
         <div v-if="viaje.descripcion_paquete" class="mt-2 flex items-center gap-2">
           <Icon icon="flat-color-icons:package" width="18" height="18" aria-hidden="true" />
@@ -268,6 +363,72 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <span class="text-sm font-semibold text-heading">
             {{ importeFormateado(cobroAlVendedor) }}
           </span>
+        </div>
+      </section>
+
+      <!-- spec tenant/046: modificar la ruta con autorización del cliente, y su historial. -->
+      <section
+        v-if="modificable || pendienteRuta || auth.usuario?.modificar_ruta"
+        class="border-t border-default px-5 py-4"
+      >
+        <div
+          v-if="pendienteRuta"
+          class="mb-3 rounded-lg bg-violet-50 px-3 py-2 text-sm text-heading"
+          role="status"
+        >
+          <p class="font-semibold">Cambio de ruta en espera</p>
+          <p class="text-xs text-body">{{ TEXTO_PASO[pendienteRuta.paso ?? 'CLIENTE'] }}</p>
+        </div>
+        <button
+          v-if="modificable"
+          type="button"
+          class="flex w-full items-center justify-center gap-2 rounded-lg border border-accent py-2.5 text-sm font-semibold text-accent transition-colors hover:bg-accent hover:text-white focus:ring-2 focus:ring-accent focus:outline-none"
+          @click="emit('modificarRuta', viaje.id_pedido)"
+        >
+          <Icon icon="tabler:route" width="18" height="18" aria-hidden="true" />
+          {{ pendienteRuta ? 'Ver cambio de ruta' : 'Modificar ruta' }}
+        </button>
+
+        <button
+          type="button"
+          class="mt-3 text-sm font-semibold text-heading underline"
+          :aria-expanded="historialAbierto"
+          @click="alternarHistorial"
+        >
+          {{
+            historialAbierto ? 'Ocultar historial de modificaciones' : 'Historial de modificaciones'
+          }}
+        </button>
+        <div v-if="historialAbierto" class="mt-2 space-y-2">
+          <p v-if="errorHistorial" class="text-sm text-red-600">No se pudo cargar el historial.</p>
+          <p v-else-if="historial === null" class="text-sm text-black/50">Cargando...</p>
+          <p v-else-if="historial.length === 0" class="text-sm text-black/50">
+            Este envío no tiene cambios de ruta.
+          </p>
+          <article
+            v-for="item in historial ?? []"
+            :key="item.uuid"
+            class="rounded-lg border border-default px-3 py-2 text-xs text-body"
+          >
+            <p class="flex justify-between gap-2">
+              <span class="font-semibold text-heading">{{
+                ESTADO_HISTORIAL[item.estado] ?? item.estado
+              }}</span>
+              <span>{{ item.created_at ? fechaCorta.format(new Date(item.created_at)) : '' }}</span>
+            </p>
+            <p v-if="item.recogida_nueva">Recogida: {{ item.recogida_nueva.direccion }}</p>
+            <p v-if="item.entrega_nueva">Entrega: {{ item.entrega_nueva.direccion }}</p>
+            <p>
+              {{ importeFormateado(item.importe_anterior) }} →
+              {{ importeFormateado(item.importe_nuevo) }}
+              <template v-if="item.cubre_adicional === 'RECEPTOR'"> · paga el receptor</template>
+              <template v-else-if="item.cubre_adicional === 'ACUERDO'">
+                · pago por acuerdo</template
+              >
+            </p>
+            <p>Motivo: {{ item.motivo }}</p>
+            <p v-if="item.usuario">Pidió: {{ item.usuario }}</p>
+          </article>
         </div>
       </section>
 

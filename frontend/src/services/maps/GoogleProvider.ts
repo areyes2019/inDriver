@@ -11,6 +11,7 @@ import {
 } from './interpolacionMarcador'
 import { AVANCE_INICIAL, calcularAvance, trazoRestante, type AvanceRuta } from './recorteRuta'
 import type {
+  AccionMenuMarcador,
   AddressSuggestion,
   EstiloRuta,
   FitTarget,
@@ -42,6 +43,8 @@ interface MapInstance {
   directionsService: google.maps.DirectionsService
   polygon?: google.maps.Polygon
   polygonListeners: google.maps.MapsEventListener[]
+  /** El menú abierto sobre un marcador (spec tenant/046, §12); uno a la vez. */
+  menu?: google.maps.InfoWindow
 }
 
 declare global {
@@ -164,7 +167,16 @@ export default class GoogleProvider extends BaseProvider {
       title: options.title,
       label: options.icon,
       icon: this.iconoDeMarcador(options),
+      draggable: options.draggable ?? false,
     })
+    if (options.onDragEnd) {
+      const alSoltar = options.onDragEnd
+      marker.addListener('dragend', () => {
+        const punto = marker.getPosition()
+        if (punto) alSoltar({ lat: punto.lat(), lng: punto.lng() })
+      })
+    }
+    if (options.onClick) marker.addListener('click', options.onClick)
     instance.markers.set(markerId, marker)
     instance.movimientos.set(markerId, iniciarMovimiento(position))
   }
@@ -769,7 +781,52 @@ export default class GoogleProvider extends BaseProvider {
     instance.polygon = undefined
   }
 
+  /**
+   * Un menú pequeño anclado al marcador (spec tenant/046, §12). El contenido se arma con nodos y no
+   * con HTML en texto, para que el nombre de un conductor nunca se interprete como marcado.
+   */
+  mostrarMenu(
+    containerId: string,
+    markerId: string,
+    titulo: string,
+    acciones: AccionMenuMarcador[],
+  ): void {
+    const instance = this.instances.get(containerId)
+    const marker = instance?.markers.get(markerId)
+    if (!instance || !marker) return
+
+    const contenido = document.createElement('div')
+    contenido.style.cssText = 'display:flex;flex-direction:column;gap:6px;min-width:170px;'
+
+    const encabezado = document.createElement('p')
+    encabezado.textContent = titulo
+    encabezado.style.cssText = 'margin:0;font-weight:600;font-size:13px;color:#111827;'
+    contenido.appendChild(encabezado)
+
+    for (const accion of acciones) {
+      const boton = document.createElement('button')
+      boton.type = 'button'
+      boton.textContent = accion.texto
+      boton.style.cssText =
+        'text-align:left;padding:6px 8px;border-radius:8px;border:1px solid #e5e7eb;background:#f8fafc;font-size:13px;cursor:pointer;color:#111827;'
+      boton.addEventListener('click', () => {
+        instance.menu?.close()
+        accion.alElegir()
+      })
+      contenido.appendChild(boton)
+    }
+
+    instance.menu?.close()
+    instance.menu = new google.maps.InfoWindow({ content: contenido })
+    instance.menu.open({ map: instance.map, anchor: marker })
+  }
+
+  cerrarMenu(containerId: string): void {
+    this.instances.get(containerId)?.menu?.close()
+  }
+
   destroy(containerId: string): void {
+    this.cerrarMenu(containerId)
     this.clearMarkers(containerId)
     this.clearRoutes(containerId)
     this.disablePolygonDrawing(containerId)

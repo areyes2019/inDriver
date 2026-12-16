@@ -32,3 +32,23 @@ export function sePuedeCancelar(estado: string): boolean {
 export function sePuedeCerrarPorIncidencia(estado: string): boolean {
   return ESTADOS_CON_PAQUETE.has(estado)
 }
+
+/** spec tenant/046, §5: la entrega se puede cambiar hasta que se entrega; en regreso ya no. */
+const ESTADOS_MODIFICAR_ENTREGA = new Set([
+  'PENDIENTE',
+  'PUBLICADO',
+  'TOMADO',
+  'ARRIBADO',
+  'EN_CAMINO',
+  'ARRIBADO_A_ENTREGA',
+])
+/** La recogida, solo mientras el paquete no se recoge. */
+const ESTADOS_MODIFICAR_RECOGIDA = new Set(['PENDIENTE', 'PUBLICADO', 'TOMADO', 'ARRIBADO'])
+
+export function sePuedeModificarRuta(estado: string): boolean {
+  return ESTADOS_MODIFICAR_ENTREGA.has(estado)
+}
+
+export function sePuedeCambiarRecogida(estado: string): boolean {
+  return ESTADOS_MODIFICAR_RECOGIDA.has(estado)
+}

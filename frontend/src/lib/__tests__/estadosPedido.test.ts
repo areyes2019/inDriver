@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { faseDe, sePuedeCancelar, sePuedeCerrarPorIncidencia } from '../estadosPedido.ts'
+import {
+  faseDe,
+  sePuedeCambiarRecogida,
+  sePuedeCancelar,
+  sePuedeCerrarPorIncidencia,
+  sePuedeModificarRuta,
+} from '../estadosPedido.ts'
 
 test('agrupa los estados internos en las fases de la spec tenant/006', () => {
   assert.equal(faseDe('PENDIENTE'), 'Pendiente')
@@ -32,5 +38,19 @@ test('un estado final no admite ninguna de las dos', () => {
   for (const estado of ['ENTREGADO', 'CANCELADO', 'INCIDENCIA', 'DEVUELTO']) {
     assert.equal(sePuedeCancelar(estado), false, estado)
     assert.equal(sePuedeCerrarPorIncidencia(estado), false, estado)
+  }
+})
+
+test('la ruta se modifica hasta antes de entregar; la recogida, solo antes de recoger (spec 046, §5)', () => {
+  for (const estado of ['PENDIENTE', 'PUBLICADO', 'TOMADO', 'ARRIBADO']) {
+    assert.equal(sePuedeModificarRuta(estado), true, estado)
+    assert.equal(sePuedeCambiarRecogida(estado), true, estado)
+  }
+  for (const estado of ['EN_CAMINO', 'ARRIBADO_A_ENTREGA']) {
+    assert.equal(sePuedeModificarRuta(estado), true, estado)
+    assert.equal(sePuedeCambiarRecogida(estado), false, estado)
+  }
+  for (const estado of ['EN_REGRESO', 'ENTREGADO', 'DEVUELTO', 'CANCELADO', 'INCIDENCIA']) {
+    assert.equal(sePuedeModificarRuta(estado), false, estado)
   }
 })

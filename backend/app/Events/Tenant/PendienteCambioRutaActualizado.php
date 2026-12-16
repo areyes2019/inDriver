@@ -31,6 +31,8 @@ class PendienteCambioRutaActualizado implements ShouldBroadcastNow
         public readonly string $importe,
         public readonly int $idPedido,
         public readonly ?int $idConductor,
+        /** Cuántos siguen sin resolver: el contador del menú del Panel (RN-32). */
+        public readonly int $porResolver = 0,
     ) {
         $this->eventId = (string) Str::uuid();
     }
@@ -44,7 +46,16 @@ class PendienteCambioRutaActualizado implements ShouldBroadcastNow
         }
 
         try {
-            self::dispatch($slug, $pendiente->id_pendiente, $pendiente->tipo, $pendiente->estado, (string) $pendiente->importe, $pendiente->id_pedido, $pendiente->id_conductor);
+            self::dispatch(
+                $slug,
+                $pendiente->id_pendiente,
+                $pendiente->tipo,
+                $pendiente->estado,
+                (string) $pendiente->importe,
+                $pendiente->id_pedido,
+                $pendiente->id_conductor,
+                CambioRutaPendiente::where('estado', CambioRutaPendiente::PENDIENTE)->count(),
+            );
         } catch (\Throwable $e) {
             Log::warning('No se pudo avisar un pendiente por cambio de ruta.', [
                 'id_pendiente' => $pendiente->id_pendiente,
@@ -58,7 +69,11 @@ class PendienteCambioRutaActualizado implements ShouldBroadcastNow
      */
     public function broadcastOn(): array
     {
-        return [new PrivateChannel("tenant.{$this->tenantSlug}.conductores")];
+        // La app ("Mis ajustes") escucha el de conductores; el menú del Panel, el suyo (spec 031, D22).
+        return [
+            new PrivateChannel("tenant.{$this->tenantSlug}.conductores"),
+            new PrivateChannel("tenant.{$this->tenantSlug}.panel"),
+        ];
     }
 
     public function broadcastAs(): string
@@ -78,6 +93,7 @@ class PendienteCambioRutaActualizado implements ShouldBroadcastNow
             'importe' => $this->importe,
             'id_pedido' => $this->idPedido,
             'id_conductor' => $this->idConductor,
+            'por_resolver' => $this->porResolver,
             'event_id' => $this->eventId,
         ];
     }

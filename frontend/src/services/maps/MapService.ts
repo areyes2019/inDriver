@@ -1,5 +1,6 @@
 import GoogleProvider from './GoogleProvider'
 import type {
+  AccionMenuMarcador,
   AddressSuggestion,
   FitTarget,
   LatLngBoundsLike,
@@ -144,6 +145,20 @@ class MapService {
 
   disablePolygonDrawing(containerId: string): void {
     this.provider.disablePolygonDrawing(containerId)
+  }
+
+  /** Menú pequeño sobre un marcador, p. ej. "Modificar ruta" en la gotita (spec tenant/046, §12). */
+  mostrarMenu(
+    containerId: string,
+    markerId: string,
+    titulo: string,
+    acciones: AccionMenuMarcador[],
+  ): void {
+    this.provider.mostrarMenu(containerId, markerId, titulo, acciones)
+  }
+
+  cerrarMenu(containerId: string): void {
+    this.provider.cerrarMenu(containerId)
   }
 
   destroy(containerId: string): void {

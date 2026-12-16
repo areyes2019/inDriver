@@ -15,6 +15,9 @@ import type { LatLngLike } from '@/services/maps/types'
 
 interface NuevaEntregaForm {
   id_cliente: number | null
+  /** spec tenant/046, RN-04: quien contrata sin ser cliente registrado; los dos opcionales. */
+  nombre_contratante: string
+  telefono_contratante: string
   nombre_solicitante: string
   telefono_solicitante: string
   descripcion_paquete: string
@@ -62,6 +65,8 @@ const coberturaBounds = computed(() => tenantAuth.usuario?.cobertura_bounds ?? n
 function formInicial(): NuevaEntregaForm {
   return {
     id_cliente: null,
+    nombre_contratante: '',
+    telefono_contratante: '',
     nombre_solicitante: '',
     telefono_solicitante: '',
     descripcion_paquete: '',
@@ -269,6 +274,10 @@ async function onSubmit() {
   try {
     await http.post(`/t/${slug}/pedidos`, {
       ...form,
+      // Con cliente registrado se usa su teléfono: el solicitante capturado no aplica (RN-03).
+      nombre_contratante: form.id_cliente === null ? form.nombre_contratante.trim() || null : null,
+      telefono_contratante:
+        form.id_cliente === null ? form.telefono_contratante.trim() || null : null,
       importe_envio: totalViaje.value.toFixed(2),
       distancia_km: distanciaKm.value,
       latitud_recogida: recogidaCoord.value?.lat ?? null,
@@ -327,6 +336,39 @@ async function onSubmit() {
           </option>
         </select>
       </label>
+
+      <!-- spec tenant/046, RN-04: a quien se le pide autorizar un cambio de ruta. -->
+      <div v-if="form.id_cliente === null" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <label class="block">
+          <span class="mb-1 block text-sm font-medium text-heading">
+            🧑‍💼 Nombre del solicitante <span class="font-normal text-black/50">(opcional)</span>
+          </span>
+          <input
+            v-model="form.nombre_contratante"
+            type="text"
+            maxlength="120"
+            class="w-full rounded-none border border-gray-300 px-4 py-3 text-base text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+          />
+          <span v-if="fieldErrors.nombre_contratante" class="mt-1 block text-sm text-red-600">
+            {{ fieldErrors.nombre_contratante }}
+          </span>
+        </label>
+
+        <label class="block">
+          <span class="mb-1 block text-sm font-medium text-heading">
+            💬 WhatsApp del solicitante <span class="font-normal text-black/50">(opcional)</span>
+          </span>
+          <input
+            v-model="form.telefono_contratante"
+            type="tel"
+            maxlength="20"
+            class="w-full rounded-none border border-gray-300 px-4 py-3 text-base text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+          />
+          <span v-if="fieldErrors.telefono_contratante" class="mt-1 block text-sm text-red-600">
+            {{ fieldErrors.telefono_contratante }}
+          </span>
+        </label>
+      </div>
 
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label class="block">

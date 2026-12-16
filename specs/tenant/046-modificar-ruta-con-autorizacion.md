@@ -807,3 +807,28 @@ Programado y probado en local; sin desplegar ni subir.
   `NavegacionTest`, la plantilla con botones en `WhatsappAvisosTest` y la tarifa del horario en
   `TarifaNocturnaTest`. Se quitaron las pruebas de la reubicación vieja (RN-64) y se probó que sus
   rutas ya no existen.
+
+## 20. Cómo quedó (Etapa 2, Panel, 2026-12-16)
+
+- **Interruptor:** `/me` y el inicio de sesión del Panel traen `modificar_ruta` (`ConfiguracionTenant::modificarRutaActiva()`).
+  Con el interruptor apagado no aparece ningún botón, menú ni sección de esta spec.
+- **Dónde se abre:** botón "Modificar ruta" / "Ver cambio de ruta" en el detalle del viaje, y menú en la gotita
+  del repartidor en el mapa (una línea por cada viaje suyo que se pueda modificar). El espectador no lo ve.
+  Estados: `sePuedeModificarRuta` y `sePuedeCambiarRecogida` en `frontend/src/lib/estadosPedido.ts` (RN-05/RN-06).
+- **Pantalla (`ModificarRutaPanel.vue`):** mapa con recogida (verde) y entrega (roja) que se pueden arrastrar,
+  ruta vigente en gris punteado y la propuesta en morado (`trazo_propuesto` del servidor); direcciones con
+  autocompletar; motivo de 5 a 200 caracteres (también validado en el servidor); WhatsApp del solicitante solo
+  si falta. "Recalcular ruta" manda solo los puntos que cambiaron; "Solicitar autorización" queda apagado hasta
+  recalcular. Mientras espera: paso, cuenta regresiva, estado del mensaje (enviado/entregado/leído),
+  "Confirmar acuerdo" con observaciones y "Retirar solicitud". Sigue los cambios en vivo con `pedido.modificacion`.
+- **Arrastrar un marcador** cambia solo las coordenadas; el texto de la dirección no se actualiza (no se usa
+  geocodificación inversa para no depender de otra API de Google).
+- **Historial** plegable en el detalle del viaje (GET `/pedidos/{id}/modificaciones`), y caja "Cambio de ruta en
+  espera" mientras hay una pendiente. Sin cliente registrado, el detalle muestra al solicitante.
+- **Nueva entrega:** con cliente "Ninguno" aparecen "Nombre del solicitante" y "WhatsApp del solicitante" (opcionales).
+- **Sección "Pendientes por cambios de ruta"** (`/{slug}/panel/cambios-de-ruta`, despachador y administrador):
+  dos pestañas (cobros de acuerdos / ajustes a favor de repartidores), filtro Pendientes/Resueltos/Todos y botón
+  para marcar como cobrado o saldado con observaciones. El contador del menú llega por el canal del Panel:
+  `cambio-ruta.pendiente` ahora también sale en `tenant.{slug}.panel` con `por_resolver`.
+- **Pruebas:** 3 casos nuevos en `ModificacionRutaTest` (motivo mínimo, contador en el canal del Panel,
+  `modificar_ruta` en `/me`) y `estadosPedido.test.ts` en el frontend.

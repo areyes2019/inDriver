@@ -9,6 +9,7 @@ import NuevaEntregaPanel from '@/components/panel/NuevaEntregaPanel.vue'
 import SaldoViajesTenant from '@/components/panel/SaldoViajesTenant.vue'
 import DetalleEnvioPanel from '@/components/panel/DetalleEnvioPanel.vue'
 import ChatWhatsappPanel from '@/components/panel/ChatWhatsappPanel.vue'
+import ModificarRutaPanel from '@/components/panel/ModificarRutaPanel.vue'
 import PestanasPanelDerecho, {
   type PanelDerecho,
 } from '@/components/panel/PestanasPanelDerecho.vue'
@@ -121,6 +122,17 @@ function onViajeCancelado() {
   idViajeSeleccionado.value = null
 }
 
+// spec tenant/046, §12: la ficha del envío y la gotita del mapa abren la misma pantalla.
+const idPedidoModificando = ref<number | null>(null)
+const viajeModificando = computed<ViajeEnTurno | null>(() =>
+  idPedidoModificando.value !== null ? (panel.viajes.get(idPedidoModificando.value) ?? null) : null,
+)
+
+// Si el envío sale del Panel (se entregó o se canceló) ya no hay nada que modificar.
+watch(viajeModificando, (viaje) => {
+  if (viaje === null) idPedidoModificando.value = null
+})
+
 // El panel de flotilla tapa o destapa un 20% del mapa al colapsarse: Google no se entera solo del
 // cambio de tamaño y dejaría esa franja en gris (spec tenant/023).
 function onColapsoTerminado() {
@@ -171,7 +183,7 @@ const puedeVerBandeja = computed(
       />
       <!-- Mapa de fondo, a toda la ventana de borde a borde (también por detrás del menú lateral); los paneles flotan encima: tenant/009-mapa.md, tenant/023-rediseno-panel-flotilla.md, tenant/032-menu-lateral.md -->
       <div class="h-screen w-screen">
-        <MapaConductores ref="mapaRef" />
+        <MapaConductores ref="mapaRef" @modificar-ruta="idPedidoModificando = $event" />
       </div>
       <!-- Saldo de viajes del tenant, píldora fija centrada sobre el mapa: tenant/007-panel-despachador.md (ampliación "vista principal"), tenant/027 §12 -->
       <SaldoViajesTenant />
@@ -200,6 +212,14 @@ const puedeVerBandeja = computed(
         :viaje="viajeSeleccionado"
         @cerrar="idViajeSeleccionado = null"
         @cancelado="onViajeCancelado"
+        @modificar-ruta="idPedidoModificando = $event"
+      />
+      <!-- Modificar la ruta con autorización del cliente: tenant/046-modificar-ruta-con-autorizacion.md -->
+      <ModificarRutaPanel
+        v-if="viajeModificando"
+        :key="viajeModificando.id_pedido"
+        :viaje="viajeModificando"
+        @cerrar="idPedidoModificando = null"
       />
     </div>
   </TenantLayout>

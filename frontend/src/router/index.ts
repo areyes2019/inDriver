@@ -249,6 +249,13 @@ const router = createRouter({
       meta: { requiresTenantAuth: true },
     },
     {
+      // spec tenant/046, RN-32: pendientes por cambios de ruta (AdminCliente y Despachador).
+      path: '/:slug/panel/cambios-de-ruta',
+      name: 'tenant-cambios-de-ruta',
+      component: () => import('../views/tenant/cambiosDeRuta/PendientesCambioRutaView.vue'),
+      meta: { requiresTenantAuth: true },
+    },
+    {
       // spec tenant/038: una sola ruta con el número opcional, para que el menú la marque activa
       // también con un video abierto (`/tutoriales/04`).
       path: '/:slug/panel/tutoriales/:numero?',

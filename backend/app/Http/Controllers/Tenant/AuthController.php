@@ -156,6 +156,8 @@ class AuthController extends Controller
         $data['pedir_licencia'] = AltaPerfilConductor::pideLicencia();
         // spec tenant/044, D-07: el menú muestra Promociones solo si Moto Panda la habilitó.
         $data['promociones'] = ConfiguracionTenant::promocionesHabilitadas();
+        // spec tenant/046, RN-65: el botón "Modificar ruta" y la sección de pendientes.
+        $data['modificar_ruta'] = ConfiguracionTenant::modificarRutaActiva();
 
         return $data;
     }

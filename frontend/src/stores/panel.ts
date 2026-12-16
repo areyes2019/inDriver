@@ -60,6 +60,32 @@ export interface ViajeEnTurno {
   tarifa_nocturna?: boolean
   id_conductor: number | null
   conductor_nombre: string | null
+  modalidad_pago?: string
+  /** spec tenant/046, RN-04: quien contrató sin ser cliente registrado. */
+  id_cliente?: number | null
+  cliente_nombre?: string | null
+  nombre_contratante?: string | null
+  telefono_contratante?: string | null
+  version_ruta?: number
+  /** La solicitud de cambio de ruta esperando respuesta, o `null` (spec tenant/046, RN-05). */
+  modificacion_pendiente?: ModificacionRuta | null
+}
+
+/** Una solicitud de cambio de ruta tal como la manda el servidor (spec tenant/046, §10). */
+export interface ModificacionRuta {
+  uuid: string
+  estado: 'pendiente' | 'autorizada' | 'aplicada' | 'rechazada' | 'expirada' | 'cancelada'
+  paso: 'CLIENTE' | 'RECEPTOR' | 'ACUERDO' | null
+  motivo_cierre: string | null
+  rechazada_por: string | null
+  cambia_recogida: boolean
+  cambia_entrega: boolean
+  estado_mensaje_cliente: string | null
+  estado_mensaje_receptor: string | null
+  vence_en: string | null
+  importe_nuevo: string | number
+  adicional: string | number
+  version_ruta: number | null
 }
 
 /** Qué línea toca dibujar, ya decidido por el servidor (spec tenant/026, RN-13). */
@@ -151,6 +177,11 @@ export const usePanelStore = defineStore('panel', () => {
    * `marca` sube en cada clic para que dos clics seguidos sobre el mismo conductor vuelvan a centrar.
    */
   const enfoqueConductor = ref<{ id_conductor: number; marca: number } | null>(null)
+  /**
+   * Último cambio de una solicitud de cambio de ruta (spec tenant/046, §10), para que la pantalla de
+   * modificación abierta muestre en vivo en qué terminó.
+   */
+  const ultimaModificacion = ref<(ModificacionRuta & { id_pedido: number }) | null>(null)
 
   let slug = ''
   let iniciado = false
@@ -775,6 +806,27 @@ export const usePanelStore = defineStore('panel', () => {
     },
 
     /**
+     * spec tenant/046, §10: cambió una solicitud de cambio de ruta. Mientras está pendiente se guarda
+     * en el envío; al cerrarse se quita, y si se aplicó se pide el envío de nuevo, porque cambiaron
+     * sus direcciones y su precio.
+     */
+    'pedido.modificacion': (payload: EventoBase & ModificacionRuta & { id_pedido: number }) => {
+      if (ignorar(payload)) return
+
+      ultimaModificacion.value = { ...payload }
+      if (!viajeConocido(payload.id_pedido)) return
+
+      const viaje = viajes.value.get(payload.id_pedido) as ViajeEnTurno
+      viajes.value.set(payload.id_pedido, {
+        ...viaje,
+        modificacion_pendiente: payload.estado === 'pendiente' ? { ...payload } : null,
+      })
+      resaltar(`viaje:${payload.id_pedido}`)
+
+      if (payload.estado === 'aplicada') agendarSincronizacion()
+    },
+
+    /**
      * El evento de mayor frecuencia del sistema (spec tenant/021). Mueve al conductor y nada más:
      * ni resalta la fila ni toca la lista, o el panel entero estaría destellando todo el día.
      */
@@ -812,6 +864,7 @@ export const usePanelStore = defineStore('panel', () => {
     ultimaConexionDeConductor,
     enfoqueConductor,
     enfocarConductor,
+    ultimaModificacion,
     estaSaliendo,
     estaResaltado,
     iniciar,
