@@ -17,6 +17,18 @@
 
 > **Estados:** esta spec nació con nombres en inglés. La máquina de estados vigente, con sus nombres, está en `tenant/006-crud-pedidos.md`, y gana si hay discrepancia.
 
+> **Cambio de destino reemplazado por la SPEC-046 (2026-12-15).** Todo lo de esta spec sobre cambiar
+> el destino (reubicación) queda sin efecto y lo reemplaza `tenant/046-modificar-ruta-con-autorizacion.md`:
+> los endpoints `relocation/quote` y `dropoff` (en el código, `POST /pedidos/{pedido}/reubicacion/cotizar`
+> y `PATCH /pedidos/{pedido}/destino`), el evento `DELIVERY_ADDRESS_UPDATED`, las reglas RN-10 a RN-16,
+> los errores `QUOTE_EXPIRED`, `RELOCATION_LIMIT_REACHED`, `DROPOFF_OUT_OF_COVERAGE` y `QUOTE_NOT_FOUND`,
+> y sus criterios de aceptación. En la 046 todo cambio de ruta se mide por calle, no tiene límite de
+> veces y necesita la autorización del cliente por WhatsApp; el precio nuevo va en `importe_envio`
+> en vez de `cargo_extra`/`pago_extra`. Las columnas `conteo_reubicaciones`, `cargo_extra`, `pago_extra`
+> y la tabla de cotizaciones **se conservan sin uso** (no se borran). **Sigue vigente** de esta spec:
+> la cancelación, el cierre por incidencia, la reprogramación, el `POST /notified` ("ya lo vi") y el
+> aviso en rojo a los 60 segundos (RN-03), que la 046 reutiliza al aplicar un cambio de ruta.
+
 ## 1. Objetivo
 Notificar al repartidor cuando el cliente o el administrador cancelan un envío ya tomado, cambian su hora de entrega o cambian el punto de entrega, y dejar constancia de si el aviso llegó a tiempo.
 

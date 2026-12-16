@@ -997,3 +997,25 @@ Cualquier otra combinación responde `422`.
   `importe_envio`, que ya es el nocturno cuando aplica.
 - **Cargo extra (spec 022).** Usa el kilómetro adicional nocturno si el pedido tiene la marca, sin
   importar la hora del cambio.
+
+## Cambios por la spec 046 (modificar ruta con autorización, 2026-12-16)
+
+> Detalle completo en [`046-modificar-ruta-con-autorizacion.md`](046-modificar-ruta-con-autorizacion.md).
+> Esta sección cambia lo dicho arriba sobre editar un pedido.
+
+- **Editar ya no cambia direcciones ni precio.** `PUT /pedidos/{pedido}` responde `422`
+  `USA_MODIFICAR_RUTA` si trae dirección o coordenadas de recogida o de entrega, `importe_envio` o
+  `tarifa_nocturna` distintos a los guardados, en **cualquier** estado (046, RN-63). Agenda,
+  contactos, referencias y qué se envía se siguen editando como hoy. Todo cambio de dirección pasa por
+  **Modificar ruta**, que pide la autorización del cliente por WhatsApp.
+- **`importe_envio` puede subir después de creado**, solo por un cambio de ruta autorizado, y nunca
+  baja (046, RN-17 y RN-18). La comisión y la tarifa de regreso se siguen calculando sobre él.
+- **Máquina de estados.** Sin estados nuevos. Mientras hay un cambio de ruta pendiente, el servidor
+  bloquea "Recogí el paquete" (`ARRIBADO → EN_CAMINO`) si cambia la recogida, y `→ ENTREGADO` y
+  `→ EN_REGRESO` si cambia la entrega (046, RN-49). El bloqueo termina al vencer, rechazarse o
+  retirarse la solicitud.
+- **Columnas nuevas en `pedidos`:** `version_ruta`, `distancia_ruta_km`, `km_consolidados`,
+  `punto_consolidado`, `minutos_estimados`, `telefono_receptor`, `adicional_receptor` y
+  `adicional_acuerdo` (046, §8.2). Solo se agregan; ninguna existente cambia.
+- **Modalidades de pago.** No cambian. Lo que el repartidor cobra al recoger y al entregar lo calcula
+  el servidor (`cobro_conductor`, 046, RN-30).
