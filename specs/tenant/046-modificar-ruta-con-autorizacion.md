@@ -126,12 +126,22 @@ No se agregan estados a la máquina del envío (spec 006). La solicitud tiene su
 
 - **RN-01:** Solo `despachador` y `admin_cliente` del tenant crean, recalculan o retiran solicitudes y
   confirman acuerdos. El repartidor y el modo automático (spec 034) no.
-- **RN-02:** Autoriza **quien pidió el envío**: `pedidos.telefono_solicitante`, venga el envío del Panel,
-  del bot o de la app de clientes. Se le llama "el cliente" en esta spec.
-- **RN-03:** Sin un teléfono válido de México (10 dígitos) del cliente, **Modificar ruta** sale apagado
-  con el texto "Este envío no tiene un WhatsApp del cliente para autorizar cambios".
-- **RN-04:** El despachador puede escribir el **teléfono del receptor** en la pantalla de modificación
-  (opcional). Se guarda en `pedidos.telefono_receptor` y se ofrece la próxima vez.
+- **RN-02 — Tres personas distintas** (decisión del 2026-12-16):
+  - **Cliente registrado:** el registro de `clientes` ligado al envío (`id_cliente`), si lo hay.
+  - **Solicitante:** quien contrata el servicio y **autoriza** los cambios de ruta. En esta spec se le
+    llama "el cliente" en los mensajes.
+  - **Receptor:** quien recibe el paquete. Ojo: sus datos viven en `pedidos.nombre_solicitante` y
+    `pedidos.telefono_solicitante` desde la spec 006 (031 RN-11, 043). Esos campos **no** cambian de
+    significado ni se tocan.
+- **RN-03 — WhatsApp del solicitante:** con cliente registrado, el teléfono de ese cliente; si no hay
+  cliente o no tiene teléfono, `pedidos.telefono_contratante` (§8.2). Nunca se usa el del receptor como
+  sustituto. Se comparan siempre normalizados a 10 dígitos (`TelefonoMexicano::diezDigitos()`).
+- **RN-04 — Capturarlo cuando falta:**
+  - Al crear un envío en el Panel con cliente "Ninguno" se piden **Nombre del solicitante** y
+    **WhatsApp del solicitante**, los dos opcionales (`nombre_contratante`, `telefono_contratante`).
+  - Si al modificar no hay WhatsApp del solicitante, la pantalla de modificación lo pide (obligatorio
+    para solicitar) y lo guarda en el envío para la próxima vez. No crea un cliente registrado.
+  - Los envíos de antes, sin estos datos, siguen funcionando igual.
 
 ### 6.2 Una solicitud a la vez
 
@@ -199,7 +209,7 @@ No se agregan estados a la máquina del envío (spec 006). La solicitud tiene su
   - paga el receptor (`RECEPTOR_PAGA_ENVIO` o `RECEPTOR_PAGA_ENVIO_PRODUCTOS`), en cualquier estado (P-02).
 
   El cliente elige con botones:
-  - **Paga el receptor** (solo si hay `telefono_receptor`, RN-04).
+  - **Paga el receptor** (solo si el envío tiene teléfono del receptor, `telefono_solicitante`).
   - **Pago por acuerdo.**
   - **Rechazar cambio.**
 
@@ -210,6 +220,9 @@ No se agregan estados a la máquina del envío (spec 006). La solicitud tiene su
     el remitente, solo el adicional; si paga el receptor, el total nuevo.
   - Si no acepta, la solicitud queda `rechazada` y el cliente recibe "El receptor no aceptó pagar la
     diferencia; tu envío sigue igual".
+  - **Mismo número:** si el solicitante y el receptor tienen el mismo teléfono (normalizado), tocar
+    "Paga el receptor" ya es la autorización del cambio **y** la aceptación del adicional: no se manda
+    un segundo mensaje y se aplica en ese momento.
 - **RN-26 — Pago por acuerdo:** el Panel muestra **Confirmar acuerdo** con observaciones opcionales. El
   despachador lo confirma bajo su responsabilidad: significa que hay un acuerdo de pago con el cliente,
   **no** que el dinero ya llegó. Al confirmar se aplica el cambio y se crean los dos registros de
@@ -415,7 +428,7 @@ No se agregan estados a la máquina del envío (spec 006). La solicitud tiene su
 | Tiempo estimado | Google |
 | Precio vigente, adicional, precio nuevo o "Sin cambio de tarifa" | RN-16 a RN-18 |
 | Flujo que se usará y opciones que verá el cliente | RN-23, RN-24 |
-| Teléfono del receptor (opcional) | RN-04 |
+| WhatsApp del solicitante (si falta, obligatorio) y teléfono del receptor (solo lectura) | RN-03, RN-04 |
 | Motivo | Obligatorio, de 5 a 200 caracteres |
 
 Botones: **Cancelar**, **Recalcular ruta** y **Solicitar autorización al cliente**. Este último solo
@@ -463,7 +476,7 @@ Migraciones **solo de agregar**.
 | `modalidad_pago`, `flujo` | string | `SIMPLE` u `OPCIONES` (RN-23, RN-24) |
 | `cubre_adicional` | string, nullable | `PRECIO` (flujo simple), `RECEPTOR` o `ACUERDO` |
 | `version_ruta` | unsigned | La del envío al crear |
-| `telefono_cliente`, `telefono_receptor` | string(15), nullable | |
+| `telefono_cliente`, `telefono_receptor` | string(15), nullable | Copia de los teléfonos usados (solicitante y receptor) al crear |
 | `via_cliente`, `via_receptor` | string, nullable | `BOTONES` o `PLANTILLA` |
 | `wamid_cliente`, `wamid_receptor`, `wamid_respuesta_cliente`, `wamid_respuesta_receptor` | string, nullable | |
 | `estado_mensaje_cliente`, `estado_mensaje_receptor` | string, nullable | `sent`, `delivered`, `read`, `failed` |
@@ -480,7 +493,8 @@ Migraciones **solo de agregar**.
 | `km_consolidados` | decimal(8,2), default 0 | RN-13, RN-14 |
 | `punto_consolidado` | json, nullable | RN-13 |
 | `minutos_estimados` | unsigned, nullable | |
-| `telefono_receptor` | string(15), nullable | RN-04 |
+| `nombre_contratante` | string(120), nullable | Solicitante sin cliente registrado (RN-04) |
+| `telefono_contratante` | string(15), nullable | WhatsApp del solicitante sin cliente registrado (RN-03, RN-04) |
 | `adicional_receptor` | decimal(10,2), default 0 | Adicionales que el receptor aceptó pagar con el remitente ya pagado (RN-30) |
 | `adicional_acuerdo` | decimal(10,2), default 0 | Adicionales cubiertos por acuerdo, que el repartidor no cobra (RN-30) |
 
@@ -600,11 +614,11 @@ el receptor" si la que falta es la del receptor).
 | `Http/Controllers/Tenant/Conductor/` | `GET /conductor/ajustes-cambio-ruta` |
 | `Jobs/VencerModificacionRuta.php` (nuevo) + `routes/console.php` | RN-46 |
 | `Services/Whatsapp/ReceptorWebhook.php` | Botones `MR:` antes que el bot; estados del mensaje al cliente y al receptor |
-| `Services/Whatsapp/ConversacionWhatsappService.php` | RN-39 |
+| `Jobs/ProcesarMensajeWhatsapp.php` | RN-39 y los botones `MR:` antes que el bot |
 | `Services/Whatsapp/PlantillasWhatsapp.php` | Las cuatro plantillas |
 | `Http/Controllers/Tenant/Conductor/PedidoController.php` | Bloqueo RN-49; `notificado()` llena `confirmada_en`; `cobro_conductor` en las respuestas |
-| `Services/PedidoEstadoService.php` | `version_ruta` (RN-41); cerrar la pendiente al cancelar; ajuste pendiente de un acuerdo previo al tomar (RN-27) |
-| `Http/Controllers/Tenant/PedidoController.php` | RN-63 en `update()`; quitar la reubicación vieja |
+| `Services/PedidoEstadoService.php` | `version_ruta` (RN-41); cerrar la pendiente al cancelar; ajuste pendiente de un acuerdo previo al entregar (RN-27) |
+| `Http/Controllers/Tenant/PedidoController.php` | RN-63 en `update()`; `nombre_contratante` y `telefono_contratante` en `store()`/`update()` (RN-04); quitar la reubicación vieja |
 | `Services/CambioEnvioService.php` | Quitar cotizar y aplicar reubicación (RN-64) |
 | `Services/NavegacionService.php` | Tope por tramo desde la última modificación (D-09) |
 | `Services/OfertaPedidoService.php` | RN-53 en `conductoresElegibles()` |
@@ -628,6 +642,7 @@ Errores: `MODIFICACION_DESACTIVADA` 403, `MODIFICACION_PENDIENTE` 409/422, `ESTA
 | `views/tenant/PendientesCambioRutaView.vue` (nuevo) + menú lateral | RN-32, RN-33 |
 | `stores/panel.ts` + `services/realtime.ts` | `pedido.modificacion` y `cambio-ruta.pendiente` |
 | `lib/estadosPedido.ts` | `sePuedeModificarRuta()` (§5) |
+| `components/panel/NuevaEntregaPanel.vue` | Con cliente "Ninguno": Nombre y WhatsApp del solicitante, opcionales (RN-04) |
 
 Los dos puntos de entrada abren el mismo `ModificarRutaPanel.vue` con el mismo servicio.
 
@@ -660,7 +675,7 @@ Backend (Pest), como mínimo:
 8. Promoción: `importe_normal` no cambia; el adicional se cubre aparte.
 9. Flujo simple vs. con opciones según modalidad y estado (RN-23, RN-24), incluido "Receptor paga".
 10. Paga el receptor: acepta → aplica y `cobro_conductor` correcto; no acepta → `rechazada`.
-11. Sin `telefono_receptor`: no se ofrece "Paga el receptor".
+11. Sin teléfono del receptor: no se ofrece "Paga el receptor". Mismo número que el solicitante: se aplica sin segundo mensaje. Sin cliente registrado: usa `telefono_contratante`; nunca el del receptor.
 12. Pago por acuerdo: confirmar crea un cobro y un ajuste; repetir no duplica.
 13. Acuerdo sin repartidor: solo cobro; el ajuste se crea al entregar.
 14. Comisión al entregar sobre el precio nuevo, una sola vez; no hay otro `ConsumoViajeTenant`.
@@ -765,3 +780,30 @@ Aprobadas el 2026-12-15; las marcadas con * se ajustaron en la P-01 (2026-12-16)
 22. Interruptor por flotilla, apagado, y versión mínima de la app.
 23. El modo automático no interviene.
 24. En regreso no se modifica.
+
+## 19. Cómo quedó (Etapa 1, backend, 2026-12-16)
+
+Programado y probado en local; sin desplegar ni subir.
+
+- **Servicio:** `Services/ModificacionRuta/` con `CalculadoraModificacion` (RN-08 a RN-18),
+  `MensajesModificacion` (botones o plantilla, §9) y `ModificacionRutaService` (máquina de estados,
+  vencimiento, aplicar, pendientes y lo que ve la app). Errores con `ModificacionRechazada` (`codigo`,
+  `message` y datos extra, como `vence_en`).
+- **Bitácora:** al aplicar se registra en `pedido_cambios` con tipo `REUBICADO` y actor `ADMIN` (el enum
+  existente, sin migración); el historial completo vive en `pedido_modificaciones` y en `auditoria`.
+- **Triple seguro (RN-46):** job `VencerModificacionRuta` con retraso, comando `modificaciones:vencer`
+  cada minuto y la revisión de la hora en cada botón y en cada cambio de estado del repartidor.
+- **Bloqueo (RN-49):** se revisa dos veces en `cambiarEstado` del repartidor: antes de la transacción
+  (vence la solicitud si ya toca, porque eso puede mandar WhatsApp) y dentro, sin efectos.
+- **App:** `PedidoResource` del repartidor trae `cobro_conductor`, `version_ruta` y `modificacion_ruta`
+  (`pendiente` y `por_confirmar`), también en `/conductor/sync`. `importe_envio` es lo que cobra: con
+  envío gratis, solo lo que sumó el cambio; nunca lo que va por acuerdo.
+- **Panel:** `PedidoResource` trae `nombre_contratante`, `telefono_contratante`, `version_ruta` y
+  `modificacion_pendiente`. `PUT /pedidos/{pedido}` responde `USA_MODIFICAR_RUTA` con direcciones,
+  coordenadas o precio distintos (RN-63); `telefono_contratante` se guarda en 10 dígitos.
+- **Plantillas:** `php artisan whatsapp:crear-plantillas {slug}` ya manda las cuatro con sus botones;
+  hay que correrlo por flotilla después de desplegar y esperar la aprobación de Meta.
+- **Pruebas:** `tests/Feature/Tenant/ModificacionRutaTest.php` (29 casos), más el tope por tramo en
+  `NavegacionTest`, la plantilla con botones en `WhatsappAvisosTest` y la tarifa del horario en
+  `TarifaNocturnaTest`. Se quitaron las pruebas de la reubicación vieja (RN-64) y se probó que sus
+  rutas ya no existen.

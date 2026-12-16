@@ -121,22 +121,35 @@ class WhatsappClient
      * Panel no siempre tiene conversación.
      *
      * @param  list<string>  $variables  En el orden de los `{{n}}` de la plantilla.
+     * @param  list<string>  $cargasBotones  El `payload` de cada botón de respuesta rápida, en su
+     *                                       orden (spec tenant/046, RN-37). Vacío si no lleva botones.
      * @return string El id que Meta le asignó al mensaje.
      *
      * @throws RequestException si Meta rechaza el envío, por ejemplo con la plantilla sin aprobar.
      * @throws RuntimeException si Meta acepta el envío sin devolver un id.
      */
-    public function enviarPlantilla(WhatsappNumero $numero, string $telefono, string $plantilla, array $variables): string
+    public function enviarPlantilla(WhatsappNumero $numero, string $telefono, string $plantilla, array $variables, array $cargasBotones = []): string
     {
+        $componentes = [[
+            'type' => 'body',
+            'parameters' => array_map(fn (string $valor) => ['type' => 'text', 'text' => $valor], $variables),
+        ]];
+
+        foreach (array_values($cargasBotones) as $indice => $carga) {
+            $componentes[] = [
+                'type' => 'button',
+                'sub_type' => 'quick_reply',
+                'index' => (string) $indice,
+                'parameters' => [['type' => 'payload', 'payload' => $carga]],
+            ];
+        }
+
         return $this->enviar($numero, ['to' => $telefono], [
             'type' => 'template',
             'template' => [
                 'name' => $plantilla,
                 'language' => ['code' => PlantillasWhatsapp::IDIOMA],
-                'components' => [[
-                    'type' => 'body',
-                    'parameters' => array_map(fn (string $valor) => ['type' => 'text', 'text' => $valor], $variables),
-                ]],
+                'components' => $componentes,
             ],
         ]);
     }
@@ -145,23 +158,33 @@ class WhatsappClient
      * Da de alta una plantilla de utilidad en la cuenta de WhatsApp (RN-53).
      *
      * @param  list<string>  $ejemplo
+     * @param  list<string>  $botones  Títulos de los botones de respuesta rápida (spec tenant/046).
      * @return array<string, mixed>
      *
      * @throws RequestException
      */
-    public function crearPlantilla(WhatsappNumero $numero, string $nombre, string $texto, array $ejemplo): array
+    public function crearPlantilla(WhatsappNumero $numero, string $nombre, string $texto, array $ejemplo, array $botones = []): array
     {
+        $componentes = [[
+            'type' => 'BODY',
+            'text' => $texto,
+            'example' => ['body_text' => [$ejemplo]],
+        ]];
+
+        if ($botones !== []) {
+            $componentes[] = [
+                'type' => 'BUTTONS',
+                'buttons' => array_map(fn (string $titulo) => ['type' => 'QUICK_REPLY', 'text' => $titulo], $botones),
+            ];
+        }
+
         return Http::withToken($numero->access_token)
             ->timeout(15)
             ->post($this->urlGraph("{$numero->waba_id}/message_templates"), [
                 'name' => $nombre,
                 'language' => PlantillasWhatsapp::IDIOMA,
                 'category' => 'UTILITY',
-                'components' => [[
-                    'type' => 'BODY',
-                    'text' => $texto,
-                    'example' => ['body_text' => [$ejemplo]],
-                ]],
+                'components' => $componentes,
             ])
             ->throw()
             ->json();

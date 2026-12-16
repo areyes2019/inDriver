@@ -10,7 +10,9 @@ use App\Events\Tenant\PedidoRequiereAsignacionManual;
 use App\Jobs\ExpirarOfertaPedido;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoModificacion;
 use App\Models\Tenant\PedidoOferta;
+use App\Services\ModificacionRuta\ModificacionRutaService;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -296,6 +298,16 @@ class OfertaPedidoService
     {
         $base = Conductor::where('disponibilidad', 'DISPONIBLE')
             ->whereDoesntHave('pedidos', fn ($q) => $q->whereNotIn('estado', PedidoEstadoService::ESTADOS_FINALES));
+
+        // spec tenant/046, RN-53: un envío con la ruta modificada (o por modificar) solo lo ve una app
+        // que sabe mostrar el cambio.
+        $tieneModificacion = PedidoModificacion::where('id_pedido', $pedido->id_pedido)
+            ->whereIn('estado', [PedidoModificacion::PENDIENTE, PedidoModificacion::APLICADA])
+            ->exists();
+
+        if ($tieneModificacion) {
+            $base->where('version_app', '>=', ModificacionRutaService::VERSION_MINIMA_APP);
+        }
 
         $idsDescartados = PedidoOferta::where('id_pedido', $pedido->id_pedido)
             ->whereIn('estado', ['RECHAZADA', 'PERDIDA'])

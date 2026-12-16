@@ -1015,7 +1015,13 @@ Cualquier otra combinación responde `422`.
   `→ EN_REGRESO` si cambia la entrega (046, RN-49). El bloqueo termina al vencer, rechazarse o
   retirarse la solicitud.
 - **Columnas nuevas en `pedidos`:** `version_ruta`, `distancia_ruta_km`, `km_consolidados`,
-  `punto_consolidado`, `minutos_estimados`, `telefono_receptor`, `adicional_receptor` y
-  `adicional_acuerdo` (046, §8.2). Solo se agregan; ninguna existente cambia.
+  `punto_consolidado`, `minutos_estimados`, `nombre_contratante`, `telefono_contratante`,
+  `adicional_receptor` y `adicional_acuerdo` (046, §8.2). Solo se agregan; ninguna existente cambia.
+- **Solicitante, distinto del receptor.** `nombre_solicitante`/`telefono_solicitante` siguen siendo
+  los datos de **quien recibe**, como dice esta spec. Quien contrata el servicio (el "solicitante" de
+  la 046, que autoriza los cambios de ruta) es el cliente registrado; con cliente "Ninguno", el
+  formulario pide además **Nombre del solicitante** y **WhatsApp del solicitante**, ambos opcionales,
+  que se guardan en `nombre_contratante`/`telefono_contratante` sin crear un cliente (046, RN-02 a
+  RN-04).
 - **Modalidades de pago.** No cambian. Lo que el repartidor cobra al recoger y al entregar lo calcula
   el servidor (`cobro_conductor`, 046, RN-30).

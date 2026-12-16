@@ -82,19 +82,30 @@ class TarifaService
     }
 
     /**
-     * El kilómetro adicional del horario que tuvo el envío, para el cargo extra por cambio de destino
-     * (spec 022; spec 045, RN-09). Sin tarifa nocturna utilizable, el de día.
+     * Las tarifas actuales de la flotilla con el horario que tuvo el envío (spec tenant/046, RN-16;
+     * spec 045, RN-09): de noche solo si el envío se cobró de noche y la tarifa nocturna sigue
+     * utilizable; si no, la de día. `null` si falta alguna de las tres de día.
+     *
+     * @return array{banderazo: float, km_incluidos: float, km_adicional: float, nocturna: bool}|null
      */
-    public function kmAdicional(bool $nocturna): float
+    public function delHorario(bool $nocturna): ?array
     {
-        if ($nocturna) {
-            $tarifa = $this->nocturna();
-            if ($tarifa !== null) {
-                return $tarifa['km_adicional'];
-            }
+        $banderazo = ConfiguracionTenant::obtener(ConfiguracionTenant::BANDERAZO);
+        $incluidos = ConfiguracionTenant::obtener(ConfiguracionTenant::KM_INCLUIDOS);
+        $adicional = ConfiguracionTenant::obtener(ConfiguracionTenant::KM_ADICIONAL);
+
+        if ($banderazo === null || $incluidos === null || $adicional === null) {
+            return null;
         }
 
-        return (float) ConfiguracionTenant::obtener(ConfiguracionTenant::KM_ADICIONAL, '0');
+        $tarifaNocturna = $nocturna ? $this->nocturna() : null;
+
+        return [
+            'banderazo' => $tarifaNocturna['banderazo'] ?? (float) $banderazo,
+            'km_incluidos' => (float) $incluidos,
+            'km_adicional' => $tarifaNocturna['km_adicional'] ?? (float) $adicional,
+            'nocturna' => $tarifaNocturna !== null,
+        ];
     }
 
     /**

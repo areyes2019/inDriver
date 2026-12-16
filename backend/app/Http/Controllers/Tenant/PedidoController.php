@@ -11,13 +11,14 @@ use App\Models\Tenant\Auditoria;
 use App\Models\Tenant\ConductorPosicion;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
-use App\Models\Tenant\PedidoCotizacion;
 use App\Services\CambioEnvioService;
 use App\Services\CreacionPedidoService;
+use App\Services\ModificacionRuta\ModificacionRechazada;
 use App\Services\PedidoEstadoService;
 use App\Services\TarifaService;
 use App\Support\HoraOperacion;
 use App\Support\SaldoViajesTenant;
+use App\Support\TelefonoMexicano;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -37,7 +38,7 @@ class PedidoController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = Pedido::query()
-            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion'])
+            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente'])
             ->orderByDesc('id_pedido');
 
         if ($search = $request->query('search')) {
@@ -69,7 +70,7 @@ class PedidoController extends Controller
     public function enTurno(): AnonymousResourceCollection
     {
         $pedidos = Pedido::query()
-            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion'])
+            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente'])
             ->whereIn('estado', PedidoEstadoService::ESTADOS_EN_TURNO)
             // El mismo orden que pinta el Panel: primero los "lo antes posible", después los
             // agendados por hora. MySQL ordena los nulos primero en ascendente, que es lo que hacía
@@ -90,7 +91,7 @@ class PedidoController extends Controller
 
     public function show(Pedido $pedido): JsonResponse
     {
-        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion']);
+        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente']);
 
         return response()->json(new PedidoResource($pedido));
     }
@@ -163,6 +164,7 @@ class PedidoController extends Controller
         }
 
         $data = $this->validarDatos($request);
+        $this->rechazarCambioDeRuta($pedido, $data);
 
         // Capturado antes de update() (spec tenant/018): si cambia la agenda de un pedido ya
         // asignado, se avisa al conductor por tiempo real (RN-04, evento "crítico" con push).
@@ -195,7 +197,7 @@ class PedidoController extends Controller
         }
 
         $pedido->update($data);
-        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion']);
+        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente']);
 
         Auditoria::create([
             'id_usuario' => $request->user('usuario')->id_usuario,
@@ -228,71 +230,6 @@ class PedidoController extends Controller
         }
 
         return response()->json(new PedidoResource($pedido));
-    }
-
-    /**
-     * Cotiza el cambio de destino sin aplicarlo (spec tenant/022, RN-10/RN-11/RN-13/RN-15).
-     */
-    public function cotizarReubicacion(Request $request, Pedido $pedido): JsonResponse
-    {
-        if (in_array($pedido->estado, PedidoEstadoService::ESTADOS_FINALES, true)) {
-            throw ValidationException::withMessages([
-                'estado' => ['DELIVERY_ALREADY_COMPLETED'],
-            ]);
-        }
-
-        $this->rechazarReubicacionEnRegreso($pedido);
-
-        $data = $request->validate([
-            'direccion' => ['required', 'string', 'max:255'],
-            'latitud' => ['required', 'numeric', 'between:-90,90'],
-            'longitud' => ['required', 'numeric', 'between:-180,180'],
-        ]);
-
-        $cotizacion = $this->cambios->cotizarReubicacion($pedido, (float) $data['latitud'], (float) $data['longitud'], $data['direccion']);
-
-        return response()->json([
-            'quote_id' => $cotizacion->id_cotizacion,
-            'extra_distance_km' => (float) $cotizacion->distancia_extra_km,
-            'extra_charge' => (float) $cotizacion->cargo_extra,
-            'expires_at' => $cotizacion->expira_en,
-        ]);
-    }
-
-    /**
-     * Aplica una cotización vigente (spec tenant/022, RN-12/RN-16).
-     */
-    public function aplicarReubicacion(Request $request, Pedido $pedido): JsonResponse
-    {
-        $this->rechazarReubicacionEnRegreso($pedido);
-
-        $data = $request->validate([
-            'quote_id' => ['required', 'integer'],
-        ]);
-
-        $cotizacion = PedidoCotizacion::where('id_pedido', $pedido->id_pedido)->find($data['quote_id']);
-
-        if (! $cotizacion) {
-            throw ValidationException::withMessages([
-                'quote_id' => ['QUOTE_NOT_FOUND'],
-            ]);
-        }
-
-        $this->cambios->aplicarReubicacion($pedido, $cotizacion, $request->user('usuario'));
-
-        Auditoria::create([
-            'id_usuario' => $request->user('usuario')->id_usuario,
-            'tabla_afectada' => 'pedidos',
-            'accion' => 'EDICION',
-            'descripcion' => "Cambio de destino del pedido {$pedido->numero_pedido}",
-        ]);
-
-        return response()->json([
-            'id_pedido' => $pedido->id_pedido,
-            'direccion_entrega' => $pedido->direccion_entrega,
-            'cargo_extra' => (float) $pedido->cargo_extra,
-            'conteo_reubicaciones' => $pedido->conteo_reubicaciones,
-        ]);
     }
 
     /**
@@ -338,7 +275,7 @@ class PedidoController extends Controller
         $this->estados->transicionar($pedido, $nuevoEstado);
 
         $pedido->save();
-        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion']);
+        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente']);
 
         Auditoria::create([
             'id_usuario' => $request->user('usuario')->id_usuario,
@@ -348,18 +285,6 @@ class PedidoController extends Controller
         ]);
 
         return response()->json(new PedidoResource($pedido));
-    }
-
-    /**
-     * spec tenant/031: en regreso el paquete ya no va al comprador, así que no hay destino que mover.
-     */
-    private function rechazarReubicacionEnRegreso(Pedido $pedido): void
-    {
-        if ($pedido->estado === 'EN_REGRESO') {
-            throw ValidationException::withMessages([
-                'estado' => ['DELIVERY_RETURNING'],
-            ]);
-        }
     }
 
     /**
@@ -435,12 +360,51 @@ class PedidoController extends Controller
     /**
      * @return array<string, mixed>
      */
+    /**
+     * spec tenant/046, RN-63: los puntos y el precio solo cambian con la autorización del cliente, en
+     * cualquier estado. El formulario manda los valores guardados tal cual; solo un valor distinto cuenta.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws ModificacionRechazada
+     */
+    private function rechazarCambioDeRuta(Pedido $pedido, array $data): void
+    {
+        $textoDistinto = fn (string $campo) => array_key_exists($campo, $data) && trim((string) $data[$campo]) !== trim((string) $pedido->{$campo});
+        $numeroDistinto = function (string $campo, float $tolerancia) use ($data, $pedido): bool {
+            if (! array_key_exists($campo, $data)) {
+                return false;
+            }
+
+            if ($data[$campo] === null || $pedido->{$campo} === null) {
+                return ($data[$campo] === null) !== ($pedido->{$campo} === null);
+            }
+
+            return abs((float) $data[$campo] - (float) $pedido->{$campo}) > $tolerancia;
+        };
+
+        $cambia = $textoDistinto('direccion_recogida') || $textoDistinto('direccion_entrega')
+            || $numeroDistinto('latitud_recogida', 0.000001) || $numeroDistinto('longitud_recogida', 0.000001)
+            || $numeroDistinto('latitud_entrega', 0.000001) || $numeroDistinto('longitud_entrega', 0.000001)
+            || $numeroDistinto('importe_envio', 0.001);
+
+        if ($cambia) {
+            throw new ModificacionRechazada(
+                'USA_MODIFICAR_RUTA',
+                'Las direcciones y el precio de un envío ya creado se cambian con "Modificar ruta", que pide la autorización del cliente.',
+            );
+        }
+    }
+
     private function validarDatos(Request $request): array
     {
         $data = $request->validate([
             'id_cliente' => ['nullable', 'integer', 'exists:clientes,id_cliente'],
             'nombre_solicitante' => ['required', 'string', 'max:255'],
             'telefono_solicitante' => ['required', 'string', 'max:255'],
+            // spec tenant/046, RN-04: quien contrata sin ser cliente registrado; los dos opcionales.
+            'nombre_contratante' => ['nullable', 'string', 'max:120'],
+            'telefono_contratante' => ['nullable', 'string', 'max:20'],
             'direccion_recogida' => ['required', 'string', 'max:255'],
             'latitud_recogida' => ['nullable', 'numeric', 'between:-90,90'],
             'longitud_recogida' => ['nullable', 'numeric', 'between:-180,180'],
@@ -484,6 +448,18 @@ class PedidoController extends Controller
                     'hora_hasta' => 'La hora hasta debe ser posterior a la hora desde.',
                 ]);
             }
+        }
+
+        if (array_key_exists('telefono_contratante', $data) && $data['telefono_contratante'] !== null) {
+            $diez = TelefonoMexicano::diezDigitos((string) $data['telefono_contratante']);
+
+            if ($diez === null) {
+                throw ValidationException::withMessages([
+                    'telefono_contratante' => 'El WhatsApp del solicitante debe tener 10 dígitos.',
+                ]);
+            }
+
+            $data['telefono_contratante'] = $diez;
         }
 
         $data['lo_antes_posible'] = $loAntesPosible;

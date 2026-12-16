@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Tenant;
 
+use App\Events\Tenant\ModificacionRutaActualizada;
 use App\Models\Tenant\Pedido;
 use App\Support\PromocionDePedido;
 use Illuminate\Http\Request;
@@ -26,6 +27,14 @@ class PedidoResource extends JsonResource
             'cliente_nombre' => $this->cliente?->nombre,
             'nombre_solicitante' => $this->nombre_solicitante,
             'telefono_solicitante' => $this->telefono_solicitante,
+            // spec tenant/046, RN-04: quien contrató sin ser cliente registrado.
+            'nombre_contratante' => $this->nombre_contratante,
+            'telefono_contratante' => $this->telefono_contratante,
+            'version_ruta' => (int) $this->version_ruta,
+            'modificacion_pendiente' => $this->whenLoaded(
+                'modificacionPendiente',
+                fn () => $this->modificacionPendiente !== null ? ModificacionRutaActualizada::datosDe($this->modificacionPendiente) : null,
+            ),
             'descripcion_paquete' => $this->descripcion_paquete,
             'direccion_recogida' => $this->direccion_recogida,
             'latitud_recogida' => $this->latitud_recogida,

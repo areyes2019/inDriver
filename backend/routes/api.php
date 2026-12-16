@@ -20,10 +20,12 @@ use App\Http\Controllers\ContactoController;
 use App\Http\Controllers\FlotillaCodigoController;
 use App\Http\Controllers\SeguimientoPublicoController;
 use App\Http\Controllers\Tenant\AuthController as TenantAuthController;
+use App\Http\Controllers\Tenant\CambioRutaPendienteController;
 use App\Http\Controllers\Tenant\ClienteController;
 use App\Http\Controllers\Tenant\CodigoRegistroController;
 use App\Http\Controllers\Tenant\ComisionController;
 use App\Http\Controllers\Tenant\ConciliacionClienteController;
+use App\Http\Controllers\Tenant\Conductor\AjusteCambioRutaController as ConductorAjusteCambioRutaController;
 use App\Http\Controllers\Tenant\Conductor\AuthController as ConductorAuthController;
 use App\Http\Controllers\Tenant\Conductor\DispositivoController as ConductorDispositivoController;
 use App\Http\Controllers\Tenant\Conductor\EstadoController as ConductorEstadoController;
@@ -39,6 +41,7 @@ use App\Http\Controllers\Tenant\ConfiguracionController;
 use App\Http\Controllers\Tenant\DespachadorController;
 use App\Http\Controllers\Tenant\DireccionClienteController;
 use App\Http\Controllers\Tenant\MarcaAppController;
+use App\Http\Controllers\Tenant\ModificacionRutaController;
 use App\Http\Controllers\Tenant\PedidoController;
 use App\Http\Controllers\Tenant\PromocionController;
 use App\Http\Controllers\Tenant\SaldoConductorController;
@@ -244,8 +247,15 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
             Route::put('/pedidos/{pedido}', [PedidoController::class, 'update']);
             Route::patch('/pedidos/{pedido}/estado', [PedidoController::class, 'cambiarEstado']);
             Route::get('/pedidos/{pedido}/recorrido', [PedidoController::class, 'recorrido']);
-            Route::post('/pedidos/{pedido}/reubicacion/cotizar', [PedidoController::class, 'cotizarReubicacion']);
-            Route::patch('/pedidos/{pedido}/destino', [PedidoController::class, 'aplicarReubicacion']);
+
+            // spec tenant/046: modificar la ruta con autorización del cliente y sus pendientes.
+            Route::get('/pedidos/{pedido}/modificaciones', [ModificacionRutaController::class, 'index']);
+            Route::post('/pedidos/{pedido}/modificaciones/calcular', [ModificacionRutaController::class, 'calcular']);
+            Route::post('/pedidos/{pedido}/modificaciones', [ModificacionRutaController::class, 'store']);
+            Route::post('/modificaciones/{uuid}/confirmar-acuerdo', [ModificacionRutaController::class, 'confirmarAcuerdo'])->whereUuid('uuid');
+            Route::delete('/modificaciones/{uuid}', [ModificacionRutaController::class, 'destroy'])->whereUuid('uuid');
+            Route::get('/cambio-ruta/pendientes', [CambioRutaPendienteController::class, 'index']);
+            Route::patch('/cambio-ruta/pendientes/{pendiente}/resolver', [CambioRutaPendienteController::class, 'resolver']);
 
             Route::get('/clientes', [ClienteController::class, 'index']);
             Route::get('/clientes/{cliente}', [ClienteController::class, 'show']);
@@ -335,6 +345,8 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
         Route::get('/saldo', [ConductorSaldoController::class, 'dinero']);
         Route::get('/movimientos-saldo', [ConductorSaldoController::class, 'movimientos']);
         Route::get('/monedero', [ConductorSaldoController::class, 'monedero']);
+        // spec tenant/046, RN-34: "Mis ajustes" por cambios de ruta.
+        Route::get('/ajustes-cambio-ruta', [ConductorAjusteCambioRutaController::class, 'index']);
 
         // Registro del token de push (FCM, spec tenant/018) y endpoint de sincronización al
         // reconectar (RN-02/RN-07): junta pedido activo + pool + saldo en una sola respuesta.

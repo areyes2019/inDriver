@@ -82,6 +82,17 @@ class ConfiguracionTenant extends Model
      */
     public const PROMOCIONES = 'promociones';
 
+    /**
+     * Modificar la ruta con autorización del cliente (spec tenant/046, RN-65): `No` o `Si`. Sin fijar,
+     * `No`. En esta versión se enciende en la base, a petición del dueño.
+     */
+    public const MODIFICAR_RUTA = 'modificar_ruta_activa';
+
+    public static function modificarRutaActiva(): bool
+    {
+        return static::obtener(self::MODIFICAR_RUTA, 'No') === 'Si';
+    }
+
     public static function promocionesHabilitadas(): bool
     {
         return static::obtener(self::PROMOCIONES, 'No') === 'Si';

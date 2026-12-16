@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoModificacion;
 use App\Models\Tenant\Usuario;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -247,6 +248,31 @@ it('stops at 3 routes for the same leg (D-25)', function () {
     navPreguntar($e)->assertJsonPath('motivo_rechazo', 'TOPE_TRAMO');
 
     expect(NavegacionSolicitud::where('autorizada', true)->count())->toBe(3);
+});
+
+it('gives a leg its 3 routes again after its route was modified (spec tenant/046, D-09)', function () {
+    $e = navEscenario();
+
+    foreach (range(1, 3) as $vez) {
+        navPreguntar($e)->assertJsonPath('autorizada', true);
+    }
+
+    $this->travel(1)->minutes();
+    tenancy()->initialize($e['tenant']);
+    PedidoModificacion::create([
+        'uuid' => (string) Str::uuid(), 'id_pedido' => $e['pedido']->id_pedido, 'id_usuario' => 1,
+        'estado' => PedidoModificacion::APLICADA, 'motivo' => 'Cambio de recogida', 'cambia_recogida' => true,
+        'distancia_vigente_km' => 5, 'distancia_pendiente_km' => 6, 'distancia_nueva_km' => 6,
+        'importe_anterior' => 50, 'adicional' => 5, 'importe_nuevo' => 55, 'tarifas' => [],
+        'modalidad_pago' => 'RECEPTOR_PAGA_ENVIO', 'flujo' => PedidoModificacion::FLUJO_SIMPLE, 'version_ruta' => 0,
+        'telefono_cliente' => '4611112222', 'vence_en' => now(), 'aplicada_en' => now(),
+    ]);
+    tenancy()->end();
+    $this->travel(1)->minutes();
+
+    navPreguntar($e)->assertJsonPath('autorizada', true);
+    // El otro tramo no se modificó: su cuenta no cambia.
+    navPreguntar($e, 'ENTREGA')->assertJsonPath('motivo_rechazo', null);
 });
 
 it('counts toward the caps only routes Google billed or that have no result yet (D-41)', function (?string $estadoRuta, bool $bloquea) {

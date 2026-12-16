@@ -8,6 +8,7 @@ use App\Jobs\ProcesarMensajeWhatsapp;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\WhatsappNumero;
+use App\Services\ModificacionRuta\ModificacionRutaService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -103,7 +104,10 @@ class ReceptorWebhook
         $conversacion->save();
 
         $ubicacion = $mensaje['location'] ?? null;
-        $boton = $mensaje['interactive']['button_reply'] ?? null;
+        // Un botón de mensaje interactivo llega como `interactive.button_reply`; el de una plantilla,
+        // como `button` con su `payload` (spec tenant/046, RN-37). Los dos se guardan igual.
+        $boton = $mensaje['interactive']['button_reply']
+            ?? (is_array($mensaje['button'] ?? null) ? ['id' => $mensaje['button']['payload'] ?? null, 'title' => $mensaje['button']['text'] ?? null] : null);
 
         $guardado = WhatsappMensaje::firstOrCreate(['wamid' => $wamid], [
             'id_conversacion' => $conversacion->id_conversacion,
@@ -140,6 +144,14 @@ class ReceptorWebhook
 
         if ($mensaje !== null && self::AVANCE_ESTADO[$nuevo] > (self::AVANCE_ESTADO[$mensaje->estado_envio] ?? 0)) {
             $mensaje->update(['estado_envio' => $nuevo]);
+        }
+
+        // spec tenant/046, RN-42 y RN-43: el plazo de un cambio de ruta corre desde "entregado", y un
+        // "falló" al cliente lo cierra. Las plantillas no se guardan como mensaje: se busca por wamid.
+        try {
+            app(ModificacionRutaService::class)->registrarEstadoMensaje($estado['id'], $nuevo);
+        } catch (\Throwable $e) {
+            Log::warning('WhatsApp: no se pudo registrar el estado de un mensaje de cambio de ruta.', ['error' => $e->getMessage()]);
         }
     }
 }

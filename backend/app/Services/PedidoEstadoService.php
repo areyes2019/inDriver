@@ -21,6 +21,7 @@ use App\Models\Tenant\ConsumoViajeTenant;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\VentaViajeConductor;
 use App\Services\Gps\BuzonGps;
+use App\Services\ModificacionRuta\ModificacionRutaService;
 use App\Services\Promociones\PromocionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -177,6 +178,27 @@ class PedidoEstadoService
         $this->avisarServicioGps($pedido, $nuevoEstado);
 
         $this->notificarConductores($pedido, $nuevoEstado, $estadoAnterior);
+
+        $this->seguirModificacionDeRuta($pedido, $nuevoEstado);
+    }
+
+    /**
+     * spec tenant/046: "Recogí" y los estados finales suben la versión de la ruta (RN-41); ya guardado,
+     * el envío cerrado cierra su solicitud pendiente (RN-57) y la llegada a un punto bloqueado avisa
+     * al repartidor que espere (RN-51).
+     */
+    private function seguirModificacionDeRuta(Pedido $pedido, string $nuevoEstado): void
+    {
+        $modificaciones = app(ModificacionRutaService::class);
+        $modificaciones->alTransicionar($pedido, $nuevoEstado);
+
+        if (in_array($nuevoEstado, ['ENTREGADO', 'DEVUELTO', 'CANCELADO', 'INCIDENCIA'], true)) {
+            $this->diferir($pedido, fn () => $modificaciones->alCerrarEnvio($pedido, $nuevoEstado));
+        }
+
+        if (in_array($nuevoEstado, ['ARRIBADO', 'ARRIBADO_A_ENTREGA'], true)) {
+            $this->diferir($pedido, fn () => $modificaciones->avisarSiLlegaAlPuntoBloqueado($pedido));
+        }
     }
 
     /**

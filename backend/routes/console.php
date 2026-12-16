@@ -18,6 +18,9 @@ Schedule::command('conductor:purgar-posiciones-antiguas')->daily();
 // spec tenant/024: los pedidos agendados se publican 15 minutos antes de su horario.
 Schedule::command('pedidos:publicar-agendados')->everyMinute();
 
+// spec tenant/046: los cambios de ruta sin respuesta vencen solos (RN-46.2).
+Schedule::command('modificaciones:vencer')->everyMinute();
+
 // spec tenant/024: el worker de colas, sin supervisor. Los jobs con `delay()` del sistema
 // (ExpirarOfertaPedido, AvisarSinConfirmar) no tienen otra forma de correr en producción, donde no
 // hay ningún proceso permanente vigilado — solo este `schedule:run`.

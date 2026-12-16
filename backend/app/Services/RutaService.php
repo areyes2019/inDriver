@@ -91,6 +91,62 @@ class RutaService
     }
 
     /**
+     * Kilómetros, minutos y trazo por calle en una sola pregunta a Google (spec tenant/046, RN-08 y
+     * §7.1), o `null` si no hay una ruta real: para cobrar nunca se cae a línea recta (RN-09).
+     *
+     * @param  array{lat: float, lng: float}  $origen
+     * @param  array{lat: float, lng: float}  $destino
+     * @return array{km: float, minutos: int|null, puntos: array<int, array{lat: float, lng: float}>}|null
+     */
+    public function medirConTrazo(array $origen, array $destino): ?array
+    {
+        $llave = config('services.google_maps.key');
+
+        if (! is_string($llave) || $llave === '') {
+            Log::warning('No se puede medir la distancia por calle: falta la llave de Google Maps');
+
+            return null;
+        }
+
+        try {
+            $respuesta = Http::timeout(10)->get('https://maps.googleapis.com/maps/api/directions/json', [
+                'origin' => "{$origen['lat']},{$origen['lng']}",
+                'destination' => "{$destino['lat']},{$destino['lng']}",
+                'mode' => 'driving',
+                'key' => $llave,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo medir la distancia por calle', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        $metros = $respuesta->json('routes.0.legs.0.distance.value');
+
+        if ($respuesta->json('status') !== 'OK' || ! is_numeric($metros)) {
+            Log::warning('Directions no devolvió una distancia utilizable', [
+                'status' => $respuesta->json('status'),
+                'origen' => $origen,
+                'destino' => $destino,
+            ]);
+
+            return null;
+        }
+
+        $segundos = $respuesta->json('routes.0.legs.0.duration.value');
+        $polilinea = $respuesta->json('routes.0.overview_polyline.points');
+        $puntos = is_string($polilinea) && $polilinea !== ''
+            ? array_map(fn (array $p) => ['lat' => round($p['lat'], 6), 'lng' => round($p['lng'], 6)], $this->decodificar($polilinea))
+            : [];
+
+        return [
+            'km' => (float) $metros / 1000,
+            'minutos' => is_numeric($segundos) ? (int) ceil((float) $segundos / 60) : null,
+            'puntos' => count($puntos) >= 2 ? $puntos : [$origen, $destino],
+        ];
+    }
+
+    /**
      * Kilómetros y minutos por calle según Google (spec tenant/035), o `null` si no hay una ruta real.
      * Los minutos pueden faltar aunque haya distancia; los kilómetros nunca.
      *

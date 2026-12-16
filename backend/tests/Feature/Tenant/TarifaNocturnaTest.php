@@ -2,8 +2,6 @@
 
 use App\Models\Tenant;
 use App\Models\Tenant\ConfiguracionTenant;
-use App\Models\Tenant\Pedido;
-use App\Services\CambioEnvioService;
 use App\Services\TarifaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -12,7 +10,7 @@ use Illuminate\Support\Facades\File;
 
 /*
  * Tarifa nocturna (spec tenant/045): el horario, la tarifa que toca, el precio respetado 5 minutos
- * y el cargo extra por cambio de destino.
+ * y las tarifas de un cambio de ruta (spec tenant/046).
  */
 
 uses(RefreshDatabase::class);
@@ -144,25 +142,13 @@ it('no vuelve a cotizar pasados 5 minutos si el horario es el mismo', function (
     expect(app(TarifaService::class)->hayQueRecotizar(horaMexico('22:05'), true, now()))->toBeFalse();
 });
 
-it('cobra el cargo extra de un envío nocturno con el kilómetro nocturno aunque el cambio sea de día', function () {
+it('da las tarifas del horario del envío para un cambio de ruta, aunque el cambio sea de día', function () {
     encenderNocturna();
     $this->travelTo(horaMexico('10:00'));
 
-    $base = [
-        'nombre_solicitante' => 'Mario Sánchez', 'telefono_solicitante' => '5511223344',
-        'direccion_recogida' => 'Av. Reforma 100', 'latitud_recogida' => 19.4326, 'longitud_recogida' => -99.1332,
-        'direccion_entrega' => 'Av. Insurgentes 200', 'latitud_entrega' => 19.4200, 'longitud_entrega' => -99.1600,
-        'fecha_servicio' => '2026-12-15', 'lo_antes_posible' => true, 'modalidad_pago' => 'RECEPTOR_PAGA_ENVIO',
-        'importe_envio' => 65, 'estado' => 'TOMADO',
-    ];
-    $nocturno = Pedido::create([...$base, 'numero_pedido' => 'PED-000001', 'tarifa_nocturna' => true]);
-    $diurno = Pedido::create([...$base, 'numero_pedido' => 'PED-000002', 'tarifa_nocturna' => false]);
+    $tarifas = app(TarifaService::class);
 
-    $cambios = app(CambioEnvioService::class);
-    $deNoche = $cambios->cotizarReubicacion($nocturno, 19.4402, -99.1988, 'Calle Roble 88');
-    $deDia = $cambios->cotizarReubicacion($diurno, 19.4402, -99.1988, 'Calle Roble 88');
-
-    // Misma distancia: la proporción es la de los precios, 10 / 8.
-    expect((float) $deDia->cargo_extra)->toBeGreaterThan(0)
-        ->and(round((float) $deNoche->cargo_extra / (float) $deDia->cargo_extra, 2))->toBe(1.25);
+    // spec tenant/046, RN-17: un envío nocturno se recalcula con su tarifa nocturna a cualquier hora.
+    expect($tarifas->delHorario(true))->toMatchArray(['banderazo' => 45.0, 'km_incluidos' => 3.0, 'km_adicional' => 10.0, 'nocturna' => true])
+        ->and($tarifas->delHorario(false))->toMatchArray(['banderazo' => 35.0, 'km_incluidos' => 3.0, 'km_adicional' => 8.0, 'nocturna' => false]);
 });

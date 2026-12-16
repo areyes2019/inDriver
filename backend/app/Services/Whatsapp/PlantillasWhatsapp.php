@@ -20,10 +20,24 @@ final class PlantillasWhatsapp
 
     public const ENTREGADO = 'pedido_entregado_v1';
 
+    /** Cambio de ruta, flujo simple (spec tenant/046, §9, plantilla 1). */
+    public const CAMBIO_RUTA_AUTORIZAR = 'cambio_ruta_autorizar_v1';
+
+    /** Cambio de ruta con opciones de pago y teléfono del receptor (§9, plantilla 2). */
+    public const CAMBIO_RUTA_OPCIONES = 'cambio_ruta_opciones_v1';
+
+    /** Cambio de ruta con opciones de pago, sin teléfono del receptor (§9, plantilla 3). */
+    public const CAMBIO_RUTA_OPCIONES_SIN_RECEPTOR = 'cambio_ruta_opciones_sin_receptor_v1';
+
+    /** Al receptor, para que acepte pagar el adicional (§9, plantilla 4). */
+    public const CAMBIO_RUTA_RECEPTOR = 'cambio_ruta_receptor_v1';
+
     /**
-     * nombre => [texto con {{n}}, ejemplo de cada variable]. Meta exige un ejemplo por variable.
+     * nombre => [texto con {{n}}, ejemplo de cada variable, y los botones de respuesta rápida si los
+     * lleva]. Meta exige un ejemplo por variable. Los botones se mandan con un `payload` propio de
+     * cada envío (spec tenant/046, RN-37), en el mismo orden que aquí.
      *
-     * @var array<string, array{texto: string, ejemplo: list<string>}>
+     * @var array<string, array{texto: string, ejemplo: list<string>, botones?: list<string>}>
      */
     public const PLANTILLAS = [
         self::ASIGNADO => [
@@ -33,6 +47,26 @@ final class PlantillasWhatsapp
         self::ENTREGADO => [
             'texto' => 'Hola {{1}}, tu envío {{2}} ya fue entregado.',
             'ejemplo' => ['Abdias', 'PED-000012'],
+        ],
+        self::CAMBIO_RUTA_AUTORIZAR => [
+            'texto' => "*Solicitud de cambio de ruta*\n\n🐼 Tu envío {{1}} tiene un cambio: {{2}}.\n\nNueva distancia: {{3}}.\n*Tarifa: {{4}}.*\n\n¿Autorizas el cambio? Tienes 5 minutos para responder.",
+            'ejemplo' => ['PED-000142', 'entrega en Av. Tecnológico 100, Col. Alameda', '9 km (antes 6 km)', '$75 MXN (antes $60, +$15)'],
+            'botones' => ['Autorizar cambio', 'Rechazar cambio'],
+        ],
+        self::CAMBIO_RUTA_OPCIONES => [
+            'texto' => "*Solicitud de cambio de ruta*\n\n🐼 Tu envío {{1}} tiene un cambio: {{2}}.\n\nNueva distancia: {{3}}.\n*Tarifa: {{4}}.*\n\nPara aplicarlo, elige quién cubre la diferencia: el receptor al recibir, o un pago acordado con la flotilla. Tienes 5 minutos para responder.",
+            'ejemplo' => ['PED-000142', 'entrega en Av. Tecnológico 100, Col. Alameda', '9 km (antes 6 km)', '$75 MXN (antes $60, +$15)'],
+            'botones' => ['Paga el receptor', 'Pago por acuerdo', 'Rechazar cambio'],
+        ],
+        self::CAMBIO_RUTA_OPCIONES_SIN_RECEPTOR => [
+            'texto' => "*Solicitud de cambio de ruta*\n\n🐼 Tu envío {{1}} tiene un cambio: {{2}}.\n\nNueva distancia: {{3}}.\n*Tarifa: {{4}}.*\n\nPara aplicarlo, la diferencia se cubre con un pago acordado con la flotilla. Tienes 5 minutos para responder.",
+            'ejemplo' => ['PED-000142', 'entrega en Av. Tecnológico 100, Col. Alameda', '9 km (antes 6 km)', '$75 MXN (antes $60, +$15)'],
+            'botones' => ['Pago por acuerdo', 'Rechazar cambio'],
+        ],
+        self::CAMBIO_RUTA_RECEPTOR => [
+            'texto' => "*Envío para ti con cambio de ruta*\n\n🐼 El envío {{1}} para ti cambió: {{2}}.\n\nPara aplicarlo, al recibirlo pagarás {{3}} adicionales al repartidor, en efectivo.\n\n¿Aceptas? Tienes unos minutos para responder.",
+            'ejemplo' => ['PED-000142', 'entrega en Av. Tecnológico 100, Col. Alameda', '$15 MXN'],
+            'botones' => ['Acepto pagar', 'No acepto'],
         ],
     ];
 }

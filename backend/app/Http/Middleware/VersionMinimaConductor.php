@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -29,6 +30,28 @@ class VersionMinimaConductor
             ], 426);
         }
 
-        return $next($request);
+        $respuesta = $next($request);
+        $this->recordarVersion($request);
+
+        return $respuesta;
+    }
+
+    /**
+     * spec tenant/046, RN-66: el Panel y las ofertas necesitan saber qué app trae cada repartidor. Se
+     * guarda después de la petición, cuando el guard ya resolvió quién es, y solo si cambió.
+     */
+    private function recordarVersion(Request $request): void
+    {
+        $version = (int) $request->header('X-App-Version', '0');
+
+        try {
+            $conductor = $request->user('conductor-token')?->conductor;
+
+            if ($version > 0 && $conductor !== null && (int) $conductor->version_app !== $version) {
+                $conductor->forceFill(['version_app' => $version, 'version_app_en' => now()])->saveQuietly();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo guardar la versión de la app del conductor.', ['error' => $e->getMessage()]);
+        }
     }
 }

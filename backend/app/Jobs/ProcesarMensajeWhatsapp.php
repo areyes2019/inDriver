@@ -7,6 +7,7 @@ namespace App\Jobs;
 use App\Models\Tenant as TenantModel;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\WhatsappNumero;
+use App\Services\ModificacionRuta\ModificacionRutaService;
 use App\Services\Whatsapp\ConversacionWhatsappService;
 use App\Services\Whatsapp\RespuestaBot;
 use App\Services\Whatsapp\WhatsappClient;
@@ -94,6 +95,12 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
             return;
         }
 
+        // spec tenant/046, RN-38 y RN-39: los botones de un cambio de ruta no pasan por el bot, y con
+        // una solicitud esperando a este teléfono el texto libre no cuenta como respuesta.
+        if ($this->atenderCambioDeRuta($cliente, $numero, $mensaje)) {
+            return;
+        }
+
         // RN-34: si el cliente ya escribió algo más que sigue sin respuesta, ese job contesta todo
         // junto con la conversación completa. Este se da por atendido sin enviar nada.
         if ($this->hayMensajeMasNuevoSinResponder($mensaje)) {
@@ -133,6 +140,43 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
             'texto' => $respuesta->texto,
             'enviado_en' => now(),
         ]);
+    }
+
+    /**
+     * Contesta lo que toca a un cambio de ruta. Devuelve si lo atendió; si no, sigue el bot.
+     */
+    private function atenderCambioDeRuta(WhatsappClient $cliente, WhatsappNumero $numero, WhatsappMensaje $mensaje): bool
+    {
+        $modificaciones = app(ModificacionRutaService::class);
+        $telefono = $mensaje->conversacion->telefono;
+
+        if ($modificaciones->esRespuesta($mensaje->boton)) {
+            $texto = $modificaciones->responder((string) $mensaje->boton, $telefono, $mensaje->wamid);
+        } elseif ($mensaje->boton === null && ! $mensaje->conversacion->botPausado()) {
+            $texto = $modificaciones->textoSinBoton($telefono);
+        } else {
+            $texto = null;
+        }
+
+        if ($texto === null) {
+            return false;
+        }
+
+        // Se marca antes de enviar: el botón ya se procesó, y un reintento contestaría "ya no está
+        // vigente" sobre un cambio que sí se aplicó.
+        $mensaje->update(['respondido_en' => now()]);
+        $wamid = $cliente->enviarTexto($numero, $mensaje->conversacion, $texto);
+
+        WhatsappMensaje::create([
+            'id_conversacion' => $mensaje->id_conversacion,
+            'wamid' => $wamid,
+            'direccion' => WhatsappMensaje::SALIENTE,
+            'tipo' => 'text',
+            'texto' => $texto,
+            'enviado_en' => now(),
+        ]);
+
+        return true;
     }
 
     /**

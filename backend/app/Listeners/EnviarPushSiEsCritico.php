@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Listeners;
 
 use App\Events\Tenant\ConductorDesconectadoPorInactividad;
+use App\Events\Tenant\ModificacionRutaActualizada;
 use App\Events\Tenant\PedidoCanceladoParaConductor;
 use App\Events\Tenant\PedidoCerradoPorIncidencia;
 use App\Events\Tenant\PedidoDisponible;
 use App\Events\Tenant\PedidoReprogramado;
+use App\Events\Tenant\PendienteCambioRutaActualizado;
 use App\Events\Tenant\SaldoAcreditado;
 use App\Events\Tenant\SaldoCambiado;
 use App\Models\Tenant\Conductor;
@@ -43,11 +45,18 @@ class EnviarPushSiEsCritico
         private readonly RutaService $rutas,
     ) {}
 
-    public function handle(PedidoDisponible|PedidoCanceladoParaConductor|PedidoCerradoPorIncidencia|PedidoReprogramado|SaldoAcreditado|SaldoCambiado|ConductorDesconectadoPorInactividad $event): void
+    public function handle(PedidoDisponible|PedidoCanceladoParaConductor|PedidoCerradoPorIncidencia|PedidoReprogramado|SaldoAcreditado|SaldoCambiado|ConductorDesconectadoPorInactividad|ModificacionRutaActualizada|PendienteCambioRutaActualizado $event): void
     {
         if ($event instanceof PedidoDisponible) {
             $this->avisarOferta($event);
 
+            return;
+        }
+
+        // spec tenant/046, D-07: del cambio de ruta solo llevan push "autorizado", "espera
+        // instrucciones" y los ajustes a favor del repartidor.
+        if (($event instanceof ModificacionRutaActualizada && ($event->aviso === null || $event->idConductor === null))
+            || ($event instanceof PendienteCambioRutaActualizado && ($event->tipo !== 'AJUSTE_REPARTIDOR' || $event->idConductor === null))) {
             return;
         }
 
@@ -81,6 +90,26 @@ class EnviarPushSiEsCritico
                 'Saldo acreditado',
                 "Se acreditaron {$event->viajesAcreditados} viaje(s) a tu saldo.",
                 ['event_id' => $event->eventId, 'tipo' => 'saldo.acreditado'],
+            ],
+            $event instanceof ModificacionRutaActualizada && $event->aviso === ModificacionRutaActualizada::AVISO_AUTORIZADA => [
+                [$event->idConductor],
+                'Cambio de ruta autorizado',
+                'El cliente autorizó un cambio en tu envío. Ábrelo para ver la ruta nueva.',
+                ['event_id' => $event->eventId, 'tipo' => 'pedido.modificacion', 'id_pedido' => (string) $event->idPedido],
+            ],
+            $event instanceof ModificacionRutaActualizada => [
+                [$event->idConductor],
+                'Espera instrucciones',
+                'El cliente está autorizando un cambio de ruta. Espera antes de cerrar este punto.',
+                ['event_id' => $event->eventId, 'tipo' => 'pedido.modificacion', 'id_pedido' => (string) $event->idPedido],
+            ],
+            $event instanceof PendienteCambioRutaActualizado => [
+                [$event->idConductor],
+                $event->estado === 'RESUELTO' ? 'Ajuste saldado' : 'Ajuste a tu favor',
+                $event->estado === 'RESUELTO'
+                    ? "La flotilla marcó como saldado tu ajuste de \${$event->importe}."
+                    : "La flotilla te debe \${$event->importe} por un cambio de ruta.",
+                ['event_id' => $event->eventId, 'tipo' => 'cambio-ruta.pendiente'],
             ],
             $event instanceof SaldoCambiado => [
                 [$event->movimiento->id_conductor],

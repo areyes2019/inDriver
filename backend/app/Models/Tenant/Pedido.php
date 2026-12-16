@@ -64,6 +64,15 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'contacto_recogida_telefono',
     'referencias_recogida',
     'referencias_entrega',
+    'version_ruta',
+    'distancia_ruta_km',
+    'km_consolidados',
+    'punto_consolidado',
+    'minutos_estimados',
+    'nombre_contratante',
+    'telefono_contratante',
+    'adicional_receptor',
+    'adicional_acuerdo',
 ])]
 #[ScopedBy([OcultarEnviosDePrueba::class])]
 #[ObservedBy([PedidoObserver::class])]
@@ -124,6 +133,12 @@ class Pedido extends Model
             'ultima_reoferta_automatica' => 'datetime',
             'estado_cambiado_en' => 'datetime',
             'aviso_atorado_en' => 'datetime',
+            'version_ruta' => 'integer',
+            'distancia_ruta_km' => 'decimal:2',
+            'km_consolidados' => 'decimal:2',
+            'punto_consolidado' => 'array',
+            'adicional_receptor' => 'decimal:2',
+            'adicional_acuerdo' => 'decimal:2',
         ];
     }
 
@@ -189,5 +204,17 @@ class Pedido extends Model
     public function cotizaciones(): HasMany
     {
         return $this->hasMany(PedidoCotizacion::class, 'id_pedido', 'id_pedido');
+    }
+
+    /** Las solicitudes de cambio de ruta, de la más nueva a la más vieja (spec tenant/046). */
+    public function modificaciones(): HasMany
+    {
+        return $this->hasMany(PedidoModificacion::class, 'id_pedido', 'id_pedido')->orderByDesc('id_modificacion');
+    }
+
+    /** La solicitud de cambio de ruta esperando respuesta, si hay (spec tenant/046, RN-05). */
+    public function modificacionPendiente(): HasOne
+    {
+        return $this->hasOne(PedidoModificacion::class, 'id_pedido_pendiente', 'id_pedido');
     }
 }

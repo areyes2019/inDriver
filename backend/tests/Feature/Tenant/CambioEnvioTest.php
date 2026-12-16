@@ -5,7 +5,6 @@ use App\Events\Tenant\PedidoCanceladoParaConductor;
 use App\Events\Tenant\PedidoCanceladoSinConductor;
 use App\Events\Tenant\PedidoCerradoPorIncidencia;
 use App\Events\Tenant\PedidoDevuelto;
-use App\Events\Tenant\PedidoDireccionActualizada;
 use App\Events\Tenant\PedidoDisponible;
 use App\Events\Tenant\PedidoRequiereAsignacionManual;
 use App\Events\Tenant\PedidoSinConfirmar;
@@ -14,16 +13,12 @@ use App\Jobs\ExpirarOfertaPedido;
 use App\Models\Tenant;
 use App\Models\Tenant\Auditoria;
 use App\Models\Tenant\Conductor;
-use App\Models\Tenant\ConductorEstado;
 use App\Models\Tenant\ConductorPosicion;
-use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoCambio;
-use App\Models\Tenant\PedidoCotizacion;
 use App\Models\Tenant\PedidoOferta;
 use App\Models\Tenant\Usuario;
 use App\Models\Tenant\VentaViajeConductor;
-use App\Models\Tenant\ZonaServicio;
 use App\Services\Gps\BuzonGps;
 use App\Services\OfertaPedidoService;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -500,125 +495,20 @@ it('rejects rescheduling a pedido that is already EN_CAMINO', function () {
         ->assertJsonValidationErrors(['fecha_servicio']);
 });
 
-it('quotes and applies a relocation, accumulating the extra charge and payout', function () {
-    Bus::fake([AvisarSinConfirmar::class]);
-    Event::fake([PedidoDireccionActualizada::class]);
-
+it('no longer exposes the retired relocation endpoints of spec 022', function () {
     $tenant = cambioTenant();
     $admin = cambioAdmin($tenant);
-    $datos = cambioConductor($tenant);
-
     tenancy()->initialize($tenant);
-    ConfiguracionTenant::establecer(ConfiguracionTenant::KM_ADICIONAL, '10');
-    $pedido = cambioPedido(['id_conductor' => $datos['conductor']->id_conductor]);
-    ConductorEstado::create([
-        'id_conductor' => $datos['conductor']->id_conductor, 'estado' => 'ONLINE',
-        'ultima_conexion' => now(), 'ultima_latitud' => 19.4200, 'ultima_longitud' => -99.1600,
-    ]);
-    tenancy()->end();
-
-    $cotizacion = $this->actingAs($admin, 'usuario')
-        ->postJson("/api/v1/t/cafe-luna/pedidos/{$pedido->id_pedido}/reubicacion/cotizar", [
-            'direccion' => 'Calle Roble 88', 'latitud' => 19.4402, 'longitud' => -99.1988,
-        ])
-        ->assertOk()
-        ->json();
-
-    expect($cotizacion['extra_distance_km'])->toBeGreaterThan(0);
-    expect($cotizacion['extra_charge'])->toBeGreaterThan(0);
-
-    $this->actingAs($admin, 'usuario')
-        ->patchJson("/api/v1/t/cafe-luna/pedidos/{$pedido->id_pedido}/destino", ['quote_id' => $cotizacion['quote_id']])
-        ->assertOk()
-        ->assertJsonPath('direccion_entrega', 'Calle Roble 88')
-        ->assertJsonPath('conteo_reubicaciones', 1);
-
-    tenancy()->initialize($tenant);
-    $pedido->refresh();
-    expect((float) $pedido->cargo_extra)->toBeGreaterThan(0);
-    expect((float) $pedido->pago_extra)->toEqual((float) $pedido->cargo_extra);
-    expect(PedidoCambio::where('id_pedido', $pedido->id_pedido)->where('tipo', 'REUBICADO')->exists())->toBeTrue();
-    tenancy()->end();
-
-    Event::assertDispatched(PedidoDireccionActualizada::class);
-});
-
-it('rejects applying an expired quote', function () {
-    $tenant = cambioTenant();
-    $admin = cambioAdmin($tenant);
-    $datos = cambioConductor($tenant);
-    tenancy()->initialize($tenant);
-    $pedido = cambioPedido(['id_conductor' => $datos['conductor']->id_conductor]);
-    $cotizacion = PedidoCotizacion::create([
-        'id_pedido' => $pedido->id_pedido, 'direccion_nueva' => 'Calle Roble 88',
-        'latitud_nueva' => 19.44, 'longitud_nueva' => -99.19, 'distancia_extra_km' => 2,
-        'cargo_extra' => 20, 'pago_extra' => 20, 'expira_en' => now()->subMinute(),
-    ]);
-    tenancy()->end();
-
-    $this->actingAs($admin, 'usuario')
-        ->patchJson("/api/v1/t/cafe-luna/pedidos/{$pedido->id_pedido}/destino", ['quote_id' => $cotizacion->id_cotizacion])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['quote_id']);
-});
-
-it('rejects a third relocation for the same pedido', function () {
-    $tenant = cambioTenant();
-    $admin = cambioAdmin($tenant);
-    $datos = cambioConductor($tenant);
-    tenancy()->initialize($tenant);
-    $pedido = cambioPedido(['id_conductor' => $datos['conductor']->id_conductor, 'conteo_reubicaciones' => 2]);
+    $pedido = cambioPedido();
     tenancy()->end();
 
     $this->actingAs($admin, 'usuario')
         ->postJson("/api/v1/t/cafe-luna/pedidos/{$pedido->id_pedido}/reubicacion/cotizar", [
-            'direccion' => 'Calle Roble 88', 'latitud' => 19.44, 'longitud' => -99.19,
+            'latitud' => 19.43, 'longitud' => -99.14, 'direccion' => 'Calle Nueva 1',
         ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['destino']);
-});
-
-it('rejects a relocation quote outside the tenant coverage zones', function () {
-    $tenant = cambioTenant();
-    $admin = cambioAdmin($tenant);
-    $datos = cambioConductor($tenant);
-    tenancy()->initialize($tenant);
-    ZonaServicio::create([
-        'nombre' => 'Centro', 'estado' => 'Activo',
-        'poligono' => [
-            ['lat' => 19.40, 'lng' => -99.20], ['lat' => 19.40, 'lng' => -99.10],
-            ['lat' => 19.45, 'lng' => -99.10], ['lat' => 19.45, 'lng' => -99.20],
-        ],
-    ]);
-    $pedido = cambioPedido(['id_conductor' => $datos['conductor']->id_conductor]);
-    tenancy()->end();
+        ->assertNotFound();
 
     $this->actingAs($admin, 'usuario')
-        ->postJson("/api/v1/t/cafe-luna/pedidos/{$pedido->id_pedido}/reubicacion/cotizar", [
-            'direccion' => 'Fuera de zona', 'latitud' => 20.00, 'longitud' => -100.50,
-        ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['destino']);
-});
-
-it('accepts a relocation quote inside the tenant coverage zone', function () {
-    $tenant = cambioTenant();
-    $admin = cambioAdmin($tenant);
-    $datos = cambioConductor($tenant);
-    tenancy()->initialize($tenant);
-    ZonaServicio::create([
-        'nombre' => 'Centro', 'estado' => 'Activo',
-        'poligono' => [
-            ['lat' => 19.40, 'lng' => -99.20], ['lat' => 19.40, 'lng' => -99.10],
-            ['lat' => 19.45, 'lng' => -99.10], ['lat' => 19.45, 'lng' => -99.20],
-        ],
-    ]);
-    $pedido = cambioPedido(['id_conductor' => $datos['conductor']->id_conductor]);
-    tenancy()->end();
-
-    $this->actingAs($admin, 'usuario')
-        ->postJson("/api/v1/t/cafe-luna/pedidos/{$pedido->id_pedido}/reubicacion/cotizar", [
-            'direccion' => 'Dentro de zona', 'latitud' => 19.42, 'longitud' => -99.15,
-        ])
-        ->assertOk();
+        ->patchJson("/api/v1/t/cafe-luna/pedidos/{$pedido->id_pedido}/destino", ['id_cotizacion' => 1])
+        ->assertNotFound();
 });

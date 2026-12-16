@@ -50,7 +50,7 @@ class CrearPlantillasWhatsapp extends Command
 
             foreach (PlantillasWhatsapp::PLANTILLAS as $nombre => $plantilla) {
                 if (! isset($existentes[$nombre])) {
-                    $cliente->crearPlantilla($numero, $nombre, $plantilla['texto'], $plantilla['ejemplo']);
+                    $cliente->crearPlantilla($numero, $nombre, $plantilla['texto'], $plantilla['ejemplo'], $plantilla['botones'] ?? []);
                     $this->info("Plantilla {$nombre} enviada a revisión.");
                 }
             }

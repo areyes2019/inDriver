@@ -249,12 +249,23 @@ it('un aviso no cuenta como respuesta a lo que escribió el cliente', function (
 });
 
 it('crea las plantillas que faltan, guarda la cuenta y muestra su estado', function () {
+    $aprobada = fn (string $nombre) => ['name' => $nombre, 'status' => 'APPROVED', 'language' => 'es_MX'];
+    // Las de cambio de ruta (spec tenant/046) ya existen salvo la de autorizar.
+    $yaExistentes = [
+        $aprobada(PlantillasWhatsapp::ASIGNADO),
+        $aprobada(PlantillasWhatsapp::CAMBIO_RUTA_OPCIONES),
+        $aprobada(PlantillasWhatsapp::CAMBIO_RUTA_OPCIONES_SIN_RECEPTOR),
+        $aprobada(PlantillasWhatsapp::CAMBIO_RUTA_RECEPTOR),
+    ];
+
     Http::fakeSequence('graph.facebook.com/*')
-        ->push(['data' => [['name' => PlantillasWhatsapp::ASIGNADO, 'status' => 'APPROVED', 'language' => 'es_MX']]])
+        ->push(['data' => $yaExistentes])
         ->push(['id' => '123', 'status' => 'PENDING'])
+        ->push(['id' => '124', 'status' => 'PENDING'])
         ->push(['data' => [
-            ['name' => PlantillasWhatsapp::ASIGNADO, 'status' => 'APPROVED', 'language' => 'es_MX'],
+            ...$yaExistentes,
             ['name' => PlantillasWhatsapp::ENTREGADO, 'status' => 'PENDING', 'language' => 'es_MX'],
+            ['name' => PlantillasWhatsapp::CAMBIO_RUTA_AUTORIZAR, 'status' => 'PENDING', 'language' => 'es_MX'],
         ]]);
     tenancy()->end();
 
@@ -263,6 +274,10 @@ it('crea las plantillas que faltan, guarda la cuenta y muestra su estado', funct
         ->expectsTable(['Plantilla', 'Estado en Meta'], [
             [PlantillasWhatsapp::ASIGNADO, 'APPROVED'],
             [PlantillasWhatsapp::ENTREGADO, 'PENDING'],
+            [PlantillasWhatsapp::CAMBIO_RUTA_AUTORIZAR, 'PENDING'],
+            [PlantillasWhatsapp::CAMBIO_RUTA_OPCIONES, 'APPROVED'],
+            [PlantillasWhatsapp::CAMBIO_RUTA_OPCIONES_SIN_RECEPTOR, 'APPROVED'],
+            [PlantillasWhatsapp::CAMBIO_RUTA_RECEPTOR, 'APPROVED'],
         ])
         ->assertSuccessful();
 
@@ -271,6 +286,14 @@ it('crea las plantillas que faltan, guarda la cuenta y muestra su estado', funct
         && $p['name'] === PlantillasWhatsapp::ENTREGADO
         && $p['category'] === 'UTILITY'
         && $p['components'][0]['example']['body_text'] === [['Abdias', 'PED-000012']]);
+
+    // Los botones de respuesta rápida van en la plantilla (spec tenant/046, §9).
+    Http::assertSent(fn (PeticionHttp $p) => $p->method() === 'POST'
+        && $p['name'] === PlantillasWhatsapp::CAMBIO_RUTA_AUTORIZAR
+        && $p['components'][1] === ['type' => 'BUTTONS', 'buttons' => [
+            ['type' => 'QUICK_REPLY', 'text' => 'Autorizar cambio'],
+            ['type' => 'QUICK_REPLY', 'text' => 'Rechazar cambio'],
+        ]]);
 
     expect(WhatsappNumero::sole()->waba_id)->toBe('WABA-1');
 });

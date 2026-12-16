@@ -9,6 +9,7 @@ use App\Models\NavegacionSolicitud;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoModificacion;
 use App\Support\HoraOperacion;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -169,7 +170,19 @@ class NavegacionService
             ->where(fn ($q) => $q->whereNull('estado_ruta')->orWhere('facturable_estimado', true));
 
         $topeTramo = (int) ConfiguracionGlobal::obtener(ConfiguracionGlobal::NAVEGACION_TOPE_TRAMO, (string) self::TOPE_TRAMO);
-        if ((clone $autorizadas)->where('id_pedido', $pedido->id_pedido)->where('tramo', $tramo)->count() >= $topeTramo) {
+        $delTramo = (clone $autorizadas)->where('id_pedido', $pedido->id_pedido)->where('tramo', $tramo);
+
+        // spec tenant/046, D-09: un tramo con la ruta modificada vuelve a tener su tope completo.
+        $ultimoCambio = PedidoModificacion::where('id_pedido', $pedido->id_pedido)
+            ->where('estado', PedidoModificacion::APLICADA)
+            ->where($tramo === 'ENTREGA' ? 'cambia_entrega' : 'cambia_recogida', true)
+            ->max('aplicada_en');
+
+        if ($ultimoCambio !== null) {
+            $delTramo->where('creada_en', '>', $ultimoCambio);
+        }
+
+        if ($delTramo->count() >= $topeTramo) {
             return 'TOPE_TRAMO';
         }
 

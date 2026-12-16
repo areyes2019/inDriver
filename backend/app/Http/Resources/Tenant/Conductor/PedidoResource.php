@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Tenant\Conductor;
 
 use App\Models\Tenant\Pedido;
+use App\Services\ModificacionRuta\ModificacionRutaService;
 use App\Support\PromocionDePedido;
 use App\Support\SeguimientoEnvio;
 use Illuminate\Http\Request;
@@ -55,6 +56,11 @@ class PedidoResource extends JsonResource
             // Qué línea dibujar y cómo (spec tenant/026): lo decide el servidor, para que la app y
             // el Panel no lo deduzcan cada uno por su cuenta del estado y terminen desfasados.
             'seguimiento' => SeguimientoEnvio::para($this->resource),
+            // spec tenant/046: lo que cobra al recoger y al entregar (RN-30), la versión de la ruta y
+            // el cambio pendiente o por confirmar, para la revisión al volver (§10).
+            'cobro_conductor' => app(ModificacionRutaService::class)->cobroConductor($this->resource),
+            'version_ruta' => (int) $this->version_ruta,
+            'modificacion_ruta' => app(ModificacionRutaService::class)->paraConductor($this->resource),
         ];
     }
 }

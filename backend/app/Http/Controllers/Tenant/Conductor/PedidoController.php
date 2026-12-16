@@ -13,6 +13,7 @@ use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoEstado;
 use App\Models\Tenant\PedidoOferta;
 use App\Services\CambioEnvioService;
+use App\Services\ModificacionRuta\ModificacionRutaService;
 use App\Services\OfertaPedidoService;
 use App\Services\PedidoEstadoService;
 use Illuminate\Http\JsonResponse;
@@ -31,6 +32,7 @@ class PedidoController extends Controller
         private readonly PedidoEstadoService $estados,
         private readonly OfertaPedidoService $ofertas,
         private readonly CambioEnvioService $cambios,
+        private readonly ModificacionRutaService $modificaciones,
     ) {}
 
     /**
@@ -170,6 +172,12 @@ class PedidoController extends Controller
 
         $idUsuario = (int) $request->user('conductor-token')->id_usuario;
 
+        // spec tenant/046, RN-49: con un cambio de ruta esperando respuesta, el punto que se quiere
+        // cambiar no se puede completar. Fuera de la transacción vence la solicitud si ya toca.
+        if (($pendiente = $this->modificaciones->bloqueoPara($pedido, $data['estado'])) !== null) {
+            throw $this->modificaciones->errorDeBloqueo($pendiente);
+        }
+
         [$pedido, $cambiado] = DB::transaction(function () use ($pedido, $conductor, $data, $idUsuario): array {
             /** @var Pedido $bloqueado */
             $bloqueado = Pedido::query()->lockForUpdate()->findOrFail($pedido->id_pedido);
@@ -185,6 +193,10 @@ class PedidoController extends Controller
                 throw ValidationException::withMessages([
                     'estado' => "No se puede pasar el pedido de {$bloqueado->estado} a {$data['estado']}.",
                 ]);
+            }
+
+            if (($pendiente = $this->modificaciones->bloqueoVigente($bloqueado, $data['estado'])) !== null) {
+                throw $this->modificaciones->errorDeBloqueo($pendiente);
             }
 
             $estadoAnterior = $bloqueado->estado;
@@ -266,6 +278,7 @@ class PedidoController extends Controller
     public function notificado(Request $request, Pedido $pedido): JsonResponse
     {
         $this->cambios->confirmar($this->conductorActual($request), $pedido);
+        $this->modificaciones->confirmarPorRepartidor($pedido);
 
         return response()->json(status: 204);
     }

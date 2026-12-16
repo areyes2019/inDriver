@@ -105,6 +105,26 @@ class SeguimientoEnlaceService
         }
     }
 
+    /**
+     * Se aplicó un cambio de ruta (spec tenant/046, RN-56): la ruta dibujada ya no sirve. Se olvida el
+     * tramo para que el job pida la nueva, y la página vuelve a pedir el envío.
+     */
+    public function alCambiarRuta(Pedido $pedido): void
+    {
+        $seguimiento = PedidoSeguimiento::where('id_pedido', $pedido->id_pedido)->first();
+
+        if ($seguimiento === null) {
+            return;
+        }
+
+        $seguimiento->update(['tramo' => null, 'ruta_puntos' => null, 'ruta_segundos' => null]);
+        $this->avisarPagina($pedido, $seguimiento);
+
+        if ($this->tramoDe((string) $pedido->estado) !== null && ($tenant = tenant()) !== null) {
+            CalcularRutaSeguimiento::dispatch($tenant, $pedido->id_pedido);
+        }
+    }
+
     /** La página abierta vuelve a pedir el envío: cambió el estado o hay ruta nueva. */
     public function avisarPagina(Pedido $pedido, ?PedidoSeguimiento $seguimiento = null): void
     {
