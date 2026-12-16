@@ -202,26 +202,31 @@ class FrasesBot
         'solo_texto' => [
             'Por ahora solo leo mensajes de texto y ubicaciones. ¿Me lo escribes, porfa?',
         ],
-        // spec tenant/044, §7.
+        // spec tenant/044, §7 (v1.1: tono de bienvenida, §20).
         'promo_activada' => [
-            '¡Listo! Tu código {codigo} te da {gratis}. {quedan} 🎁',
-            '¡Código {codigo} activado! 🎁 Te da {gratis}. {quedan}.',
+            '¡Con gusto te atendemos! 😊 Tu código {codigo} ya quedó activado: tienes {gratis} 🎁',
+            '¡Con mucho gusto! 😊 Activé tu código {codigo} y ya tienes {gratis} 🎁',
         ],
         'promo_ya_activada' => [
-            'Tu código {codigo} ya está activo. {quedan_largo} 🎁',
-            'Ya tienes activo tu código {codigo}. {quedan_largo} 🎁',
+            '¡Con gusto te atendemos! 😊 Tu código {codigo} sigue activo. {quedan_largo} 🎁',
+            '¡Qué gusto que nos escribas! 😊 Tu código {codigo} ya está activo. {quedan_largo} 🎁',
         ],
         'promo_agotada_cliente' => [
-            'Ya usaste tus {gratis} de {codigo}. ¡Gracias por usarlos!',
-            'Tus {gratis} de {codigo} ya se usaron. ¡Gracias por aprovecharlos!',
+            'Ya usaste tus {gratis} de {codigo}, ¡gracias por aprovecharlos! 😊 Con gusto te seguimos atendiendo a precio normal.',
+            'Tus {gratis} de {codigo} ya se usaron, ¡gracias por aprovecharlos! 😊 Con gusto te seguimos llevando tus envíos a precio normal.',
         ],
         'promo_terminada' => [
-            'La promoción {codigo} ya terminó, pero con gusto te llevamos tu envío a su precio normal.',
-            'Esa promoción ({codigo}) ya no está vigente, pero con gusto te llevamos tu envío a su precio normal.',
+            'La promoción {codigo} ya terminó, pero con gusto te atendemos y te llevamos tu envío a su precio normal 😊',
+            'Esa promoción ({codigo}) ya no está vigente, pero con gusto te llevamos tu envío a su precio normal 😊',
         ],
         'promo_no_encontrada' => [
-            'No encontré ese código. ¿Me lo escribes de nuevo?',
-            'Ese código no me aparece. ¿Me lo vuelves a escribir?',
+            '¡Con gusto te ayudo! 😊 No encontré ese código. ¿Me lo escribes de nuevo?',
+            '¡Con gusto! 😊 Ese código no me aparece. ¿Me lo vuelves a escribir?',
+        ],
+        // v1.1, RN-14a: el mensaje solo traía el código y no hay pedido a medias.
+        'promo_invitar' => [
+            '¿Deseas hacer un envío? Cuéntame qué te llevamos y a dónde 🏍️',
+            '¿Te gustaría mandar algo hoy? Dime qué enviamos y a dónde 🏍️',
         ],
         'promo_se_acabo_al_confirmar' => [
             'La promoción {codigo} se acaba de terminar, así que tu envío va a su precio normal. Te dejo el resumen:',

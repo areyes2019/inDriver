@@ -171,17 +171,21 @@ class ConversacionWhatsappService
             ->implode("\n");
 
         // spec tenant/044, RN-10 a RN-14: el código lo decide el servidor, antes de la IA.
+        $saludoDelCodigo = false;
+
         if ($texto !== '' && $this->promociones->habilitada()) {
             $promocion = $this->promociones->buscarEnTexto($texto);
 
             if ($promocion === null && $this->promociones->mencionaCodigo($texto)) {
-                return $this->texto('promo_no_encontrada');
+                return new RespuestaBot($this->conSaludo($conversacion, $this->frases->decir('promo_no_encontrada')));
             }
 
             if ($promocion !== null) {
-                $this->avisoDePromocion = $this->fraseDeActivacion(
+                // spec tenant/044 v1.1, RN-11a: el saludo de la hora va antes del aviso del código.
+                $saludoDelCodigo = $this->tocaSaludar($conversacion);
+                $this->avisoDePromocion = $this->conSaludo($conversacion, $this->fraseDeActivacion(
                     $this->promociones->activar($promocion, $this->telefonoDe($conversacion), $cliente?->id_cliente),
-                );
+                ), $saludoDelCodigo);
                 $texto = $this->promociones->quitarDelTexto($texto, $promocion);
 
                 if ($ubicacion === null && $this->normalizarRestante($texto) === '') {
@@ -194,7 +198,7 @@ class ConversacionWhatsappService
             return $this->texto('solo_texto');
         }
 
-        $saludoDeHora = $this->tocaSaludar($conversacion) ? $this->frases->saludo() : null;
+        $saludoDeHora = ! $saludoDelCodigo && $this->tocaSaludar($conversacion) ? $this->frases->saludo() : null;
         $saludo = $saludoDeHora !== null ? $saludoDeHora.' ' : '';
         $reaccion = '';
         $intencion = null;
@@ -1335,15 +1339,21 @@ class ConversacionWhatsappService
     /**
      * spec tenant/044, RN-14: el mensaje solo traía el código. Con el resumen en pantalla se vuelve
      * a mandar con el envío gratis; con un pedido a medias se repite la pregunta; sin pedido se
-     * pregunta en qué se ayuda.
+     * invita a hacer un envío (v1.1, RN-14a).
      */
     private function soloCodigo(?WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
     {
         if ($solicitud === null || ! $solicitud->exists) {
-            return new RespuestaBot($this->frases->decir('en_que_ayudo', [], $this->recientesDelBot));
+            return new RespuestaBot($this->frases->decir('promo_invitar', [], $this->recientesDelBot));
         }
 
         return $this->avanzar($solicitud, $conversacion, $cliente, '', false, []);
+    }
+
+    /** spec tenant/044 v1.1, RN-11a: antepone "¡Hola! Buenas tardes." si toca saludar. */
+    private function conSaludo(WhatsappConversacion $conversacion, string $frase, ?bool $tocaSaludar = null): string
+    {
+        return ($tocaSaludar ?? $this->tocaSaludar($conversacion)) ? $this->frases->saludo().' '.$frase : $frase;
     }
 
     /** RN-11: qué contestar al código, según cómo quedó la activación. */

@@ -1088,6 +1088,13 @@ it('a "¿dónde va mi envío?" con un programado sin publicar dice para cuándo 
 | IA (D-04), así que en estos casos la IA solo se simula cuando de verdad la llama.
 */
 
+/** v1.1, RN-11a: el aviso del código lleva el saludo de la hora; a las 16:00 es "Buenas tardes". */
+function deTardeEnCelaya(): void
+{
+    config(['app.timezone_operacion' => 'America/Mexico_City']);
+    test()->travelTo(Carbon::parse('2026-12-15 16:00', 'America/Mexico_City'));
+}
+
 function promocionDeWhatsapp(array $cambios = []): Promocion
 {
     ConfiguracionTenant::establecer(ConfiguracionTenant::PROMOCIONES, 'Si');
@@ -1100,14 +1107,15 @@ function promocionDeWhatsapp(array $cambios = []): Promocion
 }
 
 it('activa el código escrito solo, sin preguntarle a la IA', function () {
+    deTardeEnCelaya();
     promocionDeWhatsapp();
     test()->mock(ExtractorPedidoIA::class)->shouldNotReceive('extraer');
 
     $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Panda 04']);
     $otraVez = clienteEscribe($this->conversacion, ['texto' => 'panda04']);
 
-    expect($respuesta->texto)->toBe('¡Listo! Tu código PANDA04 te da 3 envíos gratis. Te quedan 3 🎁 ¿Qué vamos a enviar hoy? 🏍️')
-        ->and($otraVez->texto)->toStartWith('Tu código PANDA04 ya está activo. Te quedan 3 envíos gratis 🎁')
+    expect($respuesta->texto)->toBe('¡Hola! Buenas tardes. ¡Con gusto te atendemos! 😊 Tu código PANDA04 ya quedó activado: tienes 3 envíos gratis 🎁 ¿Deseas hacer un envío? Cuéntame qué te llevamos y a dónde 🏍️')
+        ->and($otraVez->texto)->toStartWith('¡Con gusto te atendemos! 😊 Tu código PANDA04 sigue activo. Te quedan 3 envíos gratis 🎁')
         ->and(PromocionCliente::sole()->telefono)->toBe('+524613581090');
 });
 
@@ -1136,6 +1144,7 @@ it('con el código activo el resumen va en $0, el pedido guarda la tarifa normal
 });
 
 it('el código dentro del mensaje del pedido se avisa antes del resumen y no llega a la IA', function () {
+    deTardeEnCelaya();
     promocionDeWhatsapp();
     Cliente::create(['nombre' => 'Abdias', 'telefono' => '461 358 1090', 'estado' => 'Activo']);
     $extracciones = ExtraccionPedido::desdeArreglo(array_merge([
@@ -1147,7 +1156,7 @@ it('el código dentro del mensaje del pedido se avisa antes del resumen y no lle
 
     $resumen = clienteEscribe($this->conversacion, ['texto' => 'Tengo el código panda-04, mando un pastel a Alan']);
 
-    expect($resumen->texto)->toStartWith("¡Listo! Tu código PANDA04 te da 3 envíos gratis. Te quedan 3 🎁\n\n")
+    expect($resumen->texto)->toStartWith("¡Hola! Buenas tardes. ¡Con gusto te atendemos! 😊 Tu código PANDA04 ya quedó activado: tienes 3 envíos gratis 🎁\n\n")
         ->toContain('Envío: ~$15.00~ $0.00 (6 km), gratis con PANDA04 🎁 (te quedan 2)')
         ->and($resumen->botones)->toHaveKey('confirmar');
 });
@@ -1175,6 +1184,7 @@ it('si la promoción se termina antes de confirmar, no crea el pedido y vuelve a
 });
 
 it('un código mal escrito pide que lo vuelvan a escribir, y una promoción terminada lo dice', function () {
+    deTardeEnCelaya();
     promocionDeWhatsapp(['codigo' => 'VERANO26', 'fecha_fin' => now()->subDay()->toDateString()]);
     promocionDeWhatsapp();
     test()->mock(ExtractorPedidoIA::class)->shouldNotReceive('extraer');
@@ -1182,7 +1192,7 @@ it('un código mal escrito pide que lo vuelvan a escribir, y una promoción term
     $malEscrito = clienteEscribe($this->conversacion, ['texto' => 'Tengo el cupón pandda04']);
     $terminada = clienteEscribe($this->conversacion, ['texto' => 'verano26']);
 
-    expect($malEscrito->texto)->toBe('No encontré ese código. ¿Me lo escribes de nuevo?')
+    expect($malEscrito->texto)->toBe('¡Hola! Buenas tardes. ¡Con gusto te ayudo! 😊 No encontré ese código. ¿Me lo escribes de nuevo?')
         ->and($terminada->texto)->toStartWith('La promoción VERANO26 ya terminó');
 });
 

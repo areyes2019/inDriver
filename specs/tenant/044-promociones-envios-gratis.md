@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-044 |
 | Módulo | Pedidos / Promociones |
-| Versión | 1.0 |
-| Estado | Aprobada el 2026-12-15 (asunciones, adiciones técnicas y modalidad Prepago, §18). Implementada el 2026-12-15 (ver §19) |
+| Versión | 1.1 |
+| Estado | Aprobada el 2026-12-15 (asunciones, adiciones técnicas y modalidad Prepago, §18). Implementada el 2026-12-15 (ver §19). v1.1 (2026-12-16): respuestas al código con tono de bienvenida (ver §20) |
 | Depende de | SPEC tenant/006 (pedidos y máquina de estados), SPEC tenant/013 (app del repartidor), SPEC tenant/015 (tarifas, modalidad Prepago/Comisión), SPEC tenant/030 (comisiones y liquidaciones), SPEC tenant/031 (pedidos por WhatsApp), SPEC tenant/043 (Ver mi envío) |
 | Modifica | SPEC tenant/031 → 1.4, SPEC tenant/043 → 1.3, SPEC tenant/013 (sección "Cambios por la spec 044") |
 | Reemplaza | — |
@@ -136,7 +136,8 @@ confirmado.
 
 ## 7. Mensajes de WhatsApp
 
-Frases fijas en `FrasesBot`, con varias versiones al azar (031, D17). Ejemplos:
+Frases fijas en `FrasesBot`, con varias versiones al azar (031, D17). Ejemplos (los textos vigentes
+son los de la v1.1, §20):
 
 | Clave | Texto de ejemplo |
 |---|---|
@@ -284,12 +285,13 @@ No se editan ni se borran.
     sin duplicar) y responde `promo_activada`, o `promo_ya_activada` si ya estaba activo.
   - Si existe pero no es usable: `promo_terminada`.
   - Si el cliente ya gastó sus envíos: `promo_agotada_cliente`.
+  - (Ver RN-11a, v1.1: saludo antes de la respuesta.)
 - **RN-12.** Si no encontró ningún código pero el mensaje contiene "código", "cupón", "promo" o
   "promoción" (sin importar acentos ni mayúsculas), responde `promo_no_encontrada` y no adivina.
 - **RN-13.** El código se quita del texto antes de pasarlo a la IA. Si el mensaje trae además datos
   del pedido ("panda04, quiero mandar un pastel a..."), la respuesta del código va como aviso
   y el pedido sigue igual que hoy (031, `avanzar()`).
-- **RN-14.** Si la hoja ya estaba en el resumen, al activar el código el bot vuelve a mandar el
+- **RN-14.** (Ver RN-14a, v1.1.) Si la hoja ya estaba en el resumen, al activar el código el bot vuelve a mandar el
   resumen con el envío gratis.
 - **RN-15.** Con el código activo, todos los envíos siguientes del mismo teléfono salen gratis hasta
   gastar los de la promoción, sin volver a escribirlo (asunción 9).
@@ -526,3 +528,58 @@ flotilla con Comisión, se revisa antes.
   `RepartidorPromocionModal.vue`. Interruptor en `DetalleTenantView.vue` del central.
 - **Pruebas.** `tests/Feature/Tenant/PromocionTest.php` (15), 6 casos nuevos en
   `WhatsappAsistenteTest.php` y 1 en `SeguimientoEnlaceTest.php`.
+
+## 20. Versión 1.1 (2026-12-16): respuestas al código con tono de bienvenida
+
+**Por qué.** El dueño lanza la promoción PANDA03 (3 envíos gratis por cliente). Pidió que, cuando el
+cliente escriba el código, el bot conteste con calidez ("con gusto te atendemos", "¿deseas un
+envío?"). No hace falta entrenar a la IA: el código lo reconoce el servidor antes de la IA (D-04,
+RN-11) y la respuesta sale de frases fijas, así que se reescriben esas frases. PANDA03 no requiere
+código: se crea en el Panel → Promociones con la flotilla habilitada (D-07).
+
+**Asunciones aprobadas.**
+
+1. PANDA03 es una promoción como PANDA04 (3 envíos por teléfono), dada de alta en el Panel.
+2. Se reconoce como se escriba: "Panda03", "panda 03", "PANDA-03" (RN-01).
+3. El cambio de tono vale para todos los códigos, no solo PANDA03.
+4. Cada frase tiene al menos dos versiones al azar (031, D17).
+5. Si PANDA03 y PANDA04 están vigentes a la vez, un teléfono puede activar las dos; se usa primero
+   la que activó antes (RN-16). Sin cambios.
+
+**Reglas nuevas.**
+
+- **RN-11a.** Si toca saludar (031: sin mensajes del bot en las últimas horas), la respuesta al
+  código empieza con el saludo de la hora ("¡Hola! Buenas tardes."). Vale también para
+  `promo_no_encontrada`. Si el mensaje traía además el pedido, ese saludo es el único: la respuesta
+  del pedido ya no saluda otra vez ni se le pide a la IA que salude.
+- **RN-14a.** Si el mensaje traía solo el código y no hay pedido a medias, después del aviso el bot
+  invita a pedir con `promo_invitar` (en lugar de `en_que_ayudo`). Con pedido a medias o con el
+  resumen en pantalla sigue RN-14.
+
+**Mensajes (sustituyen los ejemplos de §7).**
+
+| Clave | Texto (primera versión) |
+|---|---|
+| `promo_activada` | "¡Con gusto te atendemos! 😊 Tu código PANDA03 ya quedó activado: tienes 3 envíos gratis 🎁" |
+| `promo_ya_activada` | "¡Con gusto te atendemos! 😊 Tu código PANDA03 sigue activo. Te quedan 2 envíos gratis 🎁" |
+| `promo_agotada_cliente` | "Ya usaste tus 3 envíos gratis de PANDA03, ¡gracias por aprovecharlos! 😊 Con gusto te seguimos atendiendo a precio normal." |
+| `promo_terminada` | "La promoción PANDA03 ya terminó, pero con gusto te atendemos y te llevamos tu envío a su precio normal 😊" |
+| `promo_no_encontrada` | "¡Con gusto te ayudo! 😊 No encontré ese código. ¿Me lo escribes de nuevo?" |
+| `promo_invitar` (nueva) | "¿Deseas hacer un envío? Cuéntame qué te llevamos y a dónde 🏍️" |
+
+`promo_activada` ya no repite "Te quedan 3": al activar, los que quedan son los que da el código.
+
+**Ejemplo completo.** El cliente escribe solo "Panda03" a las 4 de la tarde, por primera vez:
+
+> ¡Hola! Buenas tardes. ¡Con gusto te atendemos! 😊 Tu código PANDA03 ya quedó activado: tienes 3
+> envíos gratis 🎁 ¿Deseas hacer un envío? Cuéntame qué te llevamos y a dónde 🏍️
+
+Con el pedido en el mismo mensaje ("Panda03, mando un pastel a…"), el aviso va arriba y sigue el
+pedido de siempre (RN-13).
+
+**Archivos.** `FrasesBot` (frases de §7 y `promo_invitar`); `ConversacionWhatsappService`
+(`conSaludo()`, saludo único en el flujo con código, `soloCodigo()` con `promo_invitar`).
+Pruebas: los 7 casos de promociones de `WhatsappAsistenteTest.php`, con la hora fija a las 16:00.
+
+**Para que PANDA03 funcione:** habilitar promociones en la flotilla desde el central y crear
+PANDA03 en el Panel → Promociones (3 envíos por cliente, tope y fechas).
