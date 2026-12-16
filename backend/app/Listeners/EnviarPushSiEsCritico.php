@@ -34,6 +34,9 @@ class EnviarPushSiEsCritico
     /** Una sola notificación de oferta a la vez: la nueva reemplaza a la anterior (RN-04b). */
     public const ETIQUETA_OFERTA = 'oferta-viaje';
 
+    /** Canal "Avisos del viaje" de la app (spec tenant/040): el del cambio de ruta y los ajustes (spec tenant/046, §10). */
+    public const CANAL_AVISOS_VIAJE = 'avisos-viaje';
+
     /** Ventana de la oferta (spec tenant/020, RN-03): pasado esto FCM la descarta y no llega tarde. */
     public const VIDA_OFERTA = '45s';
 
@@ -120,9 +123,12 @@ class EnviarPushSiEsCritico
         };
 
         $tokens = ConductorDispositivo::whereIn('id_conductor', $idsConductor)->pluck('fcm_token');
+        $android = $event instanceof ModificacionRutaActualizada || $event instanceof PendienteCambioRutaActualizado
+            ? ['priority' => 'HIGH', 'notification' => ['channel_id' => self::CANAL_AVISOS_VIAJE, 'sound' => 'default', 'visibility' => 'PUBLIC']]
+            : [];
 
         foreach ($tokens as $token) {
-            $this->fcm->enviar($token, $titulo, $cuerpo, $datos);
+            $this->fcm->enviar($token, $titulo, $cuerpo, $datos, $android);
         }
     }
 

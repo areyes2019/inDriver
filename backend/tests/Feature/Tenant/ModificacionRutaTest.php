@@ -1,9 +1,12 @@
 <?php
 
+use App\Events\Tenant\ModificacionRutaActualizada;
 use App\Events\Tenant\PendienteCambioRutaActualizado;
+use App\Listeners\EnviarPushSiEsCritico;
 use App\Models\Tenant;
 use App\Models\Tenant\CambioRutaPendiente;
 use App\Models\Tenant\Conductor;
+use App\Models\Tenant\ConductorDispositivo;
 use App\Models\Tenant\ConductorEstado;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
@@ -15,6 +18,7 @@ use App\Models\Tenant\PromocionUso;
 use App\Models\Tenant\Usuario;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\WhatsappNumero;
+use App\Services\FcmSender;
 use App\Services\ModificacionRuta\ModificacionRutaService;
 use App\Services\OfertaPedidoService;
 use App\Services\Whatsapp\ConversacionWhatsappService;
@@ -61,7 +65,7 @@ beforeEach(function () {
     $this->mock(ConversacionWhatsappService::class)->shouldReceive('atender')->andReturn(new RespuestaBot('Respuesta del bot'));
 
     $this->tenant = Tenant::create([
-        'nombre_comercial' => 'Moto Celaya', 'razon_social' => 'Moto Celaya SA de CV', 'slug' => 'moto-celaya', 'estado' => 'Activo',
+        'nombre_comercial' => 'Moto Celaya', 'razon_social' => 'Moto Celaya SA de CV', 'slug' => 'moto-celaya', 'estado' => 'Activo', 'telefono' => '4610001111',
     ]);
     WhatsappNumero::create(['phone_number_id' => 'NUM-MC', 'id_tenant' => $this->tenant->getTenantKey(), 'access_token' => 'token-mc']);
 
@@ -552,6 +556,7 @@ it('el repartidor recibe el cambio pendiente y el aplicado por confirmar, y lo c
 
     $this->withToken($token)->getJson(mrUrl('/conductor/pedidos/activo'))
         ->assertJsonPath('modificacion_ruta.pendiente.bloquea_entrega', true)
+        ->assertJsonPath('modificacion_ruta.pendiente.telefono_flotilla', '4610001111')
         ->assertJsonPath('modificacion_ruta.por_confirmar', null);
 
     mrResponder($solicitud, 'PA');
@@ -685,4 +690,16 @@ it('le dice al Panel si la flotilla tiene encendido modificar la ruta', function
     ConfiguracionTenant::establecer(ConfiguracionTenant::MODIFICAR_RUTA, 'No');
 
     $this->actingAs($this->admin, 'usuario')->getJson(mrUrl('/me'))->assertJsonPath('modificar_ruta', false);
+});
+
+it('manda el push del cambio de ruta y de los ajustes en el canal "Avisos del viaje"', function () {
+    ConductorDispositivo::create(['id_conductor' => $this->conductor->id_conductor, 'fcm_token' => 'token-de-beto']);
+    $this->mock(FcmSender::class)->shouldReceive('enviar')->twice()
+        ->withArgs(fn (string $token, string $titulo, string $cuerpo, array $datos, array $android) => $token === 'token-de-beto'
+            && in_array($titulo, ['Cambio de ruta autorizado', 'Ajuste a tu favor'], true)
+            && $android['notification']['channel_id'] === 'avisos-viaje');
+
+    $listener = app(EnviarPushSiEsCritico::class);
+    $listener->handle(new ModificacionRutaActualizada('moto-celaya', 1, $this->conductor->id_conductor, [], ModificacionRutaActualizada::AVISO_AUTORIZADA));
+    $listener->handle(new PendienteCambioRutaActualizado('moto-celaya', 1, CambioRutaPendiente::AJUSTE_REPARTIDOR, CambioRutaPendiente::PENDIENTE, '15.00', 1, $this->conductor->id_conductor));
 });

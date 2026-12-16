@@ -538,6 +538,8 @@ class ModificacionRutaService
                 'bloquea_recogida' => $pendiente->cambia_recogida,
                 'bloquea_entrega' => $pendiente->cambia_entrega,
                 'vence_en' => $pendiente->vence_en->toIso8601String(),
+                // RN-51: "Llamar al despachador" marca al teléfono de la flotilla.
+                'telefono_flotilla' => tenant()?->telefono,
             ] : null,
             'por_confirmar' => $porConfirmar !== null ? [
                 'uuid' => $porConfirmar->uuid,

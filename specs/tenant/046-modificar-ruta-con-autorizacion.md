@@ -832,3 +832,37 @@ Programado y probado en local; sin desplegar ni subir.
   `cambio-ruta.pendiente` ahora también sale en `tenant.{slug}.panel` con `por_resolver`.
 - **Pruebas:** 3 casos nuevos en `ModificacionRutaTest` (motivo mínimo, contador en el canal del Panel,
   `modificar_ruta` en `/me`) y `estadosPedido.test.ts` en el frontend.
+
+## 21. Cómo quedó (Etapa 4, app 1.7.0 vc 11, 2026-12-16)
+
+- **Lógica sin pantalla** en `panda_expess/src/utils/cambioRuta.js` (probada con `node --test`):
+  bloqueos (RN-49), aviso de espera (RN-50/RN-51), efecto de cada evento (RN-52), pantalla del cambio
+  aplicado (RN-58), lo que se cobra (RN-30) y si el envío cambió (revisión de respaldo, §10).
+- **Bloqueo:** la tarjeta y los botones deslizables detienen "Iniciar viaje a la entrega" (cambia la
+  recogida) o "Entrega concluida" y "El comprador no pagó" (cambia la entrega) con el texto "Esperando
+  autorización del cliente…"; el servidor lo revisa igual. Una solicitud vencida deja de bloquear en
+  pantalla aunque el servidor no la haya cerrado.
+- **Avisos:** discreto en la parte siempre visible del panel; "Espera instrucciones" fijo arriba, con la
+  cuenta regresiva y "Llamar a la flotilla". No tapa la pantalla: el repartidor puede seguir llamando al
+  receptor. El teléfono es el de la ficha de la flotilla (`tenants.telefono`), que el servidor manda en
+  `modificacion_ruta.pendiente.telefono_flotilla`; sin teléfono no sale el botón.
+- **Cambio aplicado:** pantalla fija con dirección nueva y anterior tachada, distancia y minutos,
+  precios, lo que cobra y "La flotilla te debe" si hubo acuerdo. "Entendido" y "Actualizar navegación"
+  llaman a `POST .../notificado`. "Actualizar navegación" solo aparece si cambió el punto al que va
+  ahora (un cambio de entrega antes de recoger no pide otra ruta a la recogida). Con el mapa integrado
+  cierra la guía y pide la ruta nueva; con Maps o Waze les manda el destino nuevo; con "Conozco el
+  camino" solo cambia la tarjeta y el pin.
+- **Cobro en la tarjeta:** con "Ya pagado", si el receptor aceptó pagar la diferencia, la entrega dice
+  "Cobrar adicional al receptor $X" (`cobro_conductor.en_entrega`). Lo demás sigue igual: `importe_envio`
+  ya viene sin lo que va por acuerdo.
+- **Tiempo real y revisión al volver:** `pedido.modificacion` adelanta el bloqueo y relee el envío;
+  `cambio-ruta.pendiente` avisa del ajuste y recarga "Mis ajustes". Al volver al frente, al tocar un push
+  y en el sondeo de cada 10 s se relee el envío aunque ya haya uno en pantalla (también si cambió
+  `version_ruta` o `modificacion_ruta`).
+- **Mis ajustes:** Perfil → "Mis ajustes por cambios de ruta" (`/ajustes`): total pendiente y la lista,
+  pendientes primero. Solo consulta.
+- **Push:** el del cambio de ruta abre el viaje; el de los ajustes, "Mis ajustes". El servidor los manda
+  en el canal "Avisos del viaje" (`avisos-viaje`).
+- **Versión:** `android/app/build.gradle` 1.7.0 vc 11, con "Lleva: …" (`d1c567b`).
+- **Pruebas:** `utils/__tests__/cambioRuta.test.js` y `avisosPush.test.js` en la app (236 en total);
+  en el backend, el teléfono de la flotilla y el canal del push en `ModificacionRutaTest`.
