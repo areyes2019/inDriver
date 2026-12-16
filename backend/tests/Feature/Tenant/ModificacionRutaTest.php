@@ -565,6 +565,8 @@ it('el repartidor recibe el cambio pendiente y el aplicado por confirmar, y lo c
     $this->withToken($token)->getJson(mrUrl('/conductor/pedidos/activo'))
         ->assertJsonPath('modificacion_ruta.pendiente', null)
         ->assertJsonPath('modificacion_ruta.por_confirmar.uuid', $solicitud->uuid)
+        ->assertJsonPath('modificacion_ruta.por_confirmar.entrega_nueva', 'Calle Roble 88')
+        ->assertJsonPath('modificacion_ruta.por_confirmar.recogida_nueva', null)
         ->assertJsonPath('cobro_conductor.en_entrega', 80)
         ->assertJsonPath('importe_envio', '80.00');
 

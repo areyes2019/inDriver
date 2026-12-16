@@ -543,10 +543,11 @@ class ModificacionRutaService
             ] : null,
             'por_confirmar' => $porConfirmar !== null ? [
                 'uuid' => $porConfirmar->uuid,
-                'recogida_anterior' => $porConfirmar->recogida_anterior,
-                'recogida_nueva' => $porConfirmar->recogida_nueva,
-                'entrega_anterior' => $porConfirmar->entrega_anterior,
-                'entrega_nueva' => $porConfirmar->entrega_nueva,
+                // La app muestra el texto de la dirección; las coordenadas ya vienen en el envío.
+                'recogida_anterior' => $porConfirmar->recogida_anterior['direccion'] ?? null,
+                'recogida_nueva' => $porConfirmar->recogida_nueva['direccion'] ?? null,
+                'entrega_anterior' => $porConfirmar->entrega_anterior['direccion'] ?? null,
+                'entrega_nueva' => $porConfirmar->entrega_nueva['direccion'] ?? null,
                 'distancia_pendiente_km' => $porConfirmar->distancia_pendiente_km,
                 'minutos_estimados' => $porConfirmar->minutos_estimados,
                 'importe_anterior' => $porConfirmar->importe_anterior,
