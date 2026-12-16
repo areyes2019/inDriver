@@ -881,7 +881,9 @@ Cualquier otra combinación responde `422`.
    la UI de esta spec).
 8. El botón "Nueva Entrega" es el + del menú lateral (`UiSidebar`, slot `acciones`, spec 032), no
    vive dentro de la página del Panel, y solo se muestra cuando la ruta activa es `/panel` **y** el
-   rol de la sesión es `Despachador`.
+   rol de la sesión es `Despachador`. *(2026-12-16, spec 032 v1.1)* Además hay un segundo acceso
+   sobre el mapa: el botón verde "🚚 Nuevo envío", arriba a la derecha, que abre este mismo panel con
+   las mismas reglas y no se ve mientras el panel está abierto (spec 032, sección 4 ter y RN-11).
 9. La comunicación entre el botón (menú lateral) y el formulario se hace con props/emits a través
    del árbol de componentes (`TenantLayout` ⇄ `PanelView` ⇄ `NuevaEntregaPanel`), sin ningún estado
    compartido en un módulo aparte.

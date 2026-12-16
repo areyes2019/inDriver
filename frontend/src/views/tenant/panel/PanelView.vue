@@ -10,6 +10,7 @@ import SaldoViajesTenant from '@/components/panel/SaldoViajesTenant.vue'
 import DetalleEnvioPanel from '@/components/panel/DetalleEnvioPanel.vue'
 import ChatWhatsappPanel from '@/components/panel/ChatWhatsappPanel.vue'
 import ModificarRutaPanel from '@/components/panel/ModificarRutaPanel.vue'
+import BotonNuevoEnvio from '@/components/panel/BotonNuevoEnvio.vue'
 import PestanasPanelDerecho, {
   type PanelDerecho,
 } from '@/components/panel/PestanasPanelDerecho.vue'
@@ -160,6 +161,11 @@ const bandeja = useBandejaWhatsappStore()
 const puedeVerBandeja = computed(
   () => auth.usuario?.rol === 'AdminCliente' || auth.usuario?.rol === 'Despachador',
 )
+// spec 032 v1.1, RN-11: la misma condición con la que `TenantLayout` muestra el +, y oculto mientras
+// Nueva Entrega está abierto.
+const mostrarBotonNuevoEnvio = computed(
+  () => auth.esOperativo && !auth.esEspectador && !nuevaEntregaAbierta.value,
+)
 </script>
 
 <template>
@@ -187,6 +193,8 @@ const puedeVerBandeja = computed(
       </div>
       <!-- Saldo de viajes del tenant, píldora fija centrada sobre el mapa: tenant/007-panel-despachador.md (ampliación "vista principal"), tenant/027 §12 -->
       <SaldoViajesTenant />
+      <!-- Botón verde "Nuevo envío" arriba a la derecha del mapa, a la izquierda de las pestañas; abre Nueva Entrega como el +: tenant/032-menu-lateral.md (v1.1, sección 4 ter) -->
+      <BotonNuevoEnvio v-if="mostrarBotonNuevoEnvio" @abrir="alternarNuevaEntrega" />
       <!-- Columna derecha (flotilla), fija y colapsable sobre el 20% derecho; excluyente con el chat: tenant/023-rediseno-panel-flotilla.md, tenant/032-menu-lateral.md -->
       <ConductoresActivos
         :abierto="panelDerecho === 'flotilla'"

@@ -6,14 +6,21 @@
 |---|---|
 | ID | SPEC-032 |
 | Módulo | Layout del tenant |
-| Versión | 1.0 |
-| Estado | Aprobada el 2026-11-10 |
+| Versión | 1.1 |
+| Estado | Aprobada el 2026-11-10; versión 1.1 aprobada el 2026-12-16 |
 | Depende de | SPEC-003 (guía de diseño), SPEC-006 (Nueva Entrega), SPEC-008 (Viajes en turno), SPEC-023 (Flotilla y mapa), SPEC-025 (TEST/LIVE), SPEC-031 (bandeja de WhatsApp) |
 
 ---
 
 > **Spec abierta, por pasos.** Este es el primer paso de un cambio de aspecto del tenant. Los pasos
 > siguientes se escriben aquí mismo, reescribiendo esta spec, no en specs nuevas.
+
+**Historial**
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 1.0 | 2026-11-10 | Menú lateral, mapa de borde a borde, Viajes en turno desde el menú y pestañas de la derecha (pasos 1 a 3) |
+| 1.1 | 2026-12-16 | Botón verde "🚚 Nuevo envío" arriba a la derecha del mapa, que abre Nueva Entrega (D-18, sección 4 ter, RN-11) |
 
 ## 1. Objetivo
 
@@ -66,6 +73,7 @@ Panel, el mapa ocupa toda la ventana de borde a borde y todos los demás element
 | D-15 | A la derecha del Panel hay una pila de dos pestañas: Flotilla (`tabler:car`) arriba y WhatsApp (`tabler:brand-whatsapp`, en verde) debajo. La de WhatsApp abre un panel con la bandeja de WhatsApp. |
 | D-16 | Flotilla y chat son excluyentes: abrir uno cierra el otro, porque ocupan el mismo lado. La Flotilla arranca abierta, como hoy; el chat arranca cerrado. |
 | D-17 | El panel de chat mide 26rem, más que el 20 % de la Flotilla, para que los mensajes se lean. |
+| D-18 | *(Versión 1.1)* Sobre el mapa, en la esquina superior derecha, un botón verde y grande que dice "🚚 Nuevo envío", con el emoji a color. Abre el mismo panel de Nueva Entrega que el + del menú, que se queda como está. Va a la izquierda de las pestañas de la derecha y se mueve con ellas. Mientras Nueva Entrega está abierto, el botón no se ve. Detalle en la sección 4 ter. |
 
 ## 4. Menú lateral
 
@@ -190,7 +198,51 @@ El botón + conserva el comportamiento que tenía en la barra superior:
 - `PanelView` es dueño de cuál panel derecho está abierto: `'flotilla' | 'chat' | null`, que empieza
   en `'flotilla'`. Abrir uno cierra el otro; volver a tocar la pestaña del abierto lo cierra.
 - `PanelView` pone la variable `--ancho-panel-derecho` con el ancho del panel abierto (`20%`,
-  `26rem` o `0px`). La usan la pila de pestañas y los avisos flotantes de la Flotilla para colocarse.
+  `26rem` o `0px`). La usan la pila de pestañas, los avisos flotantes de la Flotilla y *(versión
+  1.1)* el botón "Nuevo envío" para colocarse.
+
+## 4 ter. Botón "Nuevo envío" sobre el mapa *(versión 1.1)*
+
+### Qué es
+
+Un segundo acceso a Nueva Entrega (spec 006), a la vista sobre el mapa, para quien no se fija en el +
+del menú. No es un formulario nuevo: abre exactamente el mismo panel, con el mismo estado y las
+mismas reglas.
+
+### Aspecto
+
+- Texto: **"🚚 Nuevo envío"**, con acento. El 🚚 es el emoji del sistema (a color), no un icono de
+  Iconify, y va dentro de un `<span aria-hidden="true">` para que el lector de pantalla diga solo
+  "Nuevo envío".
+- Verde: fondo `green-700` (`#15803d`) y `green-800` al pasar el mouse, texto blanco. Se usa el 700 y
+  no el 600 porque el blanco sobre el 600 no llega al contraste mínimo (4.5:1) para texto de 16 px.
+- Tamaño grande: alto mínimo de 3rem (48 px), `px-5`, letra `text-base` en `font-semibold`, emoji un
+  poco más grande que el texto (`text-xl`).
+- Esquinas `rounded-xl`, sombra `shadow-lg`, anillo de foco visible (`focus-visible:ring-2` blanco
+  con `ring-offset` verde) y una transición corta de color.
+
+### Lugar
+
+- Fijo arriba a la derecha del mapa, **a la izquierda de la pila de pestañas** de la sección 4 bis,
+  alineado con la primera pestaña:
+  - `top: 0.75rem` (`top-3`), la misma altura que la pila. (La `--alto-banda` de la sección 5 ya no existe: se fue con el modo TEST.)
+  - `right: calc(var(--ancho-panel-derecho) + 2.25rem + 0.75rem)`: el ancho del panel derecho
+    abierto, más el ancho de una pestaña, más una separación.
+- Se desliza junto con la pila cuando se abre o se cierra la Flotilla o el chat (`transition-[right]`
+  de 0.4 s, `ease-in-out`), así nunca queda debajo del panel derecho ni encima de las pestañas.
+- Capa `z-30`, la misma de la Flotilla, el Saldo y las pestañas: Nueva Entrega y el Detalle (`z-35`)
+  lo tapan si llegan a esa zona, y el riel (`z-40`) también.
+
+### Comportamiento
+
+- Al hacer clic (o con Enter o Espacio) emite `abrir`; `PanelView` llama a la misma
+  `alternarNuevaEntrega()` del +, que además cierra Viajes en turno y el Detalle (RN-08).
+- Mientras Nueva Entrega está abierto, el botón **no se ve** (`v-if`), porque el formulario ya está a
+  la vista. Al cerrarlo vuelve a aparecer.
+- Al cerrar Nueva Entrega, el foco vuelve al + del menú, como hoy (sección 4), aunque se haya abierto
+  desde este botón. Así hay una sola regla de foco.
+- El + del menú, su foco al entrar al Panel y su atajo con flechas no cambian.
+- Solo existe en el Panel y para el rol operativo: el mismo que ve el + (RN-05, RN-11).
 
 ## 5. Medidas y capas
 
@@ -217,7 +269,7 @@ siguientes cambien un número y no cada componente:
 | Capa | `z-index` |
 |---|---|
 | Mapa | sin `z-index` (fondo) |
-| Viajes en turno, Flotilla, chat de WhatsApp, pestañas de la derecha, Saldo | `30` |
+| Viajes en turno, Flotilla, chat de WhatsApp, pestañas de la derecha, Saldo, botón "Nuevo envío" *(v1.1)* | `30` |
 | Detalle y Nueva Entrega | `35` (sin cambio) |
 | Riel, cerrado y abierto | `40` (el lugar que tenía la barra) |
 | Menú del usuario | `45` |
@@ -236,6 +288,7 @@ siguientes cambien un número y no cada componente:
 | Flotilla (`ConductoresActivos`) | `right-0 top-[4.25rem]`, alto `100vh − 4.25rem`, con su propia flecha | `right-0`, `top: var(--alto-banda)`, alto `100vh − --alto-banda`; su pestaña pasa a la pila de la derecha (sección 4 bis) |
 | Chat de WhatsApp (`ChatWhatsappPanel`) | no existía | `right-0`, `top: var(--alto-banda)`, alto `100vh − --alto-banda`, 26rem |
 | Saldo (`SaldoViajesTenant`) | `top-[4.75rem]` | `top: calc(var(--alto-banda) + 0.5rem)` |
+| Botón "Nuevo envío" (`BotonNuevoEnvio`) *(v1.1)* | no existía | `top: 0.75rem`, `right: calc(var(--ancho-panel-derecho) + 2.25rem + 0.75rem)`, se desliza con la pila de pestañas (sección 4 ter) |
 
 - Los anchos (20 % y 45 %) no cambian. El chat, nuevo, mide 26rem.
 - Viajes en turno, Detalle y Nueva Entrega se ocultan deslizándose a la izquierda, en 0.4 s. Como
@@ -265,6 +318,10 @@ siguientes cambien un número y no cada componente:
   abierta y el chat cerrado.
 - **RN-10.** La pestaña de WhatsApp solo existe para quien puede ver la bandeja (AdminCliente y
   Despachador).
+- **RN-11.** *(Versión 1.1)* El botón "Nuevo envío" del mapa solo existe en el Panel y para el rol
+  operativo, con la misma condición que el +. Abre el mismo Nueva Entrega y respeta RN-08. No se ve
+  mientras Nueva Entrega está abierto, y nunca queda tapado por el panel derecho ni encima de las
+  pestañas.
 - **RN-06.** El cambio de ambiente (TEST/LIVE) sigue siendo exclusivo de AdminCliente.
 - **RN-07.** Los colores del menú salen de tokens de `@theme`, no de valores sueltos en el componente.
 
@@ -291,6 +348,8 @@ siguientes cambien un número y no cada componente:
 - **`components/panel/PestanasPanelDerecho.vue`**: la pila de pestañas de la sección 4 bis. Recibe
   qué panel está abierto y el número de conversaciones esperando, y emite `alternar('flotilla' |
   'chat')`.
+- **`components/panel/BotonNuevoEnvio.vue`** *(versión 1.1)*: el botón de la sección 4 ter. Sin props;
+  emite `abrir`. Se coloca con `--ancho-panel-derecho`, que ya pone `PanelView`.
 - **`stores/bandejaWhatsapp.ts`**: el contador de conversaciones esperando y su suscripción al canal
   del Panel (`whatsapp.conversacion`), que hoy viven en `TenantLayout`. Lo leen el menú lateral y la
   pestaña de WhatsApp, con una sola petición y un solo listener.
@@ -323,7 +382,9 @@ siguientes cambien un número y no cada componente:
   dueño de qué panel está abierto (Viajes en turno, Nueva Entrega, Detalle) y aplica la exclusión
   de RN-08. Calcula los viajes pendientes desde `usePanelStore` y se los pasa a `TenantLayout` junto
   con el estado de conexión. También es dueño de cuál panel derecho está abierto (Flotilla, chat o
-  ninguno), aplica RN-09 y pone `--ancho-panel-derecho`.
+  ninguno), aplica RN-09 y pone `--ancho-panel-derecho`. *(Versión 1.1)* Monta `BotonNuevoEnvio`
+  cuando Nueva Entrega está cerrado y el rol es operativo (la misma condición con la que
+  `TenantLayout` muestra el +), y conecta su `abrir` con `alternarNuevaEntrega()`.
 - **`components/panel/ServiciosEnTurno.vue`**: recibe `abierto` y emite `cerrar` (con `Escape`).
 - **`components/panel/ServiciosEnTurno.vue`**, **`DetalleEnvioPanel.vue`**,
   **`NuevaEntregaPanel.vue`**, **`ConductoresActivos.vue`** y **`SaldoViajesTenant.vue`**: posiciones
@@ -395,3 +456,17 @@ siguientes cambien un número y no cada componente:
 30. Antes de abrir el chat por primera vez no se pide la lista de conversaciones.
 31. Los avisos flotantes de la Flotilla no quedan tapados por el panel derecho abierto.
 32. ESLint, Prettier y la revisión de tipos corren sin errores.
+
+**Versión 1.1**
+
+33. En el Panel, con el rol operativo, arriba a la derecha del mapa se ve un botón verde y grande que
+    dice "🚚 Nuevo envío", con el emoji a color, a la izquierda de las pestañas de Flotilla y WhatsApp.
+34. Al pulsarlo se abre Nueva Entrega, el mismo panel que abre el +, y se cierran Viajes en turno y
+    el Detalle si estaban abiertos.
+35. Con Nueva Entrega abierto el botón no se ve. Al cerrarlo (Cancelar, `Escape` o al agendar) vuelve
+    a aparecer y el foco queda en el + del menú.
+36. Al abrir o cerrar la Flotilla o el chat, el botón se desliza junto con las pestañas: nunca queda
+    debajo del panel derecho ni encima de las pestañas.
+37. En otras pantallas o para roles no operativos el botón no existe.
+38. Se puede activar con el teclado (Tab y Enter o Espacio), muestra el anillo de foco, y el lector
+    de pantalla lo anuncia como "Nuevo envío", sin leer el emoji.
