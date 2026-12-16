@@ -21,6 +21,7 @@ use App\Services\Whatsapp\ExtraccionPedido;
 use App\Services\Whatsapp\ExtractorPedidoIA;
 use App\Services\Whatsapp\PreguntasFrecuentes;
 use App\Services\Whatsapp\RespuestaBot;
+use App\Support\HoraOperacion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as PeticionHttp;
 use Illuminate\Support\Carbon;
@@ -873,6 +874,35 @@ it('a "Información por favor" contesta cómo funciona con las ventajas', functi
         ->not->toContain('{nombre_flotilla}')
         ->not->toContain('Esa información no la tengo')
         ->and(substr_count($respuesta->texto, '?'))->toBe(1);
+});
+
+// spec tenant/042 v1.5, RN-13: el horario es fijo y solo informa; a las 21:00 el pedido se sigue tomando.
+it('a "¿qué horarios tienen?" contesta de 8 a 8 y fuera de ese horario sigue tomando el pedido', function () {
+    $this->travelTo(Carbon::parse('2026-12-16 21:00', HoraOperacion::zona()));
+    iaDevuelve(
+        ['intencion' => 'otra', 'pregunta_frecuente' => 'horario'],
+        ['descripcion_paquete' => 'Un pastel'],
+    );
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Qué horarios tienen?']);
+
+    expect($respuesta->texto)
+        ->toContain('Te atendemos de 8 de la mañana a 8 de la noche')
+        ->and(substr_count($respuesta->texto, '?'))->toBe(1);
+
+    expect(clienteEscribe($this->conversacion, ['texto' => 'Quiero mandar un pastel'])->texto)
+        ->toContain('¿Cómo se llama la persona que recibe el paquete?')
+        ->and(solicitud()->descripcion_paquete)->toBe('Un pastel');
+});
+
+// spec tenant/042 v1.5, RN-14: `agendar` invita a programar para hoy o mañana.
+it('a "¿me lo pueden recoger mañana?" invita a programar con el teléfono de la flotilla', function () {
+    iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'agendar']);
+
+    expect(clienteEscribe($this->conversacion, ['texto' => '¿Me lo pueden recoger mañana?'])->texto)
+        ->toContain('Puedes programar tu envío para hoy o para mañana')
+        ->toContain('al 4613581090')
+        ->not->toContain('lo antes posible');
 });
 
 it('sin teléfono de la flotilla cambia la oración del teléfono por el contacto general', function () {

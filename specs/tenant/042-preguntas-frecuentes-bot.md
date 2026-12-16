@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-042 |
 | Módulo | Pedidos / Canal WhatsApp: respuestas a preguntas frecuentes |
-| Versión | 1.4 |
-| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043). 1.2 del 2026-12-15: pregunta `como_funciona` (qué es el servicio en general). 1.3 del 2026-12-15: "Inf" / "Información" contesta `como_funciona` con las ventajas. 1.4, reescrita el 2026-12-15: sin pregunta de cierre cuando el cliente se despide (D-09, RN-04) |
+| Versión | 1.5 |
+| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043). 1.2 del 2026-12-15: pregunta `como_funciona` (qué es el servicio en general). 1.3 del 2026-12-15: "Inf" / "Información" contesta `como_funciona` con las ventajas. 1.4, reescrita el 2026-12-15: sin pregunta de cierre cuando el cliente se despide (D-09, RN-04). 1.5 del 2026-12-16: pregunta `horario` con horario fijo de 8:00 a 20:00 (D-10, RN-13) y respuesta de `agendar` al día con los programados de spec 031 v1.3 (D-11, RN-14) |
 | Depende de | SPEC tenant/031 (pedidos por WhatsApp; D17, D23, D28, RN-22 a RN-24, RN-61 a RN-63, RN-77) |
 | Reemplaza | — |
 
@@ -53,6 +53,8 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 | D-07 | Versión 1.2 (2026-12-15): pregunta nueva `como_funciona` para "¿cómo funciona Moto Panda?" o "¿qué hacen ustedes?", que el cliente usa para preguntar por el servicio en general y no por cómo se hace un pedido. Explica el servicio en cuatro pasos; la pregunta de cierre la pone RN-04. El ejemplo "¿cómo funciona?" sale de `como_pedir`, para que la IA no confunda las dos preguntas |
 | D-08 | Versión 1.3 (2026-12-15): "Inf", "Info", "Información por favor", "Quiero información" o "Informes" piden conocer el servicio y se contestan con `como_funciona`, que ahora agrega las ventajas. Una sola respuesta para "¿cómo funciona?" y para "información", así no hay dos textos casi iguales que mantener. "Información de mi envío" sigue siendo `donde_va_mi_envio` |
 | D-09 | Si el cliente pregunta y en el mismo mensaje se despide ("¿cuánto cuesta? luego te escribo"), el bot contesta la duda y no agrega la pregunta de cierre, para no insistir (spec 031, D28 y RN-77) |
+| D-10 | Versión 1.5 (2026-12-16): muchos clientes preguntan por los horarios ("¿qué horarios tienen?", "¿en qué horario puedo pedir?"). Pregunta nueva `horario` con texto fijo: de 8 de la mañana a 8 de la noche, igual para todas las flotillas y todos los días. Es provisional: más adelante el horario saldrá de una configuración (probablemente `horario_atencion` de spec 035, que ya existe por flotilla). El bot solo informa: no deja de tomar pedidos fuera de ese horario |
+| D-11 | Versión 1.5 (2026-12-16): la respuesta de `agendar` decía "por WhatsApp solo tomamos envíos para lo antes posible", que quedó vieja desde spec 031 v1.3 (D26, programados para hoy o mañana). Se reescribe para invitar a programar y decir los límites que el sistema ya valida (spec 031, RN-67) |
 
 ## 5. Actores y permisos
 
@@ -63,7 +65,7 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 
 ## 6. Reglas de negocio
 
-- **RN-01.** Cada pregunta del archivo tiene `id` único, `pregunta`, `ejemplos` (cómo la escriben los clientes) y `respuesta`. Las respuestas solo dicen lo que el sistema ya hace; nunca horarios, pesos, objetos prohibidos ni formas de pago que el sistema no conoce.
+- **RN-01.** Cada pregunta del archivo tiene `id` único, `pregunta`, `ejemplos` (cómo la escriben los clientes) y `respuesta`. Las respuestas solo dicen lo que el sistema ya hace; nunca horarios, pesos, objetos prohibidos ni formas de pago que el sistema no conoce. *(Versión 1.5)* Excepción: el horario de `horario` (RN-13), que el dueño fijó en 8:00 a 20:00 mientras no haya configuración.
 - **RN-02.** La IA recibe la lista de `id`, preguntas y ejemplos, y devuelve en `pregunta_frecuente` el `id` que corresponde al mensaje, o vacío. Un `id` que no existe en el archivo se ignora (spec 031, RN-23).
 - **RN-03.** Si el mensaje trae una pregunta frecuente, el bot contesta su respuesta con las variables de la flotilla. Una variable sin valor (por ejemplo, la flotilla sin teléfono) usa el texto de contacto de spec 031 (`contacto_sin_telefono`).
 - **RN-04.** Si había un pedido a medias, después de la respuesta el bot retoma la pregunta pendiente en el mismo mensaje. Si no lo había, termina con la pregunta de en qué puede ayudar (spec 031, frase `en_que_ayudo`). Si la IA marca la intención `despedida` (spec 031, RN-77), no hay pregunta de cierre ni recordatorio de botones (RN-08): solo la respuesta, con la reacción antes si la hay.
@@ -94,19 +96,27 @@ texto fijo y aprobado, y retoma el pedido donde iba.
   > • Ves a tu repartidor en el mapa mientras lleva tu envío.
   > • Si vendes por internet, el repartidor le cobra el producto a tu cliente.
 
-  No menciona envíos programados: la respuesta de `agendar` todavía dice "solo lo antes posible" y se contradirían. Sigue sin pregunta al final (RN-04).
+  No menciona envíos programados: la respuesta de `agendar` todavía dice "solo lo antes posible" y se contradirían (*versión 1.5:* `agendar` ya está al día, RN-14; `como_funciona` no cambia). Sigue sin pregunta al final (RN-04).
+- **RN-13.** *(Versión 1.5)* Pregunta nueva `horario`. Ejemplos: "¿qué horarios tienen?", "¿qué horario manejan?", "¿en qué horario puedo pedir?", "¿a qué hora abren?", "¿a qué hora cierran?", "¿trabajan los domingos?", "¿siguen abiertos?". Texto aprobado, sin variables:
+  > Te atendemos de 8 de la mañana a 8 de la noche 🕗 Si quieres, puedes pedir tu envío desde ahora.
+
+  Se contesta igual a cualquier hora y cualquier día; no consulta `horario_atencion` ni bloquea pedidos (D-10). Después aplica RN-04. Las instrucciones de la IA no cambian: basta con la pregunta y sus ejemplos.
+- **RN-14.** *(Versión 1.5)* Nueva respuesta de `agendar`, que se suma a sus ejemplos "¿puedo programar un envío?" y "¿lo pueden recoger mañana temprano?":
+  > Sí 🗓️ Puedes programar tu envío para hoy o para mañana: mientras armamos tu pedido, dime a qué hora lo necesitas, por ejemplo "mañana a las 4 de la tarde". Necesito al menos media hora de anticipación. Para otro día, comunícate con la flotilla al {telefono_flotilla}.
+
+  Solo dice lo que valida spec 031, RN-67 (hoy o mañana, 30 minutos mínimo). No menciona el horario: si la hora queda fuera de `horario_atencion`, el bot ya lo dice al validar.
 
 ## 7. Cambios en archivos
 
 | Archivo | Cambio |
 |---|---|
-| `resources/whatsapp/preguntas-frecuentes.json` | Ya existe (2026-12-14). *(Versión 1.2)* 17 preguntas: se agrega `como_funciona` y se quita "¿cómo funciona?" de los ejemplos de `como_pedir`. *(Versión 1.3)* `como_funciona` suma ejemplos de "información" y las ventajas; `donde_va_mi_envio` suma "información de mi envío" |
+| `resources/whatsapp/preguntas-frecuentes.json` | Ya existe (2026-12-14). *(Versión 1.2)* 17 preguntas: se agrega `como_funciona` y se quita "¿cómo funciona?" de los ejemplos de `como_pedir`. *(Versión 1.3)* `como_funciona` suma ejemplos de "información" y las ventajas; `donde_va_mi_envio` suma "información de mi envío". *(Versión 1.5)* 18 preguntas: se agrega `horario` (RN-13) y cambia la respuesta de `agendar`, con dos ejemplos más (RN-14) |
 | `App\Services\Whatsapp\PreguntasFrecuentes` (nuevo) | Lee el archivo, da la lista para la IA y arma la respuesta con las variables |
 | `ExtraccionPedido` | Campo `pregunta_frecuente` e intención `pregunta_no_frecuente` |
 | `ExtractorPedidoIA` | Manda la lista de preguntas en la llamada. *(Versión 1.3)* Regla: "info" o "información" sola es `como_funciona` |
 | `ConversacionWhatsappService` | Contesta, retoma el pedido y da el precio real (RN-03 a RN-08) |
 | `FrasesBot` | Frase `sin_informacion` para RN-07 |
-| `specs/tenant/031-pedidos-por-whatsapp.md` | D24 y la intención nueva |
+| `specs/tenant/031-pedidos-por-whatsapp.md` | D24 y la intención nueva. *(Versión 1.5)* Nota en D26: la respuesta de `agendar` ya invita a programar |
 
 ## 8. Criterios de aceptación
 
@@ -120,12 +130,14 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 8. *(Versión 1.2)* "¿Cómo funciona Moto Panda?" recibe la respuesta de `como_funciona` con el nombre de la flotilla, no la de `como_pedir`.
 9. *(Versión 1.3)* "Información por favor" o "Inf" recibe la respuesta de `como_funciona` con los pasos, las ventajas y el nombre de la flotilla, más la pregunta de cierre; no "no tengo esa información" ni solo el saludo.
 10. "¿Cuánto cuesta? Luego te escribo" recibe la respuesta de `precio` sin la pregunta de cierre.
+11. *(Versión 1.5)* "¿Qué horarios tienen?" recibe el texto de `horario` (8 de la mañana a 8 de la noche) y la pregunta de cierre, a cualquier hora; si después manda los datos de un pedido a las 21:00, el bot lo toma como siempre.
+12. *(Versión 1.5)* "¿Me lo pueden recoger mañana?" recibe la respuesta nueva de `agendar` con el teléfono de la flotilla; ya no dice "solo lo antes posible".
 
 ## 9. Pruebas automáticas
 
 En `tests/Feature/WhatsappAsistenteTest.php`, con la IA simulada: los criterios 1 a 6, más que el
 archivo real carga, no tiene `id` repetidos y todas sus variables existen. *(Versión 1.2)* Prueba de que
-`como_funciona` existe y se arma con el nombre de la flotilla. *(Versión 1.3)* Prueba de que "Información por favor" recibe los pasos y las ventajas.
+`como_funciona` existe y se arma con el nombre de la flotilla. *(Versión 1.3)* Prueba de que "Información por favor" recibe los pasos y las ventajas. *(Versión 1.5)* Criterios 11 y 12.
 
 ## 10. Plan de implementación
 
@@ -138,6 +150,7 @@ archivo real carga, no tiene `id` repetidos y todas sus variables existen. *(Ver
 
 - **La IA elige una pregunta equivocada.** El cliente recibe una respuesta que no pidió. Los ejemplos de cada pregunta lo reducen; si pasa seguido, se agregan ejemplos.
 - **El archivo crece mucho.** Cada pregunta agrega texto a cada llamada a la IA. Con 17 preguntas es poco; arriba de 50 habría que revisarlo.
+- *(Versión 1.5)* **Dos horarios distintos.** `horario` dice 8:00 a 20:00 para todos, pero los programados se validan contra `horario_atencion` de cada flotilla (spec 031, RN-67). Si una flotilla configura otro horario, el bot diría dos cosas distintas. Se resuelve cuando `horario` lea la configuración (D-10).
 
 ## 12. Adiciones técnicas aprobadas
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "actualizado": "2026-12-15",
+  "actualizado": "2026-12-16",
   "descripcion": "Respuestas a las preguntas frecuentes de los clientes por WhatsApp (spec tenant/031). Solo dicen lo que el sistema ya hace. Las variables entre llaves se llenan con los datos de cada flotilla, igual que en FrasesBot.",
   "variables": {
     "nombre_flotilla": "Nombre comercial de la flotilla",
@@ -53,8 +53,14 @@
     {
       "id": "agendar",
       "pregunta": "¿Puedo agendar un envío para más tarde?",
-      "ejemplos": ["¿me lo pueden recoger mañana?", "¿lo pueden llevar a las 5?"],
-      "respuesta": "Por WhatsApp por ahora solo tomamos envíos para lo antes posible. Si necesitas una hora específica, comunícate con la flotilla al {telefono_flotilla}."
+      "ejemplos": ["¿me lo pueden recoger mañana?", "¿lo pueden llevar a las 5?", "¿puedo programar un envío?", "¿lo pueden recoger mañana temprano?"],
+      "respuesta": "Sí 🗓️ Puedes programar tu envío para hoy o para mañana: mientras armamos tu pedido, dime a qué hora lo necesitas, por ejemplo \"mañana a las 4 de la tarde\". Necesito al menos media hora de anticipación. Para otro día, comunícate con la flotilla al {telefono_flotilla}."
+    },
+    {
+      "id": "horario",
+      "pregunta": "¿Qué horario tienen?",
+      "ejemplos": ["¿qué horarios tienen?", "¿qué horario manejan?", "¿en qué horario puedo pedir?", "¿a qué hora abren?", "¿a qué hora cierran?", "¿trabajan los domingos?", "¿siguen abiertos?"],
+      "respuesta": "Te atendemos de 8 de la mañana a 8 de la noche 🕗 Si quieres, puedes pedir tu envío desde ahora."
     },
     {
       "id": "cobertura",
