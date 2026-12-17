@@ -9,6 +9,7 @@ use App\Models\Tenant\Cliente;
 use App\Models\Tenant\DireccionCliente;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\Promocion;
+use App\Models\Tenant\WhatsappBajaReceptor;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
@@ -142,6 +143,13 @@ class ConversacionWhatsappService
 
         if ($palabra !== null) {
             $cliente?->cambiarAvisosWhatsapp($palabra === 'ALTA', 'Cliente por WhatsApp ('.$palabra.')');
+
+            // spec tenant/031, RN-85: también deja de recibir (o vuelve a recibir) el aviso a quien recibe.
+            $diez = TelefonoMexicano::diezDigitos((string) $conversacion->telefono);
+
+            if ($diez !== null) {
+                WhatsappBajaReceptor::cambiar($diez, $palabra === 'ALTA');
+            }
 
             return $this->texto($palabra === 'ALTA' ? 'alta' : 'baja');
         }

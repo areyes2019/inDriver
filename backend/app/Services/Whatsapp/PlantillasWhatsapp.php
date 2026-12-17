@@ -32,6 +32,9 @@ final class PlantillasWhatsapp
     /** Al receptor, para que acepte pagar el adicional (§9, plantilla 4). */
     public const CAMBIO_RUTA_RECEPTOR = 'cambio_ruta_receptor_v1';
 
+    /** A quien recibe, cuando el envío va en camino (spec tenant/031, D30 y RN-84). */
+    public const RECIBE_EN_CAMINO = 'recibe_en_camino_v1';
+
     /**
      * nombre => [texto con {{n}}, ejemplo de cada variable, y los botones de respuesta rápida si los
      * lleva]. Meta exige un ejemplo por variable. Los botones se mandan con un `payload` propio de
@@ -47,6 +50,10 @@ final class PlantillasWhatsapp
         self::ENTREGADO => [
             'texto' => 'Hola {{1}}, tu envío {{2}} ya fue entregado.',
             'ejemplo' => ['Abdias', 'PED-000012'],
+        ],
+        self::RECIBE_EN_CAMINO => [
+            'texto' => "Hola {{1}}, {{2}} te manda un paquete con {{3}}. {{4}} ya va en camino a entregártelo. Folio {{5}}.\n\nSi no quieres estos avisos, responde BAJA.",
+            'ejemplo' => ['Ana', 'Café Luna', 'Moto Panda', 'Juan', 'PED-000012'],
         ],
         self::CAMBIO_RUTA_AUTORIZAR => [
             'texto' => "*Solicitud de cambio de ruta*\n\n🐼 Tu envío {{1}} tiene un cambio: {{2}}.\n\nNueva distancia: {{3}}.\n*Tarifa: {{4}}.*\n\n¿Autorizas el cambio? Tienes 5 minutos para responder.",

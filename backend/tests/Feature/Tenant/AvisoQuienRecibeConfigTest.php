@@ -1,0 +1,78 @@
+<?php
+
+use App\Models\Tenant;
+use App\Models\Tenant\Auditoria;
+use App\Models\Tenant\ConfiguracionTenant;
+use App\Models\Tenant\Despachador;
+use App\Models\Tenant\Usuario;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+
+uses(RefreshDatabase::class);
+
+// spec tenant/031, D30 y RN-82: el interruptor del aviso a quien recibe.
+
+beforeEach(function () {
+    $this->withHeader('Referer', 'http://localhost:5173')
+        ->withoutMiddleware(ValidateCsrfToken::class);
+
+    gc_collect_cycles();
+    foreach (glob(database_path('delivery_tenant_*')) as $file) {
+        File::delete($file);
+    }
+
+    $this->tenant = Tenant::create([
+        'nombre_comercial' => 'Café Luna',
+        'razon_social' => 'Café Luna SA de CV',
+        'slug' => 'cafe-luna',
+        'estado' => 'Activo',
+    ]);
+
+    tenancy()->initialize($this->tenant);
+    $this->admin = Usuario::create([
+        'nombre' => 'Laura', 'apellido_paterno' => 'Torres', 'email' => 'laura@cafeluna.com',
+        'password' => bcrypt('Password123!'), 'rol' => 'AdminCliente', 'estado' => 'Activo',
+    ]);
+    $this->despachador = Usuario::create([
+        'nombre' => 'Ana', 'apellido_paterno' => 'Gómez', 'email' => 'ana@cafeluna.com',
+        'password' => bcrypt('Password123!'), 'rol' => 'Despachador', 'estado' => 'Activo',
+    ]);
+    Despachador::create(['id_usuario' => $this->despachador->id_usuario, 'estado' => 'Activo']);
+    tenancy()->end();
+});
+
+afterEach(function () {
+    tenancy()->end();
+    DB::purge('tenant');
+    gc_collect_cycles();
+
+    foreach (glob(database_path('delivery_tenant_*')) as $file) {
+        File::delete($file);
+    }
+});
+
+it('llega apagado y solo el AdminCliente lo prende', function () {
+    $this->actingAs($this->admin, 'usuario')
+        ->getJson('/api/v1/t/cafe-luna/configuracion')
+        ->assertOk()
+        ->assertJsonPath('avisar_quien_recibe', 'No');
+
+    $this->actingAs($this->despachador, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/avisar-quien-recibe', ['avisar_quien_recibe' => 'Si'])
+        ->assertForbidden();
+
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/avisar-quien-recibe', ['avisar_quien_recibe' => 'Quizá'])
+        ->assertUnprocessable();
+
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/avisar-quien-recibe', ['avisar_quien_recibe' => 'Si'])
+        ->assertOk()
+        ->assertJsonPath('avisar_quien_recibe', 'Si');
+
+    tenancy()->initialize($this->tenant);
+    expect(ConfiguracionTenant::avisarQuienRecibe())->toBeTrue()
+        ->and(Auditoria::where('descripcion', 'Se prendió el aviso por WhatsApp a quien recibe')->exists())->toBeTrue();
+});

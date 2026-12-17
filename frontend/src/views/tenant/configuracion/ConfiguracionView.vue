@@ -11,6 +11,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiConfirmDialog from '@/components/ui/UiConfirmDialog.vue'
 import AppClientesConfig from '@/components/tenant/AppClientesConfig.vue'
+import AvisoQuienRecibeConfig from '@/components/tenant/AvisoQuienRecibeConfig.vue'
 import CodigoRegistroConfig from '@/components/tenant/CodigoRegistroConfig.vue'
 import CambiarPasswordForm from '@/components/tenant/CambiarPasswordForm.vue'
 import mapService from '@/services/maps/MapService'
@@ -36,13 +37,14 @@ function puntosCiudadesTenant() {
   }))
 }
 
-type Pestana = 'tarifas' | 'comision' | 'zonas' | 'app' | 'repartidores' | 'cuenta'
+type Pestana = 'tarifas' | 'comision' | 'zonas' | 'app' | 'whatsapp' | 'repartidores' | 'cuenta'
 const pestanaActiva = ref<Pestana>('tarifas')
 const pestanas: Array<{ id: Pestana; label: string }> = [
   { id: 'tarifas', label: 'Tarifas' },
   { id: 'comision', label: 'Comisión / Prepago' },
   { id: 'zonas', label: 'Zonas de cobertura' },
   { id: 'app', label: 'App de clientes' },
+  { id: 'whatsapp', label: 'WhatsApp' },
   { id: 'repartidores', label: 'Registro de repartidores' },
   { id: 'cuenta', label: 'Mi cuenta' },
 ]
@@ -75,6 +77,8 @@ const ayudaNocturna = computed(() =>
 const saldoTenant = ref<number | null>(null)
 // spec tenant/035, D17.
 const appClientes = ref(false)
+// spec tenant/031, D30.
+const avisarQuienRecibe = ref(false)
 // spec tenant/035, RN-60 y RN-61: `null` si la flotilla usa los de MotoPanda.
 const appLogoUrl = ref<string | null>(null)
 const appBannerUrl = ref<string | null>(null)
@@ -107,6 +111,7 @@ async function fetchConfiguracion() {
     valorOriginalUsarDespachadores.value = form.usar_despachadores
     saldoTenant.value = data.saldo_viajes_tenant ?? null
     appClientes.value = data.app_clientes === 'Si'
+    avisarQuienRecibe.value = data.avisar_quien_recibe === 'Si'
     appLogoUrl.value = data.app_logo_url ?? null
     appBannerUrl.value = data.app_banner_url ?? null
   } catch {
@@ -147,7 +152,8 @@ async function guardarConfiguracion() {
     valorOriginalUsarDespachadores.value = data.usar_despachadores ?? form.usar_despachadores
     // El menú lateral y las rutas leen este dato de la sesión: sin esto, "Despachadores" y
     // "Panel" no cambiaban hasta recargar la página (spec tenant/011).
-    if (tenantAuth.usuario) tenantAuth.usuario.usar_despachadores = valorOriginalUsarDespachadores.value
+    if (tenantAuth.usuario)
+      tenantAuth.usuario.usar_despachadores = valorOriginalUsarDespachadores.value
     successConfig.value = 'Configuración guardada correctamente.'
   } catch (err) {
     if (axios.isAxiosError(err) && err.response?.status === 422) {
@@ -479,55 +485,69 @@ onBeforeUnmount(() => {
 
             <template v-if="form.tarifa_nocturna_activa">
               <div class="grid grid-cols-2 gap-3">
-            <label class="block">
-              <span class="mb-1 block text-sm font-medium text-heading">Desde</span>
-              <input
-                v-model="form.tarifa_nocturna_desde"
-                type="time"
-                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
-              />
-              <span v-if="fieldErrors.tarifa_nocturna_desde" class="mt-1 block text-sm text-red-600">
-                {{ fieldErrors.tarifa_nocturna_desde }}
-              </span>
-            </label>
-            <label class="block">
-              <span class="mb-1 block text-sm font-medium text-heading">Hasta</span>
-              <input
-                v-model="form.tarifa_nocturna_hasta"
-                type="time"
-                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
-              />
-              <span v-if="fieldErrors.tarifa_nocturna_hasta" class="mt-1 block text-sm text-red-600">
-                {{ fieldErrors.tarifa_nocturna_hasta }}
-              </span>
-            </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm font-medium text-heading">Desde</span>
+                  <input
+                    v-model="form.tarifa_nocturna_desde"
+                    type="time"
+                    class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+                  />
+                  <span
+                    v-if="fieldErrors.tarifa_nocturna_desde"
+                    class="mt-1 block text-sm text-red-600"
+                  >
+                    {{ fieldErrors.tarifa_nocturna_desde }}
+                  </span>
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm font-medium text-heading">Hasta</span>
+                  <input
+                    v-model="form.tarifa_nocturna_hasta"
+                    type="time"
+                    class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+                  />
+                  <span
+                    v-if="fieldErrors.tarifa_nocturna_hasta"
+                    class="mt-1 block text-sm text-red-600"
+                  >
+                    {{ fieldErrors.tarifa_nocturna_hasta }}
+                  </span>
+                </label>
               </div>
-            <label class="block">
-              <span class="mb-1 block text-sm font-medium text-heading">Banderazo nocturno</span>
-              <input
-                v-model="form.tarifa_nocturna_banderazo"
-                type="number"
-                step="0.01"
-                min="0"
-                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
-              />
-              <span v-if="fieldErrors.tarifa_nocturna_banderazo" class="mt-1 block text-sm text-red-600">
-                {{ fieldErrors.tarifa_nocturna_banderazo }}
-              </span>
-            </label>
-            <label class="block">
-              <span class="mb-1 block text-sm font-medium text-heading">Kilómetro adicional nocturno</span>
-              <input
-                v-model="form.tarifa_nocturna_km_adicional"
-                type="number"
-                step="0.01"
-                min="0"
-                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
-              />
-              <span v-if="fieldErrors.tarifa_nocturna_km_adicional" class="mt-1 block text-sm text-red-600">
-                {{ fieldErrors.tarifa_nocturna_km_adicional }}
-              </span>
-            </label>
+              <label class="block">
+                <span class="mb-1 block text-sm font-medium text-heading">Banderazo nocturno</span>
+                <input
+                  v-model="form.tarifa_nocturna_banderazo"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+                />
+                <span
+                  v-if="fieldErrors.tarifa_nocturna_banderazo"
+                  class="mt-1 block text-sm text-red-600"
+                >
+                  {{ fieldErrors.tarifa_nocturna_banderazo }}
+                </span>
+              </label>
+              <label class="block">
+                <span class="mb-1 block text-sm font-medium text-heading"
+                  >Kilómetro adicional nocturno</span
+                >
+                <input
+                  v-model="form.tarifa_nocturna_km_adicional"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+                />
+                <span
+                  v-if="fieldErrors.tarifa_nocturna_km_adicional"
+                  class="mt-1 block text-sm text-red-600"
+                >
+                  {{ fieldErrors.tarifa_nocturna_km_adicional }}
+                </span>
+              </label>
               <p class="text-sm text-body">{{ ayudaNocturna }}</p>
             </template>
           </fieldset>
@@ -832,6 +852,12 @@ onBeforeUnmount(() => {
           v-model="appClientes"
           v-model:logo-url="appLogoUrl"
           v-model:banner-url="appBannerUrl"
+          :slug="slug"
+        />
+
+        <AvisoQuienRecibeConfig
+          v-else-if="pestanaActiva === 'whatsapp'"
+          v-model="avisarQuienRecibe"
           :slug="slug"
         />
 

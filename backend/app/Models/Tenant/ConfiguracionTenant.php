@@ -88,6 +88,17 @@ class ConfiguracionTenant extends Model
      */
     public const MODIFICAR_RUTA = 'modificar_ruta_activa';
 
+    /**
+     * Aviso por WhatsApp a quien recibe cuando el envío va en camino (spec tenant/031, D30 y RN-82):
+     * `No` o `Si`. Sin fijar, `No`. Lo cambia el administrador de la flotilla.
+     */
+    public const AVISAR_QUIEN_RECIBE = 'avisar_quien_recibe';
+
+    public static function avisarQuienRecibe(): bool
+    {
+        return static::obtener(self::AVISAR_QUIEN_RECIBE, 'No') === 'Si';
+    }
+
     public static function modificarRutaActiva(): bool
     {
         return static::obtener(self::MODIFICAR_RUTA, 'No') === 'Si';

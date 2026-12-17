@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
-| Versión | 1.6 |
-| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80) |
+| Versión | 1.7 |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80); 1.7 del 2026-12-17: D30, aviso por WhatsApp a quien recibe (RN-81 a RN-89) |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -78,6 +78,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D27 | Promociones (2026-12-15, versión 1.4): el cliente escribe un código de envío gratis ("PANDA04") y sus envíos siguientes salen en $0 hasta gastar los de la promoción. El servidor reconoce el código por texto exacto antes de la IA; la IA nunca decide si hay código ni toca el precio. `importe_envio` sigue guardando la tarifa normal; lo gratis vive en la promoción. Detalle en spec tenant/044 |
 | D28 | Despedida (2026-12-15): cuando el cliente se despide o deja el envío para después ("cuando lo ocupe lo pido", "suerte"), el bot solo se despide, sin volver a la pregunta del pedido. Antes la charla siempre terminaba con la pregunta pendiente (RN-62) y el bot sonaba insistente: "Aquí estamos cuando lo necesites… ¿Qué vamos a enviar?". La IA lo distingue con una intención propia en la misma llamada, sin costo extra (RN-77) |
 | D29 | Tarifa nocturna (2026-12-15, versión 1.6): si la flotilla la tiene encendida, el bot cotiza con ella según la hora del envío y lo dice en el resumen. Un precio cotizado se respeta 5 minutos aunque cambie el horario; después, si cambió, se vuelve a cotizar. Detalle en spec tenant/045 |
+| D30 | Aviso a quien recibe (2026-12-17, versión 1.7): cuando el envío pasa a "en camino", la flotilla le escribe a quien recibe con una plantilla de utilidad de Meta: quién le manda el paquete, el repartidor y el folio, y cómo darse de baja. Vale para envíos del Panel, de WhatsApp y de la app. Solo con el interruptor de la flotilla encendido, que llega apagado. Se aparta de la spec 043 (D-07), que había elegido no escribirle a nadie que no le escribió: ahora la flotilla lo decide, sabiendo que Meta cobra cada aviso y que quien recibe no dio permiso (por eso siempre puede escribir BAJA). Se eligió "en camino" sobre "repartidor asignado" porque antes de que el repartidor traiga el paquete no hay nada que esperar |
 
 ## 4. Reglas del dinero
 
@@ -279,6 +280,19 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 - En la ficha del cliente, la casilla solo se envía si alguien la cambia, para que editar otro dato no registre un permiso que nadie decidió.
 - "STOP" también funciona como "BAJA".
 
+### Aviso a quien recibe (versión 1.7, D30)
+
+- **RN-81.** Cuando un envío pasa a `EN_CAMINO`, se avisa a quien recibe (`telefono_solicitante`; el nombre interno engaña, spec 046) con la plantilla de utilidad `recibe_en_camino_v1`. Vale para cualquier origen: Panel, WhatsApp y app de clientes. Es el único momento que se le avisa.
+- **RN-82.** Solo si la flotilla tiene encendido el interruptor **"Avisar por WhatsApp a quien recibe"** (Configuración, pestaña **WhatsApp**; lo cambia el administrador de la flotilla con `PUT /configuracion/avisar-quien-recibe`, que queda en la auditoría). Llega apagado en todas las flotillas.
+- **RN-83.** No se manda, y queda en la bitácora como omitido con su motivo, cuando: la flotilla no tiene número de WhatsApp conectado; el teléfono de quien recibe no da 10 dígitos (`TelefonoMexicano::diezDigitos`); es el mismo teléfono que el del cliente, el del solicitante ocasional (`telefono_contratante`) o el de quien pidió por WhatsApp o la app, porque esa persona ya recibe sus avisos; o ese teléfono está dado de baja (RN-85).
+- **RN-84.** La plantilla dice quién manda el paquete, la flotilla, el repartidor y el folio, y termina con "Si no quieres estos avisos, responde BAJA". Variables, en orden: nombre de quien recibe, quién envía, nombre de la flotilla, nombre del repartidor, folio. Quién envía es el nombre del cliente; si no hay cliente, el del solicitante ocasional; si tampoco, el nombre de la flotilla. Si falta el nombre de quien recibe, va "👋", porque Meta no acepta variables vacías. Ejemplo: *"Hola Ana, Café Luna te manda un paquete con Moto Panda. Juan ya va en camino a entregártelo. Folio 1520. Si no quieres estos avisos, responde BAJA."* No lleva el enlace de seguimiento de la spec 043.
+- **RN-85.** Un "BAJA" (o "STOP") de un teléfono lo agrega a la lista de bajas de avisos a quien recibe de esa flotilla, además de lo que ya hace RN-51 si ese teléfono es un cliente. "ALTA" lo quita de la lista. El bot confirma con las frases de siempre.
+- **RN-86.** El aviso se registra en `whatsapp_avisos` con el momento `receptor_en_camino`, distinto de los momentos de quien manda, para que no se estorben y no se repita aunque el envío vuelva a pasar por "en camino" (por ejemplo, tras cambiar de repartidor). La tabla no cambia.
+- **RN-87.** Sale de la cola `whatsapp` como los demás avisos (RN-52). Si Meta lo rechaza (por ejemplo, el número no usa WhatsApp), queda como fallido en la bitácora y el envío sigue igual.
+- **RN-88.** El aviso queda en la conversación de ese teléfono si ya existe. Si no existe, no se crea: WhatsApp identifica a cada persona con un número propio que no siempre es el teléfono (por ejemplo `521…` contra `52…`), y crearla con el teléfono podría duplicar la conversación cuando conteste. Si contesta, su conversación se crea sola, como la de cualquiera que escribe. Como los demás avisos, no cuenta como respuesta ni como última pregunta para la IA. Si quien recibe contesta, lo atiende el bot como a cualquier persona que escribe.
+- **RN-89.** Costo: Meta cobra cada plantilla de utilidad que sale fuera de una conversación abierta. Se manda siempre como plantilla, aunque quien recibe tenga abierta la ventana de 24 horas, para que el texto sea siempre el aprobado.
+- Componentes: `PlantillasWhatsapp` (plantilla `recibe_en_camino_v1`, que también da de alta `whatsapp:crear-plantillas`), `AvisarEstadoPedido` (momento nuevo), tabla nueva `whatsapp_bajas_receptor` en la base del tenant (teléfono de 10 dígitos único, fecha), el campo del interruptor en la configuración de la flotilla con su casilla en `ConfiguracionView.vue`, y el manejo de BAJA/ALTA en `ConversacionWhatsappService`.
+
 ### Bandeja (etapa 7b)
 
 - **RN-54.** La bandeja la ven el administrador de la flotilla y los despachadores. Está en dos lugares con el mismo contenido: la pantalla "Conversaciones" y, dentro del Panel, el panel de chat que se abre con la pestaña de WhatsApp de la derecha, debajo de la de la flotilla (spec 032, paso 3). Así el despachador tiene el chat a la vista sin dejar el mapa.
@@ -431,6 +445,12 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 20. *(1.3)* "En la tarde" hace que el bot pregunte la hora exacta.
 21. *(1.3)* El resumen y la respuesta con el folio dicen para cuándo quedó el envío.
 22. *(1.4)* "Tengo el código panda 04" activa la promoción; el resumen dice `~$45~ $0`; el pedido se crea con `importe_envio = 45` y un envío gratis apartado. El resto de criterios en spec 044, §12.
+23. *(1.7)* Con el interruptor encendido, un envío del Panel, de WhatsApp o de la app que pasa a "en camino" manda `recibe_en_camino_v1` al teléfono de quien recibe con su nombre, quién envía, la flotilla, el repartidor y el folio.
+24. *(1.7)* Con el interruptor apagado no se manda nada; ninguna flotilla lo tiene encendido después de desplegar.
+25. *(1.7)* Si quien recibe tiene el mismo teléfono que quien pidió, el aviso no sale y la bitácora dice por qué.
+26. *(1.7)* Un teléfono que escribió BAJA no vuelve a recibir el aviso en ningún envío de esa flotilla; después de "ALTA" sí.
+27. *(1.7)* Un envío que vuelve a "en camino" no repite el aviso, y los avisos de quien manda siguen saliendo igual que antes.
+28. *(1.7)* Con la plantilla sin aprobar, el aviso no sale y queda en la bitácora.
 
 ## 11. Pendientes del usuario
 

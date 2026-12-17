@@ -4,9 +4,11 @@ use App\Jobs\AvisarEstadoPedido;
 use App\Jobs\ProcesarMensajeWhatsapp;
 use App\Models\Tenant;
 use App\Models\Tenant\Cliente;
+use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoSeguimiento;
 use App\Models\Tenant\WhatsappAviso;
+use App\Models\Tenant\WhatsappBajaReceptor;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
@@ -250,9 +252,11 @@ it('un aviso no cuenta como respuesta a lo que escribió el cliente', function (
 
 it('crea las plantillas que faltan, guarda la cuenta y muestra su estado', function () {
     $aprobada = fn (string $nombre) => ['name' => $nombre, 'status' => 'APPROVED', 'language' => 'es_MX'];
+    // La de quien recibe (spec tenant/031, D30) también ya existe.
     // Las de cambio de ruta (spec tenant/046) ya existen salvo la de autorizar.
     $yaExistentes = [
         $aprobada(PlantillasWhatsapp::ASIGNADO),
+        $aprobada(PlantillasWhatsapp::RECIBE_EN_CAMINO),
         $aprobada(PlantillasWhatsapp::CAMBIO_RUTA_OPCIONES),
         $aprobada(PlantillasWhatsapp::CAMBIO_RUTA_OPCIONES_SIN_RECEPTOR),
         $aprobada(PlantillasWhatsapp::CAMBIO_RUTA_RECEPTOR),
@@ -274,6 +278,7 @@ it('crea las plantillas que faltan, guarda la cuenta y muestra su estado', funct
         ->expectsTable(['Plantilla', 'Estado en Meta'], [
             [PlantillasWhatsapp::ASIGNADO, 'APPROVED'],
             [PlantillasWhatsapp::ENTREGADO, 'PENDING'],
+            [PlantillasWhatsapp::RECIBE_EN_CAMINO, 'APPROVED'],
             [PlantillasWhatsapp::CAMBIO_RUTA_AUTORIZAR, 'PENDING'],
             [PlantillasWhatsapp::CAMBIO_RUTA_OPCIONES, 'APPROVED'],
             [PlantillasWhatsapp::CAMBIO_RUTA_OPCIONES_SIN_RECEPTOR, 'APPROVED'],
@@ -296,4 +301,100 @@ it('crea las plantillas que faltan, guarda la cuenta y muestra su estado', funct
         ]]);
 
     expect(WhatsappNumero::sole()->waba_id)->toBe('WABA-1');
+});
+
+// spec tenant/031, D30 y RN-81 a RN-88: aviso a quien recibe cuando el envío va en camino.
+
+function encenderAvisoQuienRecibe(): void
+{
+    ConfiguracionTenant::establecer(ConfiguracionTenant::AVISAR_QUIEN_RECIBE, 'Si');
+}
+
+function avisoAQuienRecibe(): ?WhatsappAviso
+{
+    return WhatsappAviso::where('momento', AvisarEstadoPedido::MOMENTO_RECEPTOR)->first();
+}
+
+it('con el interruptor apagado no le escribe a quien recibe', function () {
+    Http::fake();
+    $pedido = pedidoDePrueba();
+
+    avisar($pedido, 'EN_CAMINO');
+
+    Http::assertNothingSent();
+    expect(avisoAQuienRecibe())->toBeNull();
+});
+
+it('avisa a quien recibe un envío del Panel que va en camino, una sola vez', function () {
+    fingirMetaParaAvisos();
+    encenderAvisoQuienRecibe();
+    $cliente = Cliente::create(['nombre' => 'Café Luna', 'telefono' => '4619998877', 'estado' => 'Activo']);
+    $pedido = pedidoDePrueba(['id_cliente' => $cliente->id_cliente, 'nombre_solicitante' => 'Ana', 'telefono_solicitante' => '461 123 4567']);
+    $conversacion = WhatsappConversacion::create(['usuario_whatsapp' => 'MX.ANA', 'telefono' => '5214611234567']);
+
+    avisar($pedido, 'TOMADO');
+    avisar($pedido, 'EN_CAMINO');
+    avisar($pedido, 'EN_CAMINO');
+
+    // Al cliente no se le avisa (no aceptó avisos); a quien recibe, una vez.
+    Http::assertSentCount(1);
+    Http::assertSent(fn (PeticionHttp $p) => $p['to'] === '524611234567'
+        && $p['template']['name'] === PlantillasWhatsapp::RECIBE_EN_CAMINO
+        && array_column($p['template']['components'][0]['parameters'], 'text') === ['Ana', 'Café Luna', 'Moto Uno', 'Tu repartidor', 'PED-000012']);
+    expect(avisoAQuienRecibe()->estado)->toBe(WhatsappAviso::ENVIADO)
+        ->and($conversacion->mensajes()->sole()->texto)->toContain('Café Luna te manda un paquete con Moto Uno');
+});
+
+it('avisa a quien recibe un envío de WhatsApp sin estorbar el aviso de quien lo pidió', function () {
+    fingirMetaParaAvisos();
+    encenderAvisoQuienRecibe();
+    $pedido = pedidoDeWhatsapp();
+
+    avisar($pedido, 'EN_CAMINO');
+
+    Http::assertSentCount(2);
+    Http::assertSent(fn (PeticionHttp $p) => $p['to'] === '524611234567' && $p['template']['name'] === PlantillasWhatsapp::RECIBE_EN_CAMINO);
+    expect(WhatsappAviso::pluck('momento')->sort()->values()->all())->toBe(['en_camino', AvisarEstadoPedido::MOMENTO_RECEPTOR]);
+});
+
+it('no avisa a quien recibe si es quien pidió el envío o si pidió BAJA', function (string $caso) {
+    Http::fake();
+    encenderAvisoQuienRecibe();
+    $cambios = match ($caso) {
+        'cliente' => ['id_cliente' => Cliente::create(['nombre' => 'Alan', 'telefono' => '+52 461 123 4567', 'estado' => 'Activo'])->id_cliente],
+        'contratante' => ['telefono_contratante' => '4611234567'],
+        'baja' => [],
+        'sin 10 dígitos' => ['telefono_solicitante' => '12345'],
+    };
+
+    if ($caso === 'baja') {
+        WhatsappBajaReceptor::cambiar('4611234567', false);
+    }
+
+    avisar(pedidoDePrueba($cambios), 'EN_CAMINO');
+
+    Http::assertNothingSent();
+    expect(avisoAQuienRecibe()->estado)->toBe(WhatsappAviso::OMITIDO)
+        ->and(avisoAQuienRecibe()->motivo)->toBe(match ($caso) {
+            'baja' => 'Quien recibe pidió BAJA',
+            'sin 10 dígitos' => 'El teléfono de quien recibe no tiene 10 dígitos',
+            default => 'Quien recibe es quien pidió el envío',
+        });
+})->with(['cliente', 'contratante', 'baja', 'sin 10 dígitos']);
+
+it('BAJA de quien recibe lo saca de los avisos y ALTA lo regresa', function () {
+    $conversacion = WhatsappConversacion::create(['usuario_whatsapp' => 'MX.ANA', 'telefono' => '5214611234567']);
+    $escribir = function (string $texto) use ($conversacion): void {
+        $mensaje = WhatsappMensaje::create([
+            'id_conversacion' => $conversacion->id_conversacion, 'wamid' => 'wamid.'.uniqid(), 'direccion' => WhatsappMensaje::ENTRANTE,
+            'tipo' => 'text', 'texto' => $texto, 'enviado_en' => now(),
+        ]);
+        app(ConversacionWhatsappService::class)->atender($conversacion->fresh(), collect([$mensaje]), null);
+    };
+
+    $escribir('BAJA');
+    expect(WhatsappBajaReceptor::dadoDeBaja('4611234567'))->toBeTrue();
+
+    $escribir('alta');
+    expect(WhatsappBajaReceptor::dadoDeBaja('4611234567'))->toBeFalse();
 });

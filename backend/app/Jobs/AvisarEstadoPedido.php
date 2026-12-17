@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Models\Tenant as TenantModel;
+use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\WhatsappAviso;
+use App\Models\Tenant\WhatsappBajaReceptor;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
@@ -53,6 +55,9 @@ class AvisarEstadoPedido implements ShouldQueue
 
     private const VENTANA_HORAS = 24;
 
+    /** spec tenant/031, RN-86: el aviso a quien recibe se anota aparte de los de quien manda. */
+    public const MOMENTO_RECEPTOR = 'receptor_en_camino';
+
     public int $tries = 3;
 
     public int $timeout = 30;
@@ -91,17 +96,20 @@ class AvisarEstadoPedido implements ShouldQueue
         // Con el scope puesto: un envío de prueba antiguo no le escribe a nadie.
         $pedido = Pedido::with(['cliente', 'conductor.usuario'])->find($this->idPedido);
 
-        if ($momento === null || $pedido === null || WhatsappAviso::where('id_pedido', $pedido->id_pedido)->where('momento', $momento)->exists()) {
+        if ($momento === null || $pedido === null) {
             return;
         }
 
         $numero = WhatsappNumero::where('id_tenant', $this->tenant->getTenantKey())->where('estado', 'Activo')->oldest('id_numero')->first();
+        $solicitud = WhatsappSolicitud::with('conversacion.cliente')->where('id_pedido', $pedido->id_pedido)->first();
 
-        if ($numero === null) {
-            return;
+        if ($momento === 'en_camino') {
+            $this->avisarAQuienRecibe($cliente, $numero, $pedido, $solicitud);
         }
 
-        $solicitud = WhatsappSolicitud::with('conversacion.cliente')->where('id_pedido', $pedido->id_pedido)->first();
+        if ($numero === null || WhatsappAviso::where('id_pedido', $pedido->id_pedido)->where('momento', $momento)->exists()) {
+            return;
+        }
 
         $solicitud !== null
             ? $this->avisarPedidoDeWhatsapp($cliente, $frases, $numero, $pedido, $solicitud->conversacion, $momento)
@@ -202,6 +210,67 @@ class AvisarEstadoPedido implements ShouldQueue
             $texto = str_replace(['{{1}}', '{{2}}', '{{3}}'], $variables + [2 => ''], PlantillasWhatsapp::PLANTILLAS[$plantilla]['texto']);
             $this->guardarEnConversacion($conversacion, $wamid, $texto);
         }
+    }
+
+    /**
+     * spec tenant/031, D30 y RN-81 a RN-88: plantilla a quien recibe cuando el envío va en camino, de
+     * cualquier origen, solo con el interruptor de la flotilla encendido. Cada omisión se anota con su
+     * motivo para que la bitácora explique por qué no salió.
+     */
+    private function avisarAQuienRecibe(WhatsappClient $cliente, ?WhatsappNumero $numero, Pedido $pedido, ?WhatsappSolicitud $solicitud): void
+    {
+        if (! ConfiguracionTenant::avisarQuienRecibe() || WhatsappAviso::where('id_pedido', $pedido->id_pedido)->where('momento', self::MOMENTO_RECEPTOR)->exists()) {
+            return;
+        }
+
+        $diez = TelefonoMexicano::diezDigitos((string) $pedido->telefono_solicitante);
+        $motivo = match (true) {
+            $numero === null => 'La flotilla no tiene número de WhatsApp conectado',
+            $diez === null => 'El teléfono de quien recibe no tiene 10 dígitos',
+            in_array($diez, $this->telefonosDeQuienPide($pedido, $solicitud), true) => 'Quien recibe es quien pidió el envío',
+            WhatsappBajaReceptor::dadoDeBaja($diez) => 'Quien recibe pidió BAJA',
+            default => null,
+        };
+
+        if ($motivo !== null) {
+            $this->registrar($pedido, self::MOMENTO_RECEPTOR, WhatsappAviso::OMITIDO, $motivo);
+
+            return;
+        }
+
+        $variables = [
+            trim((string) $pedido->nombre_solicitante) ?: '👋',
+            trim((string) ($pedido->cliente?->nombre ?: $pedido->nombre_contratante)) ?: (string) $this->tenant->nombre_comercial,
+            (string) $this->tenant->nombre_comercial,
+            $this->nombreRepartidor($pedido),
+            (string) $pedido->numero_pedido,
+        ];
+
+        $wamid = $this->enviar($pedido, self::MOMENTO_RECEPTOR, fn () => $cliente->enviarPlantilla($numero, TelefonoMexicano::paraWhatsapp($diez), PlantillasWhatsapp::RECIBE_EN_CAMINO, $variables));
+
+        // RN-88: si quien recibe ya escribió alguna vez, el aviso queda en su conversación.
+        $conversacion = WhatsappConversacion::where('telefono', 'like', "%{$diez}")->first();
+
+        if ($wamid !== null && $conversacion !== null) {
+            $texto = str_replace(['{{1}}', '{{2}}', '{{3}}', '{{4}}', '{{5}}'], $variables, PlantillasWhatsapp::PLANTILLAS[PlantillasWhatsapp::RECIBE_EN_CAMINO]['texto']);
+            $this->guardarEnConversacion($conversacion, $wamid, $texto);
+        }
+    }
+
+    /**
+     * RN-83: los teléfonos de quien pidió el envío (cliente, solicitante ocasional o quien escribió
+     * por WhatsApp), en 10 dígitos. Esa persona ya recibe sus propios avisos.
+     *
+     * @return list<string>
+     */
+    private function telefonosDeQuienPide(Pedido $pedido, ?WhatsappSolicitud $solicitud): array
+    {
+        $telefonos = [$pedido->cliente?->telefono, $pedido->telefono_contratante, $solicitud?->conversacion?->telefono];
+
+        return array_values(array_filter(array_map(
+            fn (?string $telefono) => $telefono !== null ? TelefonoMexicano::diezDigitos($telefono) : null,
+            $telefonos,
+        )));
     }
 
     /**

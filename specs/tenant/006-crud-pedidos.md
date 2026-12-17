@@ -1065,7 +1065,7 @@ Cualquier otra combinación responde `422`.
 | NE-09 | Un programado empieza al menos 15 minutos después de ahora (la misma regla que ya tenía editar). |
 | NE-10 | Cliente frecuente con buscador; si el cliente tiene varias direcciones, se elige cuál es la recogida. |
 | NE-12 | *(2026-12-17, tercera versión)* Las búsquedas de direcciones del Panel van en **sesiones de Places**, como en la app de clientes (spec 035, RN-48): las teclas de una búsqueda y la dirección elegida se cobran como una sola sesión. La sesión empieza con la primera búsqueda, termina al elegir una sugerencia y se cierra sola tras 3 minutos sin teclear. Aplica al campo compartido `UiAddressAutocomplete`, así que también a Modificar ruta (spec 046, §7.1). Para quien captura no cambia nada. |
-| NE-11 | *(2026-12-17, segunda versión)* El **Teléfono de quien recibe** es un número mexicano de 10 dígitos, como ya lo exigen la app y WhatsApp. Se aceptan espacios, guiones, paréntesis y +52, 52 o 521 delante; se guarda con solo los 10 dígitos. Aplica al crear, no al editar. |
+| NE-11 | *(2026-12-17, segunda versión)* El **Teléfono de quien recibe** es un número mexicano de 10 dígitos, como ya lo exigen la app y WhatsApp. Se aceptan espacios, guiones, paréntesis y +52, 52 o 521 delante; se guarda con solo los 10 dígitos. Aplica al crear, no al editar. *Nota (2026-12-17, cuarta versión):* ese teléfono también sirve para avisarle por WhatsApp a quien recibe cuando el envío va en camino, si la flotilla lo enciende (spec 031, D30, RN-81 a RN-89). |
 
 ### Ventana
 

@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-043 |
 | Módulo | Pedidos / Canal WhatsApp: seguimiento en el navegador |
-| Versión | 1.3 |
-| Estado | Aprobada el 2026-12-14. Implementada el 2026-12-15 (ver §18). 1.1 del 2026-12-15: RN-20 contesta los pedidos programados (spec 031, D26). 1.2 del 2026-12-15: la ruta se redibuja antes cuando el repartidor cambia de camino (D-14, RN-13). 1.3 del 2026-12-15: leyenda de envío gratis con promoción (spec 044, RN-09a) |
+| Versión | 1.4 |
+| Estado | Aprobada el 2026-12-14. Implementada el 2026-12-15 (ver §18). 1.1 del 2026-12-15: RN-20 contesta los pedidos programados (spec 031, D26). 1.2 del 2026-12-15: la ruta se redibuja antes cuando el repartidor cambia de camino (D-14, RN-13). 1.3 del 2026-12-15: leyenda de envío gratis con promoción (spec 044, RN-09a). 1.4 del 2026-12-17: nota en D-07 por el aviso a quien recibe (spec 031, D30) |
 | Depende de | SPEC tenant/031 (pedidos por WhatsApp; D19, RN-11, RN-47, RN-48, RN-51, RN-52), SPEC tenant/035 (app de clientes; RN-40, RN-42, RN-43), SPEC tenant/042 (preguntas frecuentes), SPEC tenant/026 (`SeguimientoEnvio`), SPEC tenant/028 (microservicio GPS), SPEC tenant/033 (globo con iniciales), SPEC tenant/041 (D-52 términos de Google, D-54 lada 52 en `wa.me`) |
 | Reemplaza | — |
 
@@ -61,7 +61,7 @@ aviso trae un segundo enlace para mandarle los datos del envío a quien recibe.
 | D-04 | El enlace funciona hasta **30 minutos** después de que el pedido termina (`ENTREGADO`, `CANCELADO`, `DEVUELTO` o cerrado por incidencia). Durante esos 30 minutos solo muestra el mensaje final, sin mapa. Después muestra "Este seguimiento ya no está disponible" |
 | D-05 | En el regreso de contra entrega se ve la moto y la ruta **por las calles** de vuelta a la recogida, **sin tiempo aproximado**, con Llamar y WhatsApp. Quien pidió es casi siempre el vendedor (031, RN-11), así que lo sigue desde el mismo enlace |
 | D-06 | El aviso de WhatsApp **no** lleva el número del repartidor. Lleva su nombre, un texto que dice que desde el mapa puede llamarle o escribirle, el botón **Ver mi envío**, el enlace escrito y el enlace **"Avísale a quien recibe"**. El número solo está en la página |
-| D-07 | "Avísale a quien recibe" abre, desde el WhatsApp del cliente, el chat con el teléfono de quien recibe y un mensaje ya escrito (folio, repartidor y enlace). Lo manda el cliente con su nombre: la flotilla no le escribe a nadie que no le escribió. Se eligió sobre que el bot le escriba (plantilla con costo y permiso de Meta), sobre un segundo mensaje para reenviar y sobre compartir solo desde la página |
+| D-07 | "Avísale a quien recibe" abre, desde el WhatsApp del cliente, el chat con el teléfono de quien recibe y un mensaje ya escrito (folio, repartidor y enlace). Lo manda el cliente con su nombre: la flotilla no le escribe a nadie que no le escribió. Se eligió sobre que el bot le escriba (plantilla con costo y permiso de Meta), sobre un segundo mensaje para reenviar y sobre compartir solo desde la página. *Nota 1.4 (2026-12-17):* la spec 031 (D30, RN-81 a RN-89) agrega que la flotilla, si enciende el interruptor, sí le escriba a quien recibe cuando el envío va en camino, con plantilla de utilidad. Ese aviso no lleva el enlace de seguimiento; "Avísale a quien recibe" sigue igual |
 | D-08 | Si la ventana de 24 horas ya cerró, el aviso no sale (031, D19) y tampoco el enlace. El cliente lo pide con "¿dónde va mi envío?" (RN-20). No se usa plantilla |
 | D-09 | La posición del repartidor se reenvía con la misma pieza de la 035 (RN-42), ampliada a pedidos de WhatsApp y al regreso. La construye la spec que se programe primero |
 | D-10 | La ruta la pide el **servidor**, la guarda y la comparte con todos los que abren el enlace. Así cuesta lo mismo si lo abre una persona o diez. Se aparta de la 035 (D21, ruta pedida por el teléfono) porque aquí un mismo pedido lo pueden ver varias personas |

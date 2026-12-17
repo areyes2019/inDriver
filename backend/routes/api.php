@@ -228,6 +228,8 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
             Route::put('/configuracion/modo-automatico', [ConfiguracionController::class, 'modoAutomatico']);
             // spec tenant/035, D17: la app de clientes, solo AdminCliente.
             Route::put('/configuracion/app-clientes', [ConfiguracionController::class, 'appClientes']);
+            // spec tenant/031, D30: el aviso por WhatsApp a quien recibe, solo AdminCliente.
+            Route::put('/configuracion/avisar-quien-recibe', [ConfiguracionController::class, 'avisarQuienRecibe']);
             // spec tenant/035, RN-60 y RN-61: logo y banner de la app de clientes.
             Route::post('/configuracion/app-clientes/logo', [MarcaAppController::class, 'subirLogo']);
             Route::delete('/configuracion/app-clientes/logo', [MarcaAppController::class, 'quitarLogo']);

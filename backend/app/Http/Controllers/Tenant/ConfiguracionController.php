@@ -195,11 +195,35 @@ class ConfiguracionController extends Controller
             'saldo_viajes_tenant' => SaldoViajesTenant::actualONull(),
             'modo_automatico' => ConfiguracionTenant::obtener(ConfiguracionTenant::MODO_AUTOMATICO, ModoAutomaticoService::NO),
             'app_clientes' => ConfiguracionTenant::obtener(ConfiguracionTenant::APP_CLIENTES, 'No'),
+            'avisar_quien_recibe' => ConfiguracionTenant::obtener(ConfiguracionTenant::AVISAR_QUIEN_RECIBE, 'No'),
             // spec tenant/044, D-07: solo se lee; lo cambia Moto Panda.
             'promociones' => ConfiguracionTenant::promocionesHabilitadas(),
             'app_logo_url' => MarcaFlotilla::logoUrl(),
             'app_banner_url' => MarcaFlotilla::bannerUrl(),
         ];
+    }
+
+    /**
+     * Interruptor del aviso por WhatsApp a quien recibe (spec tenant/031, D30 y RN-82).
+     */
+    public function avisarQuienRecibe(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'avisar_quien_recibe' => ['required', Rule::in(['Si', 'No'])],
+        ]);
+
+        ConfiguracionTenant::establecer(ConfiguracionTenant::AVISAR_QUIEN_RECIBE, $data['avisar_quien_recibe']);
+
+        Auditoria::create([
+            'id_usuario' => $request->user('usuario')->id_usuario,
+            'tabla_afectada' => 'configuraciones_tenant',
+            'accion' => 'EDICION',
+            'descripcion' => $data['avisar_quien_recibe'] === 'Si'
+                ? 'Se prendió el aviso por WhatsApp a quien recibe'
+                : 'Se apagó el aviso por WhatsApp a quien recibe',
+        ]);
+
+        return response()->json(['avisar_quien_recibe' => $data['avisar_quien_recibe']]);
     }
 
     /**
