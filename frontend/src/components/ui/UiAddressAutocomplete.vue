@@ -59,7 +59,9 @@ function onInput(event: Event) {
   }
 
   timeoutId = setTimeout(async () => {
-    sugerencias.value = await mapService.searchAddress(value, props.bounds)
+    // spec tenant/006, NE-12: las teclas de una búsqueda y la dirección elegida se cobran como una
+    // sola sesión de Places, igual que en la app de clientes (spec 035, RN-48).
+    sugerencias.value = await mapService.searchAddress(value, props.bounds, { sesion: true })
     mostrarLista.value = sugerencias.value.length > 0
   }, 300)
 }

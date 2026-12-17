@@ -1064,6 +1064,7 @@ Cualquier otra combinación responde `422`.
 | NE-08 | Escribir a mano sobre una dirección ya ubicada borra su ubicación hasta elegir otra sugerencia. |
 | NE-09 | Un programado empieza al menos 15 minutos después de ahora (la misma regla que ya tenía editar). |
 | NE-10 | Cliente frecuente con buscador; si el cliente tiene varias direcciones, se elige cuál es la recogida. |
+| NE-12 | *(2026-12-17, tercera versión)* Las búsquedas de direcciones del Panel van en **sesiones de Places**, como en la app de clientes (spec 035, RN-48): las teclas de una búsqueda y la dirección elegida se cobran como una sola sesión. La sesión empieza con la primera búsqueda, termina al elegir una sugerencia y se cierra sola tras 3 minutos sin teclear. Aplica al campo compartido `UiAddressAutocomplete`, así que también a Modificar ruta (spec 046, §7.1). Para quien captura no cambia nada. |
 | NE-11 | *(2026-12-17, segunda versión)* El **Teléfono de quien recibe** es un número mexicano de 10 dígitos, como ya lo exigen la app y WhatsApp. Se aceptan espacios, guiones, paréntesis y +52, 52 o 521 delante; se guarda con solo los 10 dígitos. Aplica al crear, no al editar. |
 
 ### Ventana
@@ -1210,6 +1211,10 @@ Cualquier otra combinación responde `422`.
   no cambia: un envío viejo con un teléfono mal escrito se sigue pudiendo editar. Los envíos que ya
   existen no se tocan. El campo lleva `inputmode="tel"`, máximo 20 caracteres y la indicación "10
   dígitos".
+- **RN-NE-07.** *(NE-12)* `UiAddressAutocomplete` pide las sugerencias con `{ sesion: true }`. La
+  sesión de `GoogleProvider` termina al resolver la dirección elegida y caduca a los 3 minutos sin
+  búsquedas; la siguiente búsqueda abre otra. Con la sesión, la búsqueda se limita además a México
+  (`includedRegionCodes`), sin cambio visible porque ya se limita a la zona de la flotilla.
 - **RN-NE-05.** Los demás comportamientos del alta (rol operativo, tarifas configuradas, qué se envía
   obligatorio, publicación, ofertas, avisos, `pedido.creado`) no cambian.
 
@@ -1237,3 +1242,6 @@ Cualquier otra combinación responde `422`.
 14. *(NE-11)* Un teléfono de quien recibe con menos o más de 10 dígitos muestra "El teléfono de quien
     recibe debe tener 10 dígitos." y no se agenda; `+52 (461) 123-4567` se acepta y se guarda como
     `4611234567`. Editar un envío viejo con un teléfono mal escrito sigue funcionando.
+15. *(NE-12)* Las búsquedas de recogida y entrega (y las de Modificar ruta) van con token de sesión;
+    la sesión se cierra al elegir y tras 3 minutos sin teclear. Las sugerencias son las mismas que
+    antes. En unos días baja en Google Cloud el número de consultas de autocompletado del Panel.

@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-035 |
 | Módulo | Pedidos / Canal App de clientes |
-| Versión | 1.7 |
-| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28; 1.5: instalar se puede siempre, también con la app apagada, 2026-12-14; 1.6: la posición del repartidor también sirve al seguimiento por enlace de WhatsApp, spec 043, 2026-12-14; 1.7: tarifa nocturna, spec 045, 2026-12-15) |
+| Versión | 1.8 |
+| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28; 1.5: instalar se puede siempre, también con la app apagada, 2026-12-14; 1.6: la posición del repartidor también sirve al seguimiento por enlace de WhatsApp, spec 043, 2026-12-14; 1.7: tarifa nocturna, spec 045, 2026-12-15; 1.8: la sesión de Places caduca a los 3 minutos sin teclear, 2026-12-17) |
 | Depende de | SPEC-005 (multi-tenant), SPEC-006 (pedidos, tarifa y máquina de estados), SPEC-015 (tarifas y saldo, RN-C5), SPEC-016 (geocerca), SPEC-020 (oferta y aceptación), SPEC-021 (live tracking), SPEC-024 (publicación), SPEC-025 (TEST/LIVE), SPEC-026 (cola), SPEC-028 (microservicio GPS), SPEC-031 (pedidos por WhatsApp), SPEC-034 (modo automático) |
 | Plan de implementación | [`035-app-clientes-plan.md`](035-app-clientes-plan.md) |
 
@@ -36,6 +36,12 @@
 | Mapa | Ruta y tiempo estimado en el teléfono, con límites de recálculo y tokens de sesión de Places (RN-43, RN-45, RN-48) |
 | Avisos | Varios dispositivos, aislados por flotilla, se desvinculan al cerrar sesión, se envían después de guardar y sin duplicados (RN-50 a RN-54) |
 | Pedidos | 4 columnas nuevas para contacto de recogida y referencias |
+
+### Cambios de la versión 1.8
+
+| Tema | Cambio |
+|---|---|
+| Autocompletado | La sesión de Places se cierra sola tras 3 minutos sin teclear, para no reutilizar una sesión vieja. El Panel usa ahora el mismo mecanismo (spec 006, NE-12) (RN-48) |
 
 ### Cambios de la versión 1.7
 
@@ -658,7 +664,8 @@ Todos bajo `/api/t/{slug}` con el middleware `tenant.slug`, como el resto del si
   - Espera 300 ms después de la última tecla y al menos 3 caracteres, y muestra hasta 5
     sugerencias.
   - Usa un token de sesión de Places por búsqueda (desde que empieza a escribir hasta que elige),
-    para que Google cobre una sesión y no cada tecla.
+    para que Google cobre una sesión y no cada tecla. *(Versión 1.8)* Si pasan 3 minutos sin
+    teclear, la sesión se cierra y la siguiente búsqueda abre otra.
   - Limita los resultados a México y **a la zona de servicio** de la flotilla. La zona es el
     rectángulo que envuelve todas sus zonas `Activo` con polígono (`limites` en
     `GET /cliente/marca`). Si la flotilla no ha dibujado ninguna, se usa un cuadro de unos 25 km

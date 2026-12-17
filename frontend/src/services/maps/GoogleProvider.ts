@@ -3,6 +3,7 @@ import BaseProvider from './BaseProvider'
 import { ALTO_GLOBO, ANCHO_GLOBO, urlGlobo } from './globoConductor'
 import { desplazamientoX, zoomDeEnfoque, type RellenoHorizontal } from './enfoqueConPaneles'
 import { estadoDeSugerencia } from './sugerencias'
+import { sesionPlacesVencida } from './sesionPlaces'
 import {
   iniciarMovimiento,
   planearMovimiento,
@@ -552,8 +553,12 @@ export default class GoogleProvider extends BaseProvider {
   /**
    * Token de sesión de Places (spec tenant/035, RN-48): las teclas de una búsqueda y la dirección
    * elegida se cobran como una sola sesión. Se crea en la primera búsqueda y se suelta al elegir.
+   * *(Versión 1.8 de la 035; spec 006, NE-12)* Si pasan 3 minutos sin buscar, caduca y la siguiente
+   * búsqueda abre otra. La usan la app de clientes y el Panel.
    */
   private sesionBusqueda: google.maps.places.AutocompleteSessionToken | null = null
+  /** Cuándo se usó la sesión por última vez (ms). */
+  private sesionUltimoUso: number | null = null
 
   async searchAddress(
     query: string,
@@ -564,8 +569,12 @@ export default class GoogleProvider extends BaseProvider {
 
     await loadSdk(this.apiKey)
 
-    if (opciones.sesion && !this.sesionBusqueda) {
-      this.sesionBusqueda = new google.maps.places.AutocompleteSessionToken()
+    if (opciones.sesion) {
+      const ahora = Date.now()
+      if (!this.sesionBusqueda || sesionPlacesVencida(this.sesionUltimoUso, ahora)) {
+        this.sesionBusqueda = new google.maps.places.AutocompleteSessionToken()
+      }
+      this.sesionUltimoUso = ahora
     }
 
     // Con `origin`, Google devuelve la distancia de cada sugerencia sin costo extra. Sirve de segundo
@@ -652,6 +661,7 @@ export default class GoogleProvider extends BaseProvider {
     await place.fetchFields({ fields: ['formattedAddress', 'location'] })
     // La sesión termina al elegir: la siguiente búsqueda abre otra (RN-48).
     this.sesionBusqueda = null
+    this.sesionUltimoUso = null
     if (!place.location) return null
 
     return {

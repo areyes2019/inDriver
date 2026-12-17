@@ -434,6 +434,11 @@ No se agregan estados a la máquina del envío (spec 006). La solicitud tiene su
 Botones: **Cancelar**, **Recalcular ruta** y **Solicitar autorización al cliente**. Este último solo
 crea la solicitud y manda el WhatsApp: no cambia el envío.
 
+> *(2026-12-17, por la spec 006, NE-12 y NE-08)* Los campos de dirección son el `UiAddressAutocomplete`
+> compartido con la ventana "Nuevo envío": sus búsquedas van en sesiones de Places (una sesión por
+> dirección elegida, que caduca a los 3 minutos sin teclear), y escribir sobre una dirección ya
+> ubicada borra su ubicación hasta elegir otra sugerencia o mover el marcador.
+
 ### 7.2 Estados de la solicitud
 
 | Estado | Paso (`paso`) | Significa |
