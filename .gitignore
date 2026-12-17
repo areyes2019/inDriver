@@ -15,3 +15,6 @@ backend/resources/img/
 
 # Guiones de video (no se versionan)
 /tutoriales/
+
+# Llaves de API locales (no se versionan)
+/apikeys/
