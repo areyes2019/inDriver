@@ -1064,6 +1064,7 @@ Cualquier otra combinación responde `422`.
 | NE-08 | Escribir a mano sobre una dirección ya ubicada borra su ubicación hasta elegir otra sugerencia. |
 | NE-09 | Un programado empieza al menos 15 minutos después de ahora (la misma regla que ya tenía editar). |
 | NE-10 | Cliente frecuente con buscador; si el cliente tiene varias direcciones, se elige cuál es la recogida. |
+| NE-11 | *(2026-12-17, segunda versión)* El **Teléfono de quien recibe** es un número mexicano de 10 dígitos, como ya lo exigen la app y WhatsApp. Se aceptan espacios, guiones, paréntesis y +52, 52 o 521 delante; se guarda con solo los 10 dígitos. Aplica al crear, no al editar. |
 
 ### Ventana
 
@@ -1203,6 +1204,12 @@ Cualquier otra combinación responde `422`.
 - **RN-NE-03.** El texto de cada dirección corresponde a su ubicación (NE-07, NE-08).
 - **RN-NE-04.** Un programado empieza al menos 15 minutos después de ahora y termina después de
   empezar.
+- **RN-NE-06.** *(NE-11)* `POST /pedidos` rechaza un `telefono_solicitante` que no dé 10 dígitos
+  (`TelefonoMexicano::diezDigitos`) con "El teléfono de quien recibe debe tener 10 dígitos." y
+  guarda los 10 dígitos. La ventana lo revisa también al pulsar "Agendar envío". `PUT /pedidos/{id}`
+  no cambia: un envío viejo con un teléfono mal escrito se sigue pudiendo editar. Los envíos que ya
+  existen no se tocan. El campo lleva `inputmode="tel"`, máximo 20 caracteres y la indicación "10
+  dígitos".
 - **RN-NE-05.** Los demás comportamientos del alta (rol operativo, tarifas configuradas, qué se envía
   obligatorio, publicación, ofertas, avisos, `pedido.creado`) no cambian.
 
@@ -1227,3 +1234,6 @@ Cualquier otra combinación responde `422`.
     al momento, programados 15 minutos antes).
 12. `Escape`, ✕ y Cancelar cierran sin perder lo capturado; el foco vuelve al botón que la abrió.
 13. Pint, las pruebas del backend, ESLint, Prettier y la revisión de tipos corren sin errores.
+14. *(NE-11)* Un teléfono de quien recibe con menos o más de 10 dígitos muestra "El teléfono de quien
+    recibe debe tener 10 dígitos." y no se agenda; `+52 (461) 123-4567` se acepta y se guarda como
+    `4611234567`. Editar un envío viejo con un teléfono mal escrito sigue funcionando.

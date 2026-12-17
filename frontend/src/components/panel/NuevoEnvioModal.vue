@@ -415,9 +415,22 @@ function limpiarFormulario() {
   }
 }
 
+/**
+ * spec tenant/006, NE-11: la misma regla que `TelefonoMexicano::diezDigitos` del servidor: 10 dígitos,
+ * con 52 o 521 delante permitidos, y sin importar espacios, guiones o paréntesis.
+ */
+function telefonoDeDiezDigitos(texto: string): boolean {
+  return /^(?:521|52)?\d{10}$/.test(texto.replace(/\D+/g, ''))
+}
+
 async function agendar() {
   limpiarErrores()
   if (!calculo.value || !puedeAgendar.value) return
+
+  if (!telefonoDeDiezDigitos(form.telefono_solicitante)) {
+    fieldErrors.telefono_solicitante = 'El teléfono de quien recibe debe tener 10 dígitos.'
+    return
+  }
 
   enviando.value = true
   try {
@@ -662,6 +675,8 @@ const claseCampo =
                 v-model="form.telefono_solicitante"
                 type="tel"
                 inputmode="tel"
+                maxlength="20"
+                placeholder="10 dígitos"
                 :class="claseCampo"
               />
               <span v-if="fieldErrors.telefono_solicitante" class="mt-1 block text-xs text-red-600">

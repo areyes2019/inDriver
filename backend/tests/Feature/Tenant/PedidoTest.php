@@ -780,3 +780,63 @@ it('lists only active clientes when the buscador asks for them (NE-10)', functio
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.nombre', 'Ana Activa');
 });
+
+// spec tenant/006, NE-11: el teléfono de quien recibe, 10 dígitos al crear.
+
+it('rejects creating a pedido whose receiver phone does not have 10 digits', function (string $telefono) {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos(['telefono_solicitante' => $telefono]))
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.telefono_solicitante.0', 'El teléfono de quien recibe debe tener 10 dígitos.');
+
+    tenancy()->initialize($tenant);
+    expect(Pedido::count())->toBe(0);
+    tenancy()->end();
+})->with(['corto' => '461123456', 'largo' => '46112345678', 'letras' => 'sin número']);
+
+it('saves the receiver phone as 10 digits however it was written', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos(['telefono_solicitante' => '+52 (461) 123-4567']))
+        ->assertCreated()
+        ->assertJsonPath('telefono_solicitante', '4611234567');
+});
+
+it('still lets an old pedido with a badly written receiver phone be edited', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+
+    tenancy()->initialize($tenant);
+    $pedido = Pedido::create([
+        'numero_pedido' => 'PED-000900',
+        'nombre_solicitante' => 'Mario Sánchez',
+        'telefono_solicitante' => '12345',
+        'direccion_recogida' => 'Av. Reforma 100',
+        'direccion_entrega' => 'Av. Insurgentes 200',
+        'fecha_servicio' => now()->addDay()->toDateString(),
+        'lo_antes_posible' => true,
+        'modalidad_pago' => 'RECEPTOR_PAGA_ENVIO',
+        'importe_envio' => 80,
+        'importe_cobro' => 0,
+        'estado' => 'PENDIENTE',
+    ]);
+    tenancy()->end();
+
+    $this->actingAs($admin, 'usuario')
+        ->putJson("/api/v1/t/cafe-luna/pedidos/{$pedido->id_pedido}", [
+            'nombre_solicitante' => 'Mario S.',
+            'telefono_solicitante' => '12345',
+            'direccion_recogida' => 'Av. Reforma 100',
+            'direccion_entrega' => 'Av. Insurgentes 200',
+            'lo_antes_posible' => true,
+            'modalidad_pago' => 'RECEPTOR_PAGA_ENVIO',
+            'importe_envio' => 80,
+        ])
+        ->assertOk()
+        ->assertJsonPath('nombre_solicitante', 'Mario S.');
+});

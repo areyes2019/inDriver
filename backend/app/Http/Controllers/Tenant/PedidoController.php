@@ -126,6 +126,16 @@ class PedidoController extends Controller
 
         $this->validarInicioFuturo($data);
 
+        // spec tenant/006, NE-11: quien recibe necesita un teléfono mexicano de 10 dígitos, como en la
+        // app y en WhatsApp. Solo al crear: un envío viejo con un teléfono mal escrito se sigue editando.
+        $telefonoRecibe = TelefonoMexicano::diezDigitos((string) $data['telefono_solicitante']);
+        if ($telefonoRecibe === null) {
+            throw ValidationException::withMessages([
+                'telefono_solicitante' => 'El teléfono de quien recibe debe tener 10 dígitos.',
+            ]);
+        }
+        $data['telefono_solicitante'] = $telefonoRecibe;
+
         // spec tenant/006, NE-06 y spec 045, RN-17 bis: solo se guarda el precio que calculó el
         // servidor para estos puntos y este horario.
         $calculo = $this->calculoSellado($request, $data);
