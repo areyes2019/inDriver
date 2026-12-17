@@ -387,3 +387,21 @@ relación con el área de servicio de un tenant.
     crear. Se corrige omitiendo la propiedad `paths` cuando no hay `initialPoints`, en vez de
     pasarle un arreglo vacío. Confirmado en el navegador: crear una geocerca desde cero, hacer 3
     clics y guardarla funciona de punta a punta después de esta corrección.
+
+## Cambios del 2026-12-17 (ventana "Nuevo envío" del Panel)
+
+> Aprobados por el dueño el 2026-12-17. Detalle en
+> [`006-crud-pedidos.md`](006-crud-pedidos.md), sección "Ventana \"Nuevo envío\"". Cambian lo dicho
+> arriba solo para el Panel.
+
+- **El Panel ahora sí rechaza lo que cae fuera de la geocerca.** Antes solo acotaba las sugerencias
+  al rectángulo que envuelve las zonas (y el texto libre fuera de ella se guardaba, supuesto 8). Desde
+  esta versión, "Calcular envío" revisa cada punto contra los polígonos `Activo`
+  (`ZonaServicio::cubrePunto`), igual que WhatsApp y la app de clientes, y responde "La recogida (o la
+  entrega) está fuera de la zona de servicio." Sin cálculo no se puede agendar.
+- **Sin zonas `Activo` con polígono** no hay restricción, como hasta hoy.
+- **Ya no se agenda con texto libre sin ubicación** (criterio 9 y supuesto 8, solo en el Panel): cada
+  dirección necesita su ubicación, elegida de las sugerencias o con el marcador del mapa.
+- El autocompletado sigue limitado al rectángulo, sin cambios. `CrearPedidoView.vue` y
+  `EditarPedidoView.vue`, que esta spec menciona, ya no existen; la ventana nueva usa el mismo
+  `UiAddressAutocomplete`.

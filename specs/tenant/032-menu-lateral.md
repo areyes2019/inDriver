@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-032 |
 | Módulo | Layout del tenant |
-| Versión | 1.1 |
-| Estado | Aprobada el 2026-11-10; versión 1.1 aprobada el 2026-12-16 |
+| Versión | 1.2 |
+| Estado | Aprobada el 2026-11-10; versión 1.1 aprobada el 2026-12-16; versión 1.2 aprobada el 2026-12-17 |
 | Depende de | SPEC-003 (guía de diseño), SPEC-006 (Nueva Entrega), SPEC-008 (Viajes en turno), SPEC-023 (Flotilla y mapa), SPEC-025 (TEST/LIVE), SPEC-031 (bandeja de WhatsApp) |
 
 ---
@@ -21,6 +21,7 @@
 |---|---|---|
 | 1.0 | 2026-11-10 | Menú lateral, mapa de borde a borde, Viajes en turno desde el menú y pestañas de la derecha (pasos 1 a 3) |
 | 1.1 | 2026-12-16 | Botón verde "🚚 Nuevo envío" arriba a la derecha del mapa, que abre Nueva Entrega (D-18, sección 4 ter, RN-11) |
+| 1.2 | 2026-12-17 | El botón verde y el + abren la ventana "Nuevo envío" (spec 006, versión 2026-12-17) en lugar del panel deslizante, que se retira (D-19, secciones 4 y 4 ter, capas, RN-12, criterios 39-42) |
 
 ## 1. Objetivo
 
@@ -74,6 +75,7 @@ Panel, el mapa ocupa toda la ventana de borde a borde y todos los demás element
 | D-16 | Flotilla y chat son excluyentes: abrir uno cierra el otro, porque ocupan el mismo lado. La Flotilla arranca abierta, como hoy; el chat arranca cerrado. |
 | D-17 | El panel de chat mide 26rem, más que el 20 % de la Flotilla, para que los mensajes se lean. |
 | D-18 | *(Versión 1.1)* Sobre el mapa, en la esquina superior derecha, un botón verde y grande que dice "🚚 Nuevo envío", con el emoji a color. Abre el mismo panel de Nueva Entrega que el + del menú, que se queda como está. Va a la izquierda de las pestañas de la derecha y se mueve con ellas. Mientras Nueva Entrega está abierto, el botón no se ve. Detalle en la sección 4 ter. |
+| D-19 | *(Versión 1.2)* El botón verde **y** el + abren la **ventana "Nuevo envío"** (spec 006, versión 2026-12-17): una ventana al centro con mapa y campos, igual de armada que Modificar ruta. El panel deslizante Nueva Entrega se retira. Mientras la ventana está abierta, el fondo oscurecido tapa el mapa, el menú y el botón verde. |
 
 ## 4. Menú lateral
 
@@ -148,6 +150,9 @@ El botón + conserva el comportamiento que tenía en la barra superior:
 - Recibe el foco al entrar al Panel con el rol operativo.
 - `ArrowRight` o `ArrowDown` con el foco en el botón abre el panel de Nueva Entrega.
 - Al cerrar el panel (Cancelar o `Escape`), el foco vuelve a este botón.
+- *(Versión 1.2)* El + abre la **ventana "Nuevo envío"** (D-19) en lugar del panel. El foco al
+  entrar y el atajo con flechas siguen igual; al cerrar la ventana, el foco vuelve al botón que la
+  abrió (el + o el botón verde).
 - `TenantLayout` sigue exponiendo `focusNuevaEntrega()` y emitiendo `toggle-nueva-entrega`.
 
 ### Viajes en turno (spec 008)
@@ -244,6 +249,14 @@ mismas reglas.
 - El + del menú, su foco al entrar al Panel y su atajo con flechas no cambian.
 - Solo existe en el Panel y para el rol operativo: el mismo que ve el + (RN-05, RN-11).
 
+### Cambios de la versión 1.2
+
+- El botón abre la **ventana "Nuevo envío"** (D-19), no el panel deslizante. Lo mismo hace el +.
+- La ventana es una capa propia (`z-[60]`, como Modificar ruta) con fondo oscurecido: mientras está
+  abierta tapa el botón, que sigue con su `v-if` (no se ve con la ventana abierta).
+- Al cerrarla, el foco vuelve al botón que la abrió: a este si se abrió desde aquí, al + si se abrió
+  desde el menú. Reemplaza la regla de foco de arriba.
+
 ## 5. Medidas y capas
 
 ### Medidas
@@ -270,7 +283,8 @@ siguientes cambien un número y no cada componente:
 |---|---|
 | Mapa | sin `z-index` (fondo) |
 | Viajes en turno, Flotilla, chat de WhatsApp, pestañas de la derecha, Saldo, botón "Nuevo envío" *(v1.1)* | `30` |
-| Detalle y Nueva Entrega | `35` (sin cambio) |
+| Detalle y Nueva Entrega | `35` (sin cambio). *(v1.2)* Nueva Entrega se retira |
+| Ventana "Nuevo envío" y Modificar ruta *(v1.2)* | `60`, con fondo oscurecido sobre todo lo demás |
 | Riel, cerrado y abierto | `40` (el lugar que tenía la barra) |
 | Menú del usuario | `45` |
 | Banda de "Modo prueba" | `50` (sin cambio) |
@@ -322,6 +336,8 @@ siguientes cambien un número y no cada componente:
   operativo, con la misma condición que el +. Abre el mismo Nueva Entrega y respeta RN-08. No se ve
   mientras Nueva Entrega está abierto, y nunca queda tapado por el panel derecho ni encima de las
   pestañas.
+- **RN-12.** *(Versión 1.2)* El botón verde y el + abren la misma ventana "Nuevo envío"; abrirla
+  cierra Viajes en turno y el Detalle (RN-08). Al cerrarla, el foco vuelve a quien la abrió.
 - **RN-06.** El cambio de ambiente (TEST/LIVE) sigue siendo exclusivo de AdminCliente.
 - **RN-07.** Los colores del menú salen de tokens de `@theme`, no de valores sueltos en el componente.
 
@@ -470,3 +486,11 @@ siguientes cambien un número y no cada componente:
 37. En otras pantallas o para roles no operativos el botón no existe.
 38. Se puede activar con el teclado (Tab y Enter o Espacio), muestra el anillo de foco, y el lector
     de pantalla lo anuncia como "Nuevo envío", sin leer el emoji.
+
+**Versión 1.2**
+
+39. El botón verde y el + abren la ventana "Nuevo envío" al centro de la pantalla, con fondo
+    oscurecido; el panel deslizante ya no existe.
+40. Abrir la ventana cierra Viajes en turno y el Detalle.
+41. Al cerrarla (Cancelar, ✕, `Escape` o al agendar), el foco vuelve al botón que la abrió.
+42. `ArrowRight` o `ArrowDown` sobre el + abre la ventana.

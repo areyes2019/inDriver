@@ -2,13 +2,16 @@
 
 use App\Models\Tenant;
 use App\Models\Tenant\Auditoria;
+use App\Models\Tenant\Cliente;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\Usuario;
+use App\Models\Tenant\ZonaServicio;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
@@ -86,7 +89,7 @@ function pedidoHabilitarDespachadores(Tenant $tenant): void
 
 function pedidoDatosValidos(array $overrides = []): array
 {
-    return array_merge([
+    return conSelloPanel(array_merge([
         'nombre_solicitante' => 'Mario Sánchez',
         'descripcion_paquete' => 'Un pastel',
         'telefono_solicitante' => '5511223344',
@@ -96,7 +99,7 @@ function pedidoDatosValidos(array $overrides = []): array
         'lo_antes_posible' => true,
         'modalidad_pago' => 'RECEPTOR_PAGA_ENVIO',
         'importe_envio' => 80,
-    ], $overrides);
+    ], $overrides));
 }
 
 it('rejects listing pedidos without a session', function () {
@@ -475,7 +478,8 @@ it('cancels a pedido and stamps fecha_cancelacion', function () {
     expect($response->json('fecha_cancelacion'))->not->toBeNull();
 });
 
-// spec tenant/045, RN-17: el Panel pide el precio al servidor, que también lo recalcula al guardar.
+// spec tenant/006 (versión 2026-12-17) y 045, RN-17 bis: la ventana "Nuevo envío" calcula en el
+// servidor (ruta por calles, zona y tarifa del momento) y agenda con el precio sellado.
 
 /** Tarifas de la flotilla de pedidoUsuario() (10 + km sobre 5 × 5) con nocturna de 22:00 a 06:00. */
 function pedidoEncenderNocturna(Tenant $tenant): void
@@ -489,55 +493,290 @@ function pedidoEncenderNocturna(Tenant $tenant): void
     tenancy()->end();
 }
 
-it('quotes the Panel price with the tarifa of the moment of the envío', function () {
+/** Google contesta una ruta de 9 km y 15 minutos, con su línea. */
+function pedidoFingirRuta(string $status = 'OK'): void
+{
+    config(['services.google_maps.key' => 'llave-de-prueba']);
+
+    Http::fake(['maps.googleapis.com/*' => Http::response($status === 'OK' ? [
+        'status' => 'OK',
+        'routes' => [[
+            'legs' => [['distance' => ['value' => 9000], 'duration' => ['value' => 900]]],
+            'overview_polyline' => ['points' => '_p~iF~ps|U_ulLnnqC_mqNvxq`@'],
+        ]],
+    ] : ['status' => $status, 'routes' => []])]);
+}
+
+/** @return array<string, mixed> */
+function pedidoCalculo(array $cambios = []): array
+{
+    return array_merge([
+        'recogida' => ['lat' => 20.5235, 'lng' => -100.8157],
+        'entrega' => ['lat' => 20.5400, 'lng' => -100.8000],
+        'lo_antes_posible' => true,
+    ], $cambios);
+}
+
+/** Los datos de `POST /pedidos` que corresponden a `pedidoCalculo()`, con el sello que devolvió. */
+function pedidoDatosDelCalculo(string $sello, array $cambios = []): array
+{
+    return pedidoDatosValidos(array_merge([
+        'latitud_recogida' => 20.5235,
+        'longitud_recogida' => -100.8157,
+        'latitud_entrega' => 20.5400,
+        'longitud_entrega' => -100.8000,
+        'sello' => $sello,
+    ], $cambios));
+}
+
+it('calculates the envío on the server with the route line and a seal (NE-04, NE-06)', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoFingirRuta();
+
+    // Día: 10 + (9 − 5) × 5 = 30.
+    $respuesta = $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo())
+        ->assertOk()
+        ->assertJson(['distancia_km' => 9, 'minutos' => 15, 'importe_envio' => 30, 'tarifa_nocturna' => false]);
+
+    expect($respuesta->json('trazo'))->toHaveCount(3)
+        ->and($respuesta->json('sello'))->toBeString();
+});
+
+it('calculates with the tarifa of the moment of the envío', function () {
     $tenant = pedidoTenant();
     $admin = pedidoUsuario($tenant);
     pedidoEncenderNocturna($tenant);
+    pedidoFingirRuta();
     $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(23, 0));
 
     // Noche: 20 + (9 − 5) × 10 = 60.
     $this->actingAs($admin, 'usuario')
-        ->postJson('/api/v1/t/cafe-luna/pedidos/cotizar', ['distancia_km' => 9, 'lo_antes_posible' => true])
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo())
         ->assertOk()
         ->assertJson(['importe_envio' => 60, 'tarifa_nocturna' => true]);
 
-    // Programado para mañana a las 10:00: día, 10 + 4 × 5 = 30.
+    // Programado para mañana de 10:00 a 12:00: día, 30.
     $this->actingAs($admin, 'usuario')
-        ->postJson('/api/v1/t/cafe-luna/pedidos/cotizar', [
-            'distancia_km' => 9,
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo([
             'lo_antes_posible' => false,
-            'fecha_servicio' => now()->addDay()->toDateString(),
+            'fecha_servicio' => now()->setTimezone(config('app.timezone_operacion'))->addDay()->toDateString(),
             'hora_desde' => '10:00',
-        ])
+            'hora_hasta' => '12:00',
+        ]))
         ->assertOk()
         ->assertJson(['importe_envio' => 30, 'tarifa_nocturna' => false]);
 });
 
-it('saves the tarifa nocturna mark on a pedido created at night', function () {
+it('rejects calculating a point outside the service zone and says which one (NE-05)', function () {
     $tenant = pedidoTenant();
     $admin = pedidoUsuario($tenant);
-    pedidoEncenderNocturna($tenant);
-    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(23, 0));
+    pedidoFingirRuta();
+
+    tenancy()->initialize($tenant);
+    ZonaServicio::create(['nombre' => 'Centro', 'estado' => 'Activo', 'poligono' => [
+        ['lat' => 20.53, 'lng' => -100.82],
+        ['lat' => 20.53, 'lng' => -100.81],
+        ['lat' => 20.52, 'lng' => -100.81],
+        ['lat' => 20.52, 'lng' => -100.82],
+    ]]);
+    tenancy()->end();
 
     $this->actingAs($admin, 'usuario')
-        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos(['importe_envio' => 60, 'distancia_km' => 9]))
-        ->assertCreated()
-        ->assertJsonPath('tarifa_nocturna', true);
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo())
+        ->assertUnprocessable()
+        ->assertJson([
+            'motivo' => 'FUERA_DE_ZONA',
+            'punto' => 'entrega',
+            'message' => 'La entrega está fuera de la zona de servicio.',
+        ]);
 });
 
-it('rejects saving a Panel price that no longer matches, with the new price', function () {
+it('does not calculate without a street route', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoFingirRuta('ZERO_RESULTS');
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo())
+        ->assertUnprocessable()
+        ->assertJsonPath('motivo', 'SIN_RUTA');
+});
+
+it('rejects a programado that starts in less than 15 minutes (NE-09)', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoFingirRuta();
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(12, 0));
+
+    $horario = [
+        'lo_antes_posible' => false,
+        'fecha_servicio' => now()->setTimezone(config('app.timezone_operacion'))->toDateString(),
+        'hora_desde' => '12:10',
+        'hora_hasta' => '13:00',
+    ];
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo($horario))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['hora_desde']);
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos($horario))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['hora_desde']);
+});
+
+it('creates the pedido with the sealed price, distance and minutes, not the ones sent', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoFingirRuta();
+
+    $sello = $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo())
+        ->json('sello');
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosDelCalculo($sello, ['importe_envio' => 500]))
+        ->assertCreated()
+        ->assertJsonPath('importe_envio', '30.00');
+
+    tenancy()->initialize($tenant);
+    $pedido = Pedido::first();
+    expect((float) $pedido->distancia_ruta_km)->toBe(9.0)
+        ->and($pedido->minutos_estimados)->toBe(15)
+        ->and($pedido->tarifa_nocturna)->toBeFalse();
+    tenancy()->end();
+});
+
+it('rejects a pedido without seal, with an altered or expired seal, or with other points', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoFingirRuta();
+
+    $sello = $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo())
+        ->json('sello');
+
+    $sinSello = pedidoDatosDelCalculo($sello);
+    unset($sinSello['sello']);
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', $sinSello)
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.sello.0', 'Actualiza la página para usar el nuevo formulario.');
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosDelCalculo($sello.'x'))
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.sello.0', 'Vuelve a calcular el envío.');
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosDelCalculo($sello, ['latitud_entrega' => 20.60]))
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.sello.0', 'Cambiaste la ruta o el horario. Vuelve a calcular el envío.');
+
+    $this->travel(11)->minutes();
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosDelCalculo($sello))
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.sello.0', 'El cálculo venció. Vuelve a calcular el envío.');
+
+    tenancy()->initialize($tenant);
+    expect(Pedido::count())->toBe(0);
+    tenancy()->end();
+});
+
+it('rejects a seal from another fleet', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos([
+            'sello' => selloCalculoPanel(conSelloPanel(['lo_antes_posible' => true, 'sello' => null]), 'otra-flotilla'),
+        ]))
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.sello.0', 'Vuelve a calcular el envío.');
+});
+
+it('saves the tarifa nocturna mark on a pedido calculated at night', function () {
     $tenant = pedidoTenant();
     $admin = pedidoUsuario($tenant);
     pedidoEncenderNocturna($tenant);
-    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(22, 1));
+    pedidoFingirRuta();
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(23, 0));
 
-    // El Panel mostró el precio de día (30) a las 21:59; al guardar ya es de noche.
+    $sello = $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo())
+        ->json('sello');
+
     $this->actingAs($admin, 'usuario')
-        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos(['importe_envio' => 30, 'distancia_km' => 9]))
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosDelCalculo($sello, ['importe_envio' => 60]))
+        ->assertCreated()
+        ->assertJsonPath('tarifa_nocturna', true)
+        ->assertJsonPath('importe_envio', '60.00');
+});
+
+it('keeps the sealed price 5 minutes and then asks to recalculate if the tarifa changed', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoEncenderNocturna($tenant);
+    pedidoFingirRuta();
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(21, 57));
+
+    // Calculado de día (30) a las 21:57.
+    $sello = $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo())
+        ->assertJsonPath('importe_envio', 30)
+        ->json('sello');
+
+    // 22:03: pasaron 6 minutos y ya es de noche.
+    $this->travel(6)->minutes();
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosDelCalculo($sello, ['importe_envio' => 30]))
         ->assertUnprocessable()
         ->assertJson(['importe_envio' => 60, 'tarifa_nocturna' => true]);
 
     tenancy()->initialize($tenant);
     expect(Pedido::count())->toBe(0);
     tenancy()->end();
+});
+
+it('keeps the sealed day price within 5 minutes even if the night already started', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoEncenderNocturna($tenant);
+    pedidoFingirRuta();
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(21, 58));
+
+    $sello = $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo())
+        ->json('sello');
+
+    $this->travel(3)->minutes();
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosDelCalculo($sello, ['importe_envio' => 30]))
+        ->assertCreated()
+        ->assertJsonPath('importe_envio', '30.00')
+        ->assertJsonPath('tarifa_nocturna', false);
+});
+
+it('lists only active clientes when the buscador asks for them (NE-10)', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+
+    tenancy()->initialize($tenant);
+    Cliente::create(['nombre' => 'Ana Activa', 'telefono' => '4611111111', 'estado' => 'Activo']);
+    Cliente::create(['nombre' => 'Ana Inactiva', 'telefono' => '4612222222', 'estado' => 'Inactivo']);
+    tenancy()->end();
+
+    $this->actingAs($admin, 'usuario')
+        ->getJson('/api/v1/t/cafe-luna/clientes?search=Ana&estado=Activo')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.nombre', 'Ana Activa');
 });

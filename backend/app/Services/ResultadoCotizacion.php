@@ -16,11 +16,20 @@ final class ResultadoCotizacion
         public readonly ?string $punto,
         /** Se cotizó con la tarifa nocturna (spec tenant/045). */
         public readonly bool $nocturna = false,
+        /**
+         * La ruta por calles, solo si se pidió con trazo (ventana "Nuevo envío", spec tenant/006).
+         *
+         * @var array<int, array{lat: float, lng: float}>
+         */
+        public readonly array $trazo = [],
     ) {}
 
-    public static function lista(float $km, ?int $minutos, float $importeEnvio, bool $nocturna = false): self
+    /**
+     * @param  array<int, array{lat: float, lng: float}>  $trazo
+     */
+    public static function lista(float $km, ?int $minutos, float $importeEnvio, bool $nocturna = false, array $trazo = []): self
     {
-        return new self($km, $minutos, $importeEnvio, null, null, $nocturna);
+        return new self($km, $minutos, $importeEnvio, null, null, $nocturna, $trazo);
     }
 
     public static function falla(string $motivo, ?string $punto = null): self

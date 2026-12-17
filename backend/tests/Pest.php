@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\SelloCalculoPanel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,4 +48,47 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/**
+ * El sello que "Calcular envío" le da al Panel para estos datos (spec tenant/006, versión
+ * 2026-12-17, NE-06), para las pruebas que crean pedidos con `POST /pedidos` sin pasar por el cálculo.
+ *
+ * @param  array<string, mixed>  $datos  Los campos del pedido (ubicaciones y horario).
+ */
+function selloCalculoPanel(array $datos, string $slug = 'cafe-luna', float $km = 6.0, bool $nocturna = false): string
+{
+    $sellos = app(SelloCalculoPanel::class);
+
+    return $sellos->sellar(
+        $slug,
+        $sellos->condiciones($datos),
+        $km,
+        15,
+        (float) ($datos['importe_envio'] ?? 80),
+        $nocturna,
+    );
+}
+
+/**
+ * Agrega a los datos de un pedido del Panel las ubicaciones (si faltan) y el sello del cálculo, salvo
+ * que la prueba ya traiga uno propio.
+ *
+ * @param  array<string, mixed>  $datos
+ * @return array<string, mixed>
+ */
+function conSelloPanel(array $datos, string $slug = 'cafe-luna'): array
+{
+    $datos += [
+        'latitud_recogida' => 20.5235,
+        'longitud_recogida' => -100.8157,
+        'latitud_entrega' => 20.5400,
+        'longitud_entrega' => -100.8000,
+    ];
+
+    if (! array_key_exists('sello', $datos)) {
+        $datos['sello'] = selloCalculoPanel($datos, $slug);
+    }
+
+    return $datos;
 }

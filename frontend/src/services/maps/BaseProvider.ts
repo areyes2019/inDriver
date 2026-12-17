@@ -108,6 +108,10 @@ export default class BaseProvider {
     throw new Error('Method "resolveAddress" must be implemented')
   }
 
+  async reverseGeocode(_position: LatLngLike): Promise<string | null> {
+    throw new Error('Method "reverseGeocode" must be implemented')
+  }
+
   async searchCity(_query: string): Promise<AddressSuggestion[]> {
     throw new Error('Method "searchCity" must be implemented')
   }

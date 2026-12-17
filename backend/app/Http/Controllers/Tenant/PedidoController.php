@@ -12,9 +12,11 @@ use App\Models\Tenant\ConductorPosicion;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
 use App\Services\CambioEnvioService;
+use App\Services\CotizacionPedidoService;
 use App\Services\CreacionPedidoService;
 use App\Services\ModificacionRuta\ModificacionRechazada;
 use App\Services\PedidoEstadoService;
+use App\Services\SelloCalculoPanel;
 use App\Services\TarifaService;
 use App\Support\HoraOperacion;
 use App\Support\SaldoViajesTenant;
@@ -28,11 +30,22 @@ use Illuminate\Validation\ValidationException;
 
 class PedidoController extends Controller
 {
+    /** Un programado empieza al menos este tiempo después de ahora (spec tenant/006, NE-09). */
+    public const MINUTOS_ANTICIPACION_PROGRAMADO = 15;
+
+    /** Lo que dice el Panel cuando "Calcular envío" no puede dar un precio (spec tenant/006, NE-05). */
+    private const MENSAJES_CALCULO = [
+        CotizacionPedidoService::SIN_RUTA => 'No encontramos una ruta por calles entre los dos puntos.',
+        CotizacionPedidoService::SIN_TARIFAS => 'El administrador del tenant debe configurar las tarifas antes de poder agendar pedidos.',
+    ];
+
     public function __construct(
         private readonly PedidoEstadoService $estados,
         private readonly CambioEnvioService $cambios,
         private readonly CreacionPedidoService $creacion,
         private readonly TarifaService $tarifas,
+        private readonly CotizacionPedidoService $cotizacion,
+        private readonly SelloCalculoPanel $sellos,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -111,17 +124,29 @@ class PedidoController extends Controller
             'descripcion_paquete.max' => 'Qué se envía no puede pasar de 150 caracteres.',
         ])['descripcion_paquete']);
 
-        // spec tenant/045, RN-17: el precio lo decide el servidor con su hora, no el navegador.
-        $cotizacion = $this->cotizacionDelPanel($request, $data);
-        if ($cotizacion !== null && (float) $data['importe_envio'] !== $cotizacion['importe_envio']) {
+        $this->validarInicioFuturo($data);
+
+        // spec tenant/006, NE-06 y spec 045, RN-17 bis: solo se guarda el precio que calculó el
+        // servidor para estos puntos y este horario.
+        $calculo = $this->calculoSellado($request, $data);
+        $momento = $this->momentoDelEnvio($data);
+
+        if ($this->tarifas->hayQueRecotizar($calculo['calculado_en'], $calculo['nocturna'], $momento)) {
+            $tarifas = $this->tarifas->vigentes($momento);
+            $importe = $this->tarifas->importe($calculo['km'], $tarifas);
+
             return response()->json([
-                'message' => 'El precio cambió a $'.number_format($cotizacion['importe_envio'], 2).'. Revísalo y guarda otra vez.',
-                'errors' => ['importe_envio' => ['El precio cambió. Revísalo y guarda otra vez.']],
-                ...$cotizacion,
+                'message' => 'El precio cambió a $'.number_format($importe, 2).'. Vuelve a calcular el envío.',
+                'errors' => ['sello' => ['El precio cambió. Vuelve a calcular el envío.']],
+                'importe_envio' => $importe,
+                'tarifa_nocturna' => $tarifas['nocturna'],
             ], 422);
         }
-        $data['tarifa_nocturna'] = $cotizacion['tarifa_nocturna']
-            ?? $this->tarifas->esNocturno($this->momentoDelEnvio($data));
+
+        $data['importe_envio'] = $calculo['importe_envio'];
+        $data['tarifa_nocturna'] = $calculo['nocturna'];
+        $data['distancia_ruta_km'] = round($calculo['km'], 2);
+        $data['minutos_estimados'] = $calculo['minutos'];
 
         $pedido = $this->creacion->crear([...$data, 'origen' => 'PANEL'], $request->user('usuario')->id_usuario);
 
@@ -129,29 +154,77 @@ class PedidoController extends Controller
     }
 
     /**
-     * El precio de un envío que se está capturando en el Panel (spec tenant/045, RN-17): la distancia
-     * la mide el navegador; la tarifa y la hora, el servidor.
+     * "Calcular envío" de la ventana "Nuevo envío" (spec tenant/006, versión 2026-12-17): el servidor
+     * mide la ruta por calles, revisa la zona y aplica la tarifa del momento, igual que WhatsApp y la
+     * app (NE-04, NE-05; spec 045, RN-17 bis). Devuelve además la línea para el mapa y el sello que
+     * "Agendar envío" tiene que traer de vuelta (NE-06).
      */
-    public function cotizar(Request $request): JsonResponse
+    public function calcular(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'distancia_km' => ['required', 'numeric', 'min:0'],
+        $datos = $request->validate([
+            'recogida.lat' => ['required', 'numeric', 'between:-90,90'],
+            'recogida.lng' => ['required', 'numeric', 'between:-180,180'],
+            'entrega.lat' => ['required', 'numeric', 'between:-90,90'],
+            'entrega.lng' => ['required', 'numeric', 'between:-180,180'],
             'lo_antes_posible' => ['sometimes', 'boolean'],
             'fecha_servicio' => ['nullable', 'date'],
             'hora_desde' => ['nullable', 'date_format:H:i'],
+            'hora_hasta' => ['nullable', 'date_format:H:i'],
+        ], [
+            'recogida.*.required' => 'Elige la dirección de recogida.',
+            'entrega.*.required' => 'Elige la dirección de entrega.',
         ]);
-        $data['lo_antes_posible'] = $request->boolean('lo_antes_posible');
 
-        $tarifas = $this->tarifas->vigentes($this->momentoDelEnvio($data));
-        if ($tarifas === null) {
-            throw ValidationException::withMessages([
-                'importe_envio' => 'El administrador del tenant debe configurar las tarifas antes de poder agendar pedidos.',
-            ]);
+        $data = [
+            'latitud_recogida' => (float) $datos['recogida']['lat'],
+            'longitud_recogida' => (float) $datos['recogida']['lng'],
+            'latitud_entrega' => (float) $datos['entrega']['lat'],
+            'longitud_entrega' => (float) $datos['entrega']['lng'],
+            'lo_antes_posible' => $request->boolean('lo_antes_posible'),
+            'fecha_servicio' => $datos['fecha_servicio'] ?? null,
+            'hora_desde' => $datos['hora_desde'] ?? null,
+            'hora_hasta' => $datos['hora_hasta'] ?? null,
+        ];
+
+        $this->validarHorario($data);
+        $this->validarInicioFuturo($data);
+
+        $resultado = $this->cotizacion->cotizar(
+            ['lat' => $data['latitud_recogida'], 'lng' => $data['longitud_recogida']],
+            ['lat' => $data['latitud_entrega'], 'lng' => $data['longitud_entrega']],
+            validarZona: true,
+            momento: $this->momentoDelEnvio($data),
+            conTrazo: true,
+        );
+
+        if (! $resultado->ok()) {
+            $mensaje = $resultado->motivo === CotizacionPedidoService::FUERA_DE_ZONA
+                ? ($resultado->punto === 'recogida' ? 'La recogida' : 'La entrega').' está fuera de la zona de servicio.'
+                : self::MENSAJES_CALCULO[$resultado->motivo] ?? 'No se pudo calcular el envío.';
+
+            return response()->json([
+                'message' => $mensaje,
+                'motivo' => $resultado->motivo,
+                'punto' => $resultado->punto,
+            ], 422);
         }
 
+        $slug = (string) tenant()?->slug;
+
         return response()->json([
-            'importe_envio' => $this->tarifas->importe((float) $data['distancia_km'], $tarifas),
-            'tarifa_nocturna' => $tarifas['nocturna'],
+            'distancia_km' => round((float) $resultado->km, 2),
+            'minutos' => $resultado->minutos,
+            'importe_envio' => $resultado->importeEnvio,
+            'tarifa_nocturna' => $resultado->nocturna,
+            'trazo' => $resultado->trazo,
+            'sello' => $this->sellos->sellar(
+                $slug,
+                $this->sellos->condiciones($data),
+                (float) $resultado->km,
+                $resultado->minutos,
+                (float) $resultado->importeEnvio,
+                $resultado->nocturna,
+            ),
         ]);
     }
 
@@ -318,29 +391,94 @@ class PedidoController extends Controller
     }
 
     /**
-     * El precio que calcula el servidor para lo que se va a guardar, o `null` si el Panel no mandó
-     * la distancia (una pestaña abierta desde antes de la spec 045): entonces se respeta el importe
-     * que mandó, como antes, y solo se marca el horario.
+     * El cálculo sellado que trae "Agendar envío" (spec tenant/006, NE-06), comprobado contra lo que
+     * se va a guardar: auténtico, de esta flotilla, vigente, y con las mismas ubicaciones y horario.
      *
      * @param  array<string, mixed>  $data
-     * @return array{importe_envio: float, tarifa_nocturna: bool}|null
+     * @return array{km: float, minutos: int|null, importe_envio: float, condiciones: array<string, mixed>, nocturna: bool, calculado_en: Carbon}
+     *
+     * @throws ValidationException
      */
-    private function cotizacionDelPanel(Request $request, array $data): ?array
+    private function calculoSellado(Request $request, array $data): array
     {
-        $distancia = $request->validate([
-            'distancia_km' => ['sometimes', 'nullable', 'numeric', 'min:0'],
-        ])['distancia_km'] ?? null;
+        $sello = $request->validate(
+            ['sello' => ['required', 'string']],
+            ['sello.required' => 'Actualiza la página para usar el nuevo formulario.'],
+        )['sello'];
 
-        if ($distancia === null) {
-            return null;
+        $calculo = $this->sellos->abrir($sello, (string) tenant()?->slug, $motivo);
+
+        if ($calculo === null) {
+            throw ValidationException::withMessages([
+                'sello' => $motivo === 'VENCIDO'
+                    ? 'El cálculo venció. Vuelve a calcular el envío.'
+                    : 'Vuelve a calcular el envío.',
+            ]);
         }
 
-        $tarifas = $this->tarifas->vigentes($this->momentoDelEnvio($data));
+        if ($calculo['condiciones'] !== $this->sellos->condiciones($data)) {
+            throw ValidationException::withMessages([
+                'sello' => 'Cambiaste la ruta o el horario. Vuelve a calcular el envío.',
+            ]);
+        }
 
-        return [
-            'importe_envio' => $this->tarifas->importe((float) $distancia, $tarifas),
-            'tarifa_nocturna' => $tarifas['nocturna'],
-        ];
+        return $calculo;
+    }
+
+    /**
+     * Un programado necesita fecha y horas, y "hasta" después de "desde". Las mismas reglas que
+     * `validarDatos()`, para "Calcular envío", que no pasa por ahí.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException
+     */
+    private function validarHorario(array $data): void
+    {
+        if ($data['lo_antes_posible']) {
+            return;
+        }
+
+        if (empty($data['fecha_servicio'])) {
+            throw ValidationException::withMessages([
+                'fecha_servicio' => 'Indica la fecha del servicio o marca "Lo antes posible".',
+            ]);
+        }
+
+        if (empty($data['hora_desde']) || empty($data['hora_hasta'])) {
+            throw ValidationException::withMessages([
+                'hora_desde' => 'Indica el horario del servicio o marca "Lo antes posible".',
+            ]);
+        }
+
+        if ($data['hora_hasta'] <= $data['hora_desde']) {
+            throw ValidationException::withMessages([
+                'hora_hasta' => 'La hora hasta debe ser posterior a la hora desde.',
+            ]);
+        }
+    }
+
+    /**
+     * spec tenant/006, NE-09: un programado empieza al menos 15 minutos después de ahora. Uno en el
+     * pasado nunca se publicaría (`pedidos:publicar-agendados` descarta lo que ya cerró).
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException
+     */
+    private function validarInicioFuturo(array $data): void
+    {
+        if ($data['lo_antes_posible'] || empty($data['fecha_servicio']) || empty($data['hora_desde'])) {
+            return;
+        }
+
+        $inicio = HoraOperacion::momento(Carbon::parse((string) $data['fecha_servicio'])->toDateString(), (string) $data['hora_desde']);
+
+        if ($inicio->lt(now()->addMinutes(self::MINUTOS_ANTICIPACION_PROGRAMADO))) {
+            throw ValidationException::withMessages([
+                'hora_desde' => 'El envío programado debe empezar al menos '.self::MINUTOS_ANTICIPACION_PROGRAMADO.' minutos después de ahora.',
+            ]);
+        }
     }
 
     /**

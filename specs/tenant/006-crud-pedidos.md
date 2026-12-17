@@ -1,5 +1,9 @@
 # Spec: Alta de pedidos (panel deslizante del Despachador)
 
+> **Versión 2026-12-17:** el panel deslizante "Nueva Entrega" se reemplaza por la **ventana "Nuevo
+> envío"**, con mapa y "Calcular envío". Ver la sección [Ventana "Nuevo envío"](#ventana-nuevo-envío-versión-2026-12-17)
+> al final: donde contradiga lo de arriba, gana ella.
+
 > **Spec unificada**: consolida `tenant/006-crud-pedidos.md` (autoridad principal) y
 > `tenant/011-nueva-entrega.md` (panel deslizante de agendamiento rápido, absorbido aquí). Donde
 > ambas entraban en conflicto, gana 006. Spec abierta: va a seguir cambiando (por ejemplo, cuando se
@@ -1027,3 +1031,199 @@ Cualquier otra combinación responde `422`.
   RN-04).
 - **Modalidades de pago.** No cambian. Lo que el repartidor cobra al recoger y al entregar lo calcula
   el servidor (`cobro_conductor`, 046, RN-30).
+
+## Ventana "Nuevo envío" (versión 2026-12-17)
+
+> Aprobada por el dueño el 2026-12-17. **Reemplaza** al panel deslizante "Nueva Entrega" descrito
+> arriba: donde esta sección contradiga lo anterior, gana esta. Lo que no se menciona aquí (campos,
+> obligatoriedad, máquina de estados, publicación, ofertas, avisos) sigue igual. Toca también la spec
+> 032 v1.2, la 045 v1.1 y la 016 (sección "Cambios del 2026-12-17").
+
+### Qué cambia, en corto
+
+- El botón verde "🚚 Nuevo envío" del mapa **y** el + del menú abren una **ventana al centro de la
+  pantalla**, con el mismo armado que "Modificar ruta" (spec 046, §7.1): mapa a la izquierda y campos
+  a la derecha.
+- El precio ya no se calcula solo mientras se captura: se calcula al pulsar **"Calcular envío"**, lo
+  mide el **servidor** por calles, y la ruta se dibuja en el mapa.
+- Se agregan cuatro protecciones que el panel no tenía: zona de cobertura real, precio sellado,
+  dirección y ubicación siempre de acuerdo, y programados a futuro.
+- El cliente frecuente se busca por nombre o teléfono.
+
+### Decisiones
+
+| # | Decisión |
+|---|---|
+| NE-01 | Una sola forma de crear envíos en el Panel: la ventana. El botón verde y el + la abren; `NuevaEntregaPanel.vue` se retira. |
+| NE-02 | Armado idéntico a Modificar ruta: fondo oscurecido, ventana de 90 % del alto y hasta `max-w-6xl`, esquinas `rounded-2xl`, mapa en 3/5 a la izquierda con leyenda abajo, campos en 2/5 a la derecha con encabezado, cuerpo con desplazamiento y botones fijos abajo. En pantallas angostas (menos de `md`) el mapa se oculta. |
+| NE-03 | "Calcular envío" va al final, en los botones de abajo: **Cancelar · Calcular envío · Agendar envío**. |
+| NE-04 | El cálculo lo hace el servidor con la misma medición que WhatsApp y la app (`RutaService::medirConTrazo`): mismo viaje, mismo precio en los tres canales. |
+| NE-05 | El Panel valida la zona de cobertura real (polígonos), como WhatsApp y la app. |
+| NE-06 | El precio viaja **sellado**: el cálculo devuelve un sello firmado y "Agendar" solo guarda ese precio para esos puntos y ese horario. |
+| NE-07 | Los marcadores se arrastran; al soltarlos se actualiza el texto de la dirección con Google (Geocoding). |
+| NE-08 | Escribir a mano sobre una dirección ya ubicada borra su ubicación hasta elegir otra sugerencia. |
+| NE-09 | Un programado empieza al menos 15 minutos después de ahora (la misma regla que ya tenía editar). |
+| NE-10 | Cliente frecuente con buscador; si el cliente tiene varias direcciones, se elige cuál es la recogida. |
+
+### Ventana
+
+- **Encabezado:** "Nuevo envío", el icono de ayuda del tutorial 04 y una ✕ para cerrar.
+- **Campos** (columna derecha, en este orden), con las mismas reglas de obligatoriedad de esta spec y
+  de la 046:
+  1. **Cliente frecuente** (buscador, ver abajo).
+  2. Sin cliente: **Nombre del solicitante** y **WhatsApp del solicitante**, opcionales (046, RN-04).
+  3. **Nombre de quien recibe** y **Teléfono de quien recibe**.
+  4. **Qué se envía** (obligatorio, máx. 150).
+  5. **Dirección de recogida** y **Dirección de entrega**, con las sugerencias de Google limitadas a
+     la cobertura (spec 016).
+  6. **Lo antes posible** (marcado por defecto). Desmarcado: **Fecha**, **Hora desde** y **Hora
+     hasta**, debajo de la casilla. La fecha no deja elegir días pasados.
+  7. **Modalidad de pago** (las tres tarjetas) e **Importe de cobro** si es "+ producto".
+  8. **Resumen del cálculo** (cuando lo hay).
+- **Botones fijos abajo:** Cancelar, "Calcular envío" (oscuro, como "Recalcular ruta") y "Agendar
+  envío" (color de acento).
+- **Cerrar** (Cancelar, ✕ o `Escape`): lo capturado se conserva mientras no se recargue la página,
+  como hacía el panel. Al cerrar, el foco vuelve al botón que la abrió (el verde o el +).
+- Abrir la ventana cierra Viajes en turno y el Detalle (spec 032, RN-08).
+
+### Mapa
+
+- Al abrir se centra en la zona de cobertura (el centro de `cobertura_bounds`) o, sin zonas, en el
+  centro por defecto del mapa.
+- Al elegir cada dirección aparece su marcador: **verde** (`#22C55E`) la recogida, **rojo**
+  (`#EF4444`) la entrega, los mismos colores de Modificar ruta, y el mapa se centra en él.
+- Los marcadores se **arrastran**. Al soltarlos se pide a Google la dirección de ese punto y se
+  escribe en su campo; si Google no devuelve nada, se escribe "Ubicación en el mapa (lat, lng)" y el
+  punto sigue valiendo.
+- Tras "Calcular envío" se dibuja la ruta en **morado** (`#7C3AED`) con el trazo que devolvió el
+  servidor (sin volver a pedirlo a Google) y el mapa se encuadra para mostrarla completa.
+- Leyenda abajo a la izquierda: "● Recogida", "● Entrega", "— Ruta del envío" y, mientras no hay
+  cálculo, "Arrastra un punto para ajustarlo".
+
+### Dirección y ubicación siempre de acuerdo (NE-08)
+
+- Elegir una sugerencia fija texto y ubicación juntos.
+- Escribir sobre el campo después de eso **borra la ubicación** de ese punto: desaparece su
+  marcador, la ✓ y el cálculo. Hay que elegir otra sugerencia o arrastrar un marcador.
+- Arrastrar un marcador fija la ubicación y reescribe el texto (NE-07).
+- Así no se puede agendar un envío cuyo texto diga una calle y cuya ubicación sea otra.
+
+### Cliente frecuente (NE-10)
+
+- Un buscador: al escribir 2 o más letras busca por nombre o teléfono en `GET /clientes?search=…`
+  (solo clientes activos) y muestra hasta 15 resultados con nombre y teléfono. Ya no hay lista fija.
+- "Ninguno / solicitante ocasional" sigue siendo la opción por defecto y se puede volver a ella con
+  una ✕ junto al cliente elegido.
+- Al elegir un cliente se piden sus direcciones:
+  - **Una:** se pone como recogida, con su ubicación si la tiene.
+  - **Varias:** aparece "Recoger en:" con sus direcciones para elegir una; al elegir se pone como
+    recogida.
+  - **Ninguna**, o sin ubicación guardada: la recogida se captura a mano.
+- Volver a "Ninguno" no borra la recogida ya puesta.
+
+### Calcular envío
+
+- Se habilita con las dos ubicaciones y, si es programado, fecha y hora desde.
+- Antes de llamar al servidor el navegador revisa el horario: "hora hasta" posterior a "hora desde" y
+  el inicio al menos 15 minutos después de ahora.
+- Llama a `POST /t/{slug}/pedidos/calcular` (ver Backend). Mientras espera, el botón dice
+  "Calculando…".
+- **Resumen** con la respuesta: distancia (km, un decimal), tiempo estimado (min), "Incluye tarifa
+  nocturna" si aplica, y **Total del viaje** grande.
+- **Errores**, en texto bajo el resumen:
+  - Fuera de zona: "La recogida está fuera de la zona de servicio." (o "La entrega…").
+  - Sin ruta: "No encontramos una ruta por calles entre los dos puntos."
+  - Sin tarifas: "El administrador del tenant debe configurar las tarifas antes de poder agendar
+    pedidos."
+  - Horario: el mensaje del campo.
+- **El cálculo se vuelve viejo** si cambia cualquier ubicación, "lo antes posible", la fecha o la
+  hora desde: se borran el resumen, el sello y la línea morada, y hay que volver a calcular. Los demás
+  campos (nombres, teléfonos, qué se envía, modalidad, importe de cobro) no lo invalidan.
+
+### Agendar envío
+
+- Se habilita con un cálculo vigente, los obligatorios llenos y nada enviándose.
+- Manda `POST /t/{slug}/pedidos` con los mismos campos de siempre (los nombres internos no cambian:
+  `nombre_solicitante`/`telefono_solicitante` son de quien recibe, `*_contratante` del solicitante),
+  más el `sello` del cálculo.
+- Si el servidor responde que el precio cambió o que el cálculo venció, se borra el cálculo, se
+  muestra el mensaje y hay que volver a calcular.
+- Al terminar bien: la ventana se cierra, el formulario se limpia y el envío entra solo a "Viajes en
+  turno" por `pedido.creado` (sin cambios).
+
+### Backend (Laravel)
+
+- **`POST /t/{slug}/pedidos/calcular`** (`PedidoController@calcular`), en el bucket de lectura del
+  Panel, rol `AdminCliente,Despachador`:
+  - Recibe `recogida {lat, lng}`, `entrega {lat, lng}`, `lo_antes_posible`, `fecha_servicio`,
+    `hora_desde`, `hora_hasta`.
+  - Valida el horario (hasta > desde; inicio ≥ ahora + 15 min) con `422` por campo.
+  - Usa `CotizacionPedidoService` con zona (`ZonaServicio::cubrePunto`), tarifas del momento
+    (spec 045) y `RutaService::medirConTrazo` para obtener km, minutos y trazo en una sola consulta.
+  - Responde `distancia_km`, `minutos`, `importe_envio`, `tarifa_nocturna`, `trazo` (puntos) y
+    `sello`; o `422` con `motivo` (`FUERA_DE_ZONA` + `punto`, `SIN_RUTA`, `SIN_TARIFAS`) y su
+    mensaje.
+- **Sello del Panel** (`SelloCalculoPanel`, nombre propuesto): mismo mecanismo que el de la app
+  (`Crypt` con la `APP_KEY`, spec 035 RN-23). Guarda flotilla, puntos (6 decimales),
+  `lo_antes_posible`, fecha y hora desde, km, importe, si es nocturna, cuándo se calculó y vence a
+  los 10 minutos.
+- **`POST /pedidos`** exige `sello`:
+  - Sello alterado o de otra flotilla: `422` "Vuelve a calcular el envío." Se liga a la flotilla y
+    no al usuario: cualquier persona del rol operativo de la flotilla puede agendar con él.
+  - Vencido: `422` "El cálculo venció. Vuelve a calcular el envío."
+  - Puntos u horario distintos a los sellados: `422` "Cambiaste la ruta o el horario. Vuelve a
+    calcular el envío."
+  - Precio respetado 5 minutos (spec 045, RN-12): pasado ese tiempo, si el horario de tarifa (día o
+    noche) ya no es el sellado, `422` con el precio nuevo.
+  - Con el sello bueno guarda `importe_envio`, `tarifa_nocturna`, `distancia_ruta_km` y
+    `minutos_estimados` del sello (no los que mande el navegador).
+  - Un programado con inicio a menos de 15 minutos: `422` `hora_desde`.
+  - Sin `sello` (una pestaña vieja): `422` "Actualiza la página para usar el nuevo formulario."
+- **`GET /clientes`** acepta `estado=Activo` para que el buscador no muestre inactivos.
+- **Se retira** `POST /pedidos/cotizar` (spec 045, RN-17): solo lo usaba el panel que se retira. Sus
+  pruebas se reemplazan por las de `calcular`.
+- Sin migraciones: `distancia_ruta_km` y `minutos_estimados` ya existen (spec 046).
+
+### Frontend (Vue 3)
+
+- **Nuevo `components/panel/NuevoEnvioModal.vue`**: la ventana completa.
+- **`MapService`/`GoogleProvider`:** método nuevo `reverseGeocode(lat, lng)` con
+  `google.maps.Geocoder`, que devuelve la dirección formateada o `null`.
+- **`UiAddressAutocomplete.vue`:** emite `select` con ubicación nula cuando se escribe sobre una
+  dirección ya resuelta (NE-08). Lo usa también Modificar ruta, que gana la misma protección.
+- **`PanelView.vue`:** monta `NuevoEnvioModal` para el rol operativo y la muestra con `v-show`, para
+  que lo capturado no se pierda al cerrarla; el mapa se crea la primera vez que se abre. El botón
+  verde y el + la abren; quita `NuevaEntregaPanel`.
+- **Se retiran** `NuevaEntregaPanel.vue` y `UiVistaPreviaRuta.vue` (solo los usaba el panel).
+
+### Reglas
+
+- **RN-NE-01.** Solo se agenda con un cálculo del servidor vigente y sellado.
+- **RN-NE-02.** Ninguna ubicación fuera de la zona de servicio se agenda desde el Panel.
+- **RN-NE-03.** El texto de cada dirección corresponde a su ubicación (NE-07, NE-08).
+- **RN-NE-04.** Un programado empieza al menos 15 minutos después de ahora y termina después de
+  empezar.
+- **RN-NE-05.** Los demás comportamientos del alta (rol operativo, tarifas configuradas, qué se envía
+  obligatorio, publicación, ofertas, avisos, `pedido.creado`) no cambian.
+
+### Criterios de aceptación
+
+1. El botón verde y el + abren la misma ventana, al centro, con el mapa a la izquierda y los campos
+   a la derecha; Viajes en turno y el Detalle se cierran.
+2. Al elegir recogida y entrega aparecen los marcadores verde y rojo.
+3. "Calcular envío" dibuja la ruta morada, encuadra el mapa y muestra distancia, tiempo, total y, si
+   aplica, "Incluye tarifa nocturna".
+4. Cambiar una dirección, arrastrar un marcador, o cambiar "lo antes posible", la fecha o la hora
+   desde borra el cálculo y la línea; "Agendar envío" se desactiva hasta volver a calcular.
+5. Al arrastrar un marcador, el campo muestra la dirección del nuevo punto.
+6. Escribir sobre una dirección ya elegida quita su marcador y su ✓.
+7. Una dirección fuera de la zona muestra "… está fuera de la zona de servicio" y no deja agendar.
+8. Un programado a menos de 15 minutos, o con "hasta" antes de "desde", no se calcula ni se agenda.
+9. El buscador encuentra clientes activos por nombre o teléfono, más allá de los primeros 15; un
+   cliente con varias direcciones deja elegir la recogida.
+10. "Agendar envío" crea el envío con el precio calculado; un sello alterado, vencido o de otros
+    puntos se rechaza.
+11. El envío aparece en "Viajes en turno" sin recargar y se publica como antes ("lo antes posible"
+    al momento, programados 15 minutos antes).
+12. `Escape`, ✕ y Cancelar cierran sin perder lo capturado; el foco vuelve al botón que la abrió.
+13. Pint, las pruebas del backend, ESLint, Prettier y la revisión de tipos corren sin errores.

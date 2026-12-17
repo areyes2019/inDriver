@@ -8,8 +8,9 @@ use App\Models\Tenant\ZonaServicio;
 use Carbon\CarbonInterface;
 
 /**
- * El único motor de cotización fuera del Panel (spec tenant/035, RN-20 y RN-21): lo usan el bot de
- * WhatsApp y la app de clientes. Área de servicio, distancia por calles y tarifa de la flotilla.
+ * El único motor de cotización (spec tenant/035, RN-20 y RN-21): lo usan el bot de WhatsApp, la app
+ * de clientes y, desde la ventana "Nuevo envío" (spec tenant/006, versión 2026-12-17), también el
+ * Panel. Área de servicio, distancia por calles y tarifa de la flotilla.
  *
  * Nunca cotiza en línea recta: sin una ruta real de Google no hay precio (spec 031, RN-02).
  */
@@ -38,8 +39,9 @@ class CotizacionPedidoService
      * @param  bool  $validarZona  WhatsApp ya valida cada punto al recibirlo; la app lo valida aquí.
      * @param  CarbonInterface|null  $momento  Cuándo es el envío: ahora para "lo antes posible", el
      *                                         inicio para un programado (spec tenant/045, RN-02).
+     * @param  bool  $conTrazo  Devuelve además la línea de la ruta, para dibujarla en el mapa del Panel.
      */
-    public function cotizar(array $recogida, array $entrega, bool $validarZona = true, ?CarbonInterface $momento = null): ResultadoCotizacion
+    public function cotizar(array $recogida, array $entrega, bool $validarZona = true, ?CarbonInterface $momento = null, bool $conTrazo = false): ResultadoCotizacion
     {
         if ($validarZona) {
             foreach (['recogida' => $recogida, 'entrega' => $entrega] as $nombre => $punto) {
@@ -54,7 +56,10 @@ class CotizacionPedidoService
             return ResultadoCotizacion::falla(self::SIN_TARIFAS);
         }
 
-        $medida = $this->rutas->medirPorCalle($recogida, $entrega);
+        // Con trazo es una sola consulta a Directions que trae distancia, minutos y la línea.
+        $medida = $conTrazo
+            ? $this->rutas->medirConTrazo($recogida, $entrega)
+            : $this->rutas->medirPorCalle($recogida, $entrega);
         if ($medida === null) {
             return ResultadoCotizacion::falla(self::SIN_RUTA);
         }
@@ -64,6 +69,7 @@ class CotizacionPedidoService
             $medida['minutos'],
             $this->tarifas->importe($medida['km'], $tarifas),
             $tarifas['nocturna'],
+            $medida['puntos'] ?? [],
         );
     }
 }

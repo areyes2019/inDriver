@@ -117,7 +117,7 @@ it('un pedido inmediato de la noche conserva la fecha local', function () {
     Carbon::setTestNow('2026-11-06 01:00:00');
 
     $this->actingAs($usuario, 'usuario')
-        ->postJson('/api/v1/t/moto-celaya/pedidos', [
+        ->postJson('/api/v1/t/moto-celaya/pedidos', conSelloPanel([
             'nombre_solicitante' => 'Juan Pérez',
             'descripcion_paquete' => 'Un pastel',
             'telefono_solicitante' => '4611234567',
@@ -126,7 +126,7 @@ it('un pedido inmediato de la noche conserva la fecha local', function () {
             'lo_antes_posible' => true,
             'modalidad_pago' => 'RECEPTOR_PAGA_ENVIO',
             'importe_envio' => 50,
-        ])
+        ], 'moto-celaya'))
         ->assertCreated()
         ->assertJsonPath('fecha_servicio', '2026-11-05');
 });

@@ -88,7 +88,8 @@ function publicacionConductorDisponible(Tenant $tenant): Conductor
  */
 function publicacionDatosPedido(array $overrides = []): array
 {
-    return array_merge([
+    // spec tenant/006 (versión 2026-12-17): el Panel agenda con el sello de "Calcular envío".
+    return conSelloPanel(array_merge([
         'nombre_solicitante' => 'Mario Sánchez',
         'descripcion_paquete' => 'Un pastel',
         'telefono_solicitante' => '5511223344',
@@ -97,7 +98,7 @@ function publicacionDatosPedido(array $overrides = []): array
         'lo_antes_posible' => true,
         'modalidad_pago' => 'RECEPTOR_PAGA_ENVIO',
         'importe_envio' => 80,
-    ], $overrides);
+    ], $overrides), 'cafe-luna');
 }
 
 function publicacionAgendado(array $overrides = []): Pedido

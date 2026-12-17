@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import TenantLayout from '@/layouts/TenantLayout.vue'
 import ServiciosEnTurno from '@/components/panel/ServiciosEnTurno.vue'
 import MapaConductores from '@/components/panel/MapaConductores.vue'
 import ConductoresActivos from '@/components/panel/ConductoresActivos.vue'
-import NuevaEntregaPanel from '@/components/panel/NuevaEntregaPanel.vue'
+import NuevoEnvioModal from '@/components/panel/NuevoEnvioModal.vue'
 import SaldoViajesTenant from '@/components/panel/SaldoViajesTenant.vue'
 import DetalleEnvioPanel from '@/components/panel/DetalleEnvioPanel.vue'
 import ChatWhatsappPanel from '@/components/panel/ChatWhatsappPanel.vue'
@@ -80,7 +80,17 @@ watch(
 )
 
 // Nueva Entrega y Viajes en turno nunca están abiertos a la vez, y el detalle solo existe con la
-// lista abierta (spec 032, RN-08).
+// lista abierta (spec 032, RN-08). Desde la spec 032 v1.2, "Nueva Entrega" es la ventana "Nuevo
+// envío" (spec 006, versión 2026-12-17), que abren el + del menú y el botón verde del mapa.
+const botonNuevoEnvioRef = ref<InstanceType<typeof BotonNuevoEnvio>>()
+// Quién abrió la ventana, para devolverle el foco al cerrarla (spec 032 v1.2, RN-12).
+let abiertaDesde: 'menu' | 'boton' = 'menu'
+
+function abrirDesdeBoton() {
+  abiertaDesde = 'boton'
+  alternarNuevaEntrega()
+}
+
 function alternarNuevaEntrega() {
   nuevaEntregaAbierta.value = !nuevaEntregaAbierta.value
   if (nuevaEntregaAbierta.value) {
@@ -104,7 +114,12 @@ function cerrarViajesEnTurno() {
 
 function cerrarNuevaEntrega() {
   nuevaEntregaAbierta.value = false
-  layoutRef.value?.focusNuevaEntrega()
+  const desde = abiertaDesde
+  abiertaDesde = 'menu'
+  // El botón verde vuelve a montarse al cerrar: hay que esperar a que exista para enfocarlo.
+  void nextTick(() =>
+    desde === 'boton' ? botonNuevoEnvioRef.value?.focus() : layoutRef.value?.focusNuevaEntrega(),
+  )
 }
 
 // Ya no hay que recargar nada: el envío recién agendado entra a la lista por `pedido.creado`
@@ -194,7 +209,11 @@ const mostrarBotonNuevoEnvio = computed(
       <!-- Saldo de viajes del tenant, píldora fija centrada sobre el mapa: tenant/007-panel-despachador.md (ampliación "vista principal"), tenant/027 §12 -->
       <SaldoViajesTenant />
       <!-- Botón verde "Nuevo envío" arriba a la derecha del mapa, a la izquierda de las pestañas; abre Nueva Entrega como el +: tenant/032-menu-lateral.md (v1.1, sección 4 ter) -->
-      <BotonNuevoEnvio v-if="mostrarBotonNuevoEnvio" @abrir="alternarNuevaEntrega" />
+      <BotonNuevoEnvio
+        v-if="mostrarBotonNuevoEnvio"
+        ref="botonNuevoEnvioRef"
+        @abrir="abrirDesdeBoton"
+      />
       <!-- Columna derecha (flotilla), fija y colapsable sobre el 20% derecho; excluyente con el chat: tenant/023-rediseno-panel-flotilla.md, tenant/032-menu-lateral.md -->
       <ConductoresActivos
         :abierto="panelDerecho === 'flotilla'"
@@ -209,8 +228,9 @@ const mostrarBotonNuevoEnvio = computed(
         :mostrar-chat="puedeVerBandeja"
         @alternar="alternarPanelDerecho"
       />
-      <!-- Panel deslizante de agendamiento rápido; abrirlo cierra Viajes en turno: tenant/006-crud-pedidos.md, tenant/032-menu-lateral.md -->
-      <NuevaEntregaPanel
+      <!-- Ventana "Nuevo envío" (mapa, campos y "Calcular envío"); la abren el + y el botón verde, y abrirla cierra Viajes en turno: tenant/006-crud-pedidos.md (versión 2026-12-17), tenant/032-menu-lateral.md (v1.2) -->
+      <NuevoEnvioModal
+        v-if="auth.esOperativo && !auth.esEspectador"
         :abierto="nuevaEntregaAbierta"
         @cerrar="cerrarNuevaEntrega"
         @agendado="onAgendado"

@@ -45,6 +45,10 @@ watch(
 function onInput(event: Event) {
   const value = (event.target as HTMLInputElement).value
   emit('update:modelValue', value)
+  // spec tenant/006 (versión 2026-12-17, NE-08): escribir sobre una dirección ya ubicada deja vieja
+  // su ubicación. Se avisa una vez para que el formulario la borre y no guarde un texto con la
+  // ubicación de otra calle.
+  if (direccionResuelta.value) emit('select', { lat: null, lng: null })
   direccionResuelta.value = false
 
   clearTimeout(timeoutId)

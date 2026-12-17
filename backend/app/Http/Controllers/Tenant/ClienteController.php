@@ -27,6 +27,11 @@ class ClienteController extends Controller
             });
         }
 
+        // spec tenant/006, NE-10: el buscador de la ventana "Nuevo envío" solo ofrece clientes activos.
+        if ($estado = $request->query('estado')) {
+            $query->where('estado', $estado);
+        }
+
         return ClienteResource::collection($query->paginate(15));
     }
 

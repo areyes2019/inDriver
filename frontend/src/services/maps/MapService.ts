@@ -127,6 +127,11 @@ class MapService {
     return this.provider.resolveAddress(suggestionId)
   }
 
+  /** Dirección legible de un punto del mapa, o `null` (spec tenant/006, NE-07). */
+  reverseGeocode(position: LatLngLike): Promise<string | null> {
+    return this.provider.reverseGeocode(position)
+  }
+
   searchCity(query: string): Promise<AddressSuggestion[]> {
     return this.provider.searchCity(query)
   }

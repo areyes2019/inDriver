@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-045 |
 | Módulo | Configuración / Tarifas |
-| Versión | 1.0 |
-| Estado | Aprobada el 2026-12-15 (16 asunciones, 5 adiciones técnicas y la decisión del cargo extra). Implementada el 2026-12-15 (ver §13); sin desplegar |
+| Versión | 1.1 |
+| Estado | Aprobada el 2026-12-15 (16 asunciones, 5 adiciones técnicas y la decisión del cargo extra). Implementada el 2026-12-15 (ver §13); sin desplegar. Versión 1.1 aprobada el 2026-12-17 (RN-17 bis: el Panel cotiza con la ruta medida por el servidor) |
 | Depende de | SPEC tenant/006 (fórmula del total, redondeo y máquina de estados), SPEC tenant/015 (tarifas del tenant), SPEC tenant/022 (cargo extra por cambio de destino), SPEC tenant/030 (comisiones), SPEC tenant/031 (pedidos por WhatsApp), SPEC tenant/035 (app de clientes), SPEC tenant/044 (promociones) |
 | Modifica | SPEC tenant/015 (sección "Cambios por la spec 045"), SPEC tenant/006 (sección "Cambios por la spec 045"), SPEC tenant/031 → 1.6, SPEC tenant/035 → 1.7 |
 | Reemplaza | — |
@@ -187,6 +187,14 @@ kilómetros incluidos son los mismos que de día."
   manda también la distancia; el servidor recalcula, y si su importe no coincide con el que mostró
   el Panel (por ejemplo, cambió el horario mientras se capturaba), responde `422` con el precio
   nuevo y el Panel lo muestra para que el despachador guarde otra vez.
+- **RN-17 bis.** *(Versión 1.1, 2026-12-17)* Reemplaza a RN-17. Con la ventana "Nuevo envío" (spec
+  006, versión 2026-12-17) el Panel ya no mide la distancia: manda las dos ubicaciones y el horario a
+  `POST /pedidos/calcular`, y el servidor mide la ruta por calles, valida la zona y aplica la tarifa
+  del momento (de día o nocturna), igual que WhatsApp y la app. El precio viaja en un **sello** del
+  Panel que vence a los 10 minutos, y se respeta 5 minutos aunque cambie el horario de tarifa (como
+  RN-12): pasado ese tiempo, si cambió, `POST /pedidos` responde `422` con el precio nuevo. Así un
+  mismo envío cuesta igual en los tres canales. `POST /pedidos/cotizar` se retira, y `POST /pedidos`
+  sin sello ya no se acepta (la pestaña vieja recibe "Actualiza la página").
 
 ## 7. Modelo de datos
 
@@ -226,7 +234,10 @@ minutos; los 5 minutos de RN-12 se evalúan con `cotizado_en`.
 - **Ruta nueva del Panel:** `POST /pedidos/cotizar` (`Despachador`, `AdminCliente`) con
   `distancia_km`, `lo_antes_posible`, `fecha_servicio` y `hora_desde`. Devuelve `importe_envio` y
   `tarifa_nocturna`.
-- **`PedidoController@store`:** exige `distancia_km`, recalcula con `TarifaService` (RN-17), guarda
+- *(Versión 1.1)* `POST /pedidos/cotizar` se retira y lo reemplaza `POST /pedidos/calcular` (RN-17
+  bis; detalle en spec 006, versión 2026-12-17).
+- **`PedidoController@store`:** *(versión 1.1: exige el sello del cálculo en lugar de
+  `distancia_km`; RN-17 bis)* exige `distancia_km`, recalcula con `TarifaService` (RN-17), guarda
   `tarifa_nocturna` y responde `422` con `importe_envio` nuevo si no coincide.
 - **`CreacionPedidoService::crear()`:** acepta y guarda `tarifa_nocturna`.
 - **`ConversacionWhatsappService`:** `cotizar()` guarda `cotizado_en` y `tarifa_nocturna`;
@@ -247,6 +258,8 @@ minutos; los 5 minutos de RN-12 se evalúan con `cotizado_en`.
   `POST /pedidos/cotizar` cuando cambian la distancia, "lo antes posible", la fecha o la hora, y
   manda `distancia_km` al guardar. Si el guardado responde `422` con un precio nuevo, lo muestra y
   deja guardar otra vez. `redondearTarifa()` se queda para las pruebas que ya existen.
+  *(Versión 1.1)* `NuevaEntregaPanel.vue` se retira: la ventana "Nuevo envío" calcula con
+  `POST /pedidos/calcular` al pulsar "Calcular envío" (RN-17 bis).
 - **Lista de envíos y `DetalleEnvioPanel.vue`:** etiqueta "Nocturna" (RN-16).
 - **App de clientes, `PasoConfirmacion.vue`:** línea "Incluye tarifa nocturna" (RN-15).
 
@@ -274,6 +287,7 @@ minutos; los 5 minutos de RN-12 se evalúan con `cotizado_en`.
 
 - Con la tarifa apagada, ningún precio cambia en ningún canal.
 - Encendida, un mismo envío cuesta lo mismo en el Panel, en WhatsApp y en la app a la misma hora.
+  *(Versión 1.1)* Ahora también con la misma distancia: los tres la mide el servidor.
 - El Panel muestra la etiqueta "Nocturna" solo en los envíos cobrados con esa tarifa.
 - El cliente ve "Incluye tarifa nocturna" en WhatsApp y en la app cuando aplica.
 - Un cliente que confirma dentro de 5 minutos paga lo que vio.

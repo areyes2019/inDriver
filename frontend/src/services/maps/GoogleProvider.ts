@@ -661,6 +661,25 @@ export default class GoogleProvider extends BaseProvider {
     }
   }
 
+  /**
+   * La dirección legible de un punto del mapa (spec tenant/006, versión 2026-12-17, NE-07): al soltar
+   * un marcador de la ventana "Nuevo envío", su campo muestra la calle del punto nuevo. `null` si
+   * Google no devuelve nada. La librería `geocoding` se carga aquí, solo cuando se usa.
+   */
+  async reverseGeocode(position: LatLngLike): Promise<string | null> {
+    if (!this.apiKey) return null
+
+    await loadSdk(this.apiKey)
+
+    try {
+      const { Geocoder } = (await importLibrary('geocoding')) as google.maps.GeocodingLibrary
+      const { results } = await new Geocoder().geocode({ location: position })
+      return results[0]?.formatted_address ?? null
+    } catch {
+      return null
+    }
+  }
+
   async searchCity(query: string): Promise<AddressSuggestion[]> {
     if (!this.apiKey || !query.trim()) return []
 

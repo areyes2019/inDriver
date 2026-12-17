@@ -12,8 +12,8 @@ use Carbon\CarbonInterface;
  * La fórmula del importe de envío (spec tenant/006 y 031, RN-01), con la tarifa de día o la
  * nocturna según el momento del envío (spec tenant/045).
  *
- * Desde la spec 045 el Panel también pide el precio aquí (`POST /pedidos/cotizar`): ya no lo arma el
- * navegador. `redondearTarifa()` de `frontend/src/lib/tarifa.ts` sigue siendo la misma operación que
+ * Desde la spec 045 el Panel también pide el precio aquí; desde la ventana "Nuevo envío" (spec 006,
+ * versión 2026-12-17) lo hace con `POST /pedidos/calcular`, que además mide la ruta en el servidor. `redondearTarifa()` de `frontend/src/lib/tarifa.ts` sigue siendo la misma operación que
  * `redondear()`.
  */
 class TarifaService
