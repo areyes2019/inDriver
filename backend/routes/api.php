@@ -167,6 +167,9 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
                 // spec tenant/047, RN-11: se marca cada vez que llega un mensaje a la conversación abierta,
                 // así que va en el bucket de lectura aunque escriba.
                 Route::post('/whatsapp/conversaciones/{conversacion}/leida', [WhatsappBandejaController::class, 'marcarLeida']);
+                // spec 031, RN-97: los archivos del chat, solo con sesión de la flotilla. Las miniaturas se
+                // piden al pintar la conversación, así que van en el bucket de lectura.
+                Route::get('/whatsapp/archivos/{mensaje}', [WhatsappBandejaController::class, 'archivo']);
             });
 
         Route::middleware(['throttle:tenant-usuarios', 'rol.tenant:AdminCliente'])->group(function () {

@@ -36,6 +36,78 @@ class WhatsappClient
     }
 
     /**
+     * Sube un archivo a Meta y devuelve su id, para mandarlo después como imagen o documento (spec
+     * tenant/047, D-46; spec 031, RN-95).
+     *
+     * @throws RequestException si Meta rechaza el archivo (tipo o tamaño) o no responde.
+     * @throws RuntimeException si Meta lo acepta sin devolver un id.
+     */
+    public function subirArchivo(WhatsappNumero $numero, string $contenido, string $nombre, string $mime): string
+    {
+        $respuesta = Http::withToken($numero->access_token)
+            ->timeout(60)
+            ->attach('file', $contenido, $nombre, ['Content-Type' => $mime])
+            ->post($this->urlGraph("{$numero->phone_number_id}/media"), [
+                'messaging_product' => 'whatsapp',
+                'type' => $mime,
+            ])
+            ->throw();
+
+        $id = $respuesta->json('id');
+
+        if (! is_string($id) || $id === '') {
+            throw new RuntimeException('Meta aceptó el archivo sin devolver su id.');
+        }
+
+        return $id;
+    }
+
+    /**
+     * Manda un archivo ya subido: una imagen, o un documento con su nombre. El texto va como pie.
+     *
+     * @return string El id que Meta le asignó al mensaje.
+     *
+     * @throws RequestException si Meta rechaza el envío o no responde.
+     * @throws RuntimeException si Meta acepta el envío sin devolver un id.
+     */
+    public function enviarArchivo(WhatsappNumero $numero, WhatsappConversacion $conversacion, string $tipo, string $idArchivo, string $nombre, ?string $pie): string
+    {
+        $archivo = array_filter([
+            'id' => $idArchivo,
+            'filename' => $tipo === 'document' ? $nombre : null,
+            'caption' => $pie,
+        ], fn ($valor) => $valor !== null && $valor !== '');
+
+        return $this->enviar($numero, $conversacion, ['type' => $tipo, $tipo => $archivo]);
+    }
+
+    /**
+     * Baja un archivo que mandó el cliente (spec 031, RN-96). Meta primero da una URL temporal y
+     * después el contenido, las dos con el token del número.
+     *
+     * @return array{contenido: string, mime: string|null}
+     *
+     * @throws RequestException si Meta no entrega el archivo.
+     */
+    public function descargarArchivo(WhatsappNumero $numero, string $idArchivo): array
+    {
+        $datos = Http::withToken($numero->access_token)
+            ->timeout(15)
+            ->get($this->urlGraph($idArchivo))
+            ->throw();
+
+        $url = $datos->json('url');
+
+        if (! is_string($url) || $url === '') {
+            throw new RuntimeException('Meta no dio la dirección del archivo.');
+        }
+
+        $archivo = Http::withToken($numero->access_token)->timeout(60)->get($url)->throw();
+
+        return ['contenido' => $archivo->body(), 'mime' => $datos->json('mime_type')];
+    }
+
+    /**
      * Un mensaje con botones de respuesta (RN-19). Meta admite hasta 3, con títulos de hasta 20
      * caracteres.
      *

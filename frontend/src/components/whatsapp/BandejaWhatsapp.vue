@@ -14,7 +14,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
-import http from '@/lib/http'
+import http, { API_URL } from '@/lib/http'
 import realtimeService from '@/services/realtime'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import { iniciales } from '@/lib/iniciales'
@@ -55,6 +55,17 @@ interface Mensaje {
   folio: string | null
   estado_envio: string | null
   enviado_en: string
+  /** spec tenant/047, D-47: la imagen o el documento del mensaje. */
+  archivo: ArchivoMensaje | null
+}
+
+interface ArchivoMensaje {
+  /** Relativa a la base del API; solo cuando el archivo ya está guardado. */
+  ruta: string | null
+  nombre: string | null
+  mime: string | null
+  bytes: number | null
+  estado: 'listo' | 'descargando' | 'fallido' | 'borrado'
 }
 
 interface Detalle extends Conversacion {
@@ -102,6 +113,99 @@ const errorEnvio = ref('')
 const devolviendo = ref(false)
 const infoAbierta = ref(false)
 const copiado = ref(false)
+
+// ---------------------------------------------------------------------------------------------
+// Archivos (D-45, D-46; spec 031, RN-95): clip, Ctrl+V y arrastrar. Topes del 2026-12-18.
+// ---------------------------------------------------------------------------------------------
+
+const EXTENSIONES_IMAGEN = ['jpg', 'jpeg', 'png']
+const EXTENSIONES_DOCUMENTO = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt']
+const MAX_IMAGEN = 5 * 1024 * 1024
+const MAX_DOCUMENTO = 20 * 1024 * 1024
+const ACEPTA = [...EXTENSIONES_IMAGEN, ...EXTENSIONES_DOCUMENTO].map((e) => `.${e}`).join(',')
+
+const adjunto = ref<File | null>(null)
+const vistaAdjunto = ref<string | null>(null)
+const arrastrando = ref(false)
+const selectorRef = ref<HTMLInputElement>()
+const imagenGrande = ref<string | null>(null)
+
+function extensionDe(nombre: string): string {
+  return nombre.split('.').pop()?.toLowerCase() ?? ''
+}
+
+/** Lo que el servidor rechazaría, dicho antes de subirlo. */
+function problemaDe(archivo: File): string | null {
+  const extension = extensionDe(archivo.name)
+  if (EXTENSIONES_IMAGEN.includes(extension)) {
+    return archivo.size > MAX_IMAGEN ? 'La imagen pasa de 5 MB.' : null
+  }
+  if (EXTENSIONES_DOCUMENTO.includes(extension)) {
+    return archivo.size > MAX_DOCUMENTO ? 'El documento pasa de 20 MB.' : null
+  }
+  return 'Solo se mandan imágenes (JPG, PNG) y documentos (PDF, Word, Excel, PowerPoint, TXT).'
+}
+
+function ponerAdjunto(archivo: File) {
+  if (soloLectura.value || !detalle.value?.ventana_abierta) return
+  const problema = problemaDe(archivo)
+  if (problema) {
+    errorEnvio.value = problema
+    return
+  }
+  quitarAdjunto()
+  errorEnvio.value = ''
+  adjunto.value = archivo
+  if (EXTENSIONES_IMAGEN.includes(extensionDe(archivo.name))) {
+    vistaAdjunto.value = URL.createObjectURL(archivo)
+  }
+  campoRef.value?.focus()
+}
+
+function quitarAdjunto() {
+  if (vistaAdjunto.value) URL.revokeObjectURL(vistaAdjunto.value)
+  vistaAdjunto.value = null
+  adjunto.value = null
+}
+
+function onElegirArchivo(evento: Event) {
+  const entrada = evento.target as HTMLInputElement
+  const archivo = entrada.files?.[0]
+  if (archivo) ponerAdjunto(archivo)
+  entrada.value = ''
+}
+
+/** D-45: una imagen copiada se pega como vista previa; el texto se pega como siempre. */
+function onPegar(evento: ClipboardEvent) {
+  const imagen = [...(evento.clipboardData?.items ?? [])].find(
+    (item) => item.kind === 'file' && item.type.startsWith('image/'),
+  )
+  const archivo = imagen?.getAsFile()
+  if (!archivo) return
+  evento.preventDefault()
+  const extension = archivo.type === 'image/png' ? 'png' : 'jpg'
+  const nombre = /\.(png|jpe?g)$/i.test(archivo.name) ? archivo.name : `imagen-pegada.${extension}`
+  ponerAdjunto(new File([archivo], nombre, { type: archivo.type }))
+}
+
+function onSoltar(evento: DragEvent) {
+  arrastrando.value = false
+  const archivo = evento.dataTransfer?.files?.[0]
+  if (archivo) ponerAdjunto(archivo)
+}
+
+const puedeAdjuntar = computed(() => !soloLectura.value && detalle.value?.ventana_abierta === true)
+
+function urlDe(archivo: ArchivoMensaje, descargar = false): string {
+  return `${API_URL}/${archivo.ruta}${descargar ? '?descargar=1' : ''}`
+}
+
+function tamano(bytes: number | null): string {
+  if (!bytes) return ''
+  return bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
 
 const historialRef = ref<HTMLDivElement>()
 const campoRef = ref<HTMLTextAreaElement>()
@@ -221,10 +325,12 @@ function abrir(idConversacion: number) {
   respuesta.value = ''
   errorEnvio.value = ''
   infoAbierta.value = false
+  quitarAdjunto()
   cargarDetalle(idConversacion)
 }
 
 function cerrar() {
+  quitarAdjunto()
   seleccionada.value = null
   detalle.value = null
   infoAbierta.value = false
@@ -243,18 +349,28 @@ function cambiarPestana(valor: Pestana) {
  */
 async function enviar() {
   const texto = respuesta.value.trim()
+  const archivo = adjunto.value
   const actual = detalle.value
-  if (!texto || !actual || soloLectura.value) return
+  if ((!texto && !archivo) || !actual || soloLectura.value) return
 
   respuesta.value = ''
   errorEnvio.value = ''
   pendientes.value++
   campoRef.value?.focus()
 
+  // D-45: el texto escrito va como pie del archivo.
+  let cuerpo: FormData | { texto: string } = { texto }
+  if (archivo) {
+    cuerpo = new FormData()
+    cuerpo.append('archivo', archivo)
+    if (texto) cuerpo.append('texto', texto)
+    quitarAdjunto()
+  }
+
   try {
     const { data } = await http.post(
       `/t/${slug.value}/whatsapp/conversaciones/${actual.id_conversacion}/mensajes`,
-      { texto },
+      cuerpo,
     )
     if (detalle.value?.id_conversacion === actual.id_conversacion) {
       if (!detalle.value.mensajes.some((m) => m.id_mensaje === data.id_mensaje)) {
@@ -265,8 +381,12 @@ async function enviar() {
   } catch (error: unknown) {
     const mensaje = (error as { response?: { data?: { message?: string } } }).response?.data
       ?.message
-    errorEnvio.value = mensaje ?? 'No se pudo enviar el mensaje.'
+    const errores = (error as { response?: { data?: { errors?: Record<string, string[]> } } })
+      .response?.data?.errors
+    errorEnvio.value = errores?.archivo?.[0] ?? mensaje ?? 'No se pudo enviar el mensaje.'
+    // RN-13: lo escrito y el archivo regresan para no perderlos.
     if (!respuesta.value) respuesta.value = texto
+    if (archivo && !adjunto.value) ponerAdjunto(archivo)
   } finally {
     pendientes.value--
   }
@@ -452,7 +572,17 @@ const estadoVentana = computed(() => {
       class="relative min-h-0 flex-col"
       :class="compacta ? (seleccionada ? 'flex flex-1' : 'hidden') : 'flex'"
       aria-label="Conversación"
+      @dragover.prevent="arrastrando = puedeAdjuntar"
+      @dragleave.self="arrastrando = false"
+      @drop.prevent="onSoltar"
     >
+      <!-- D-46: arrastrar y soltar un archivo sobre el chat -->
+      <div
+        v-if="arrastrando"
+        class="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-sidebar-activo bg-violet-50/90 text-sm font-semibold text-sidebar-activo"
+      >
+        Suelta el archivo para mandarlo
+      </div>
       <p v-if="!seleccionada" class="m-auto text-sm text-body">Elige una conversación.</p>
       <p v-else-if="cargandoDetalle" class="m-auto text-sm text-body">Cargando…</p>
       <div v-else-if="errorDetalle" class="p-4">
@@ -591,7 +721,46 @@ const estadoVentana = computed(() => {
                 }}
                 <span v-if="m.folio"> · {{ m.folio }}</span>
               </p>
-              <p v-if="m.borrado" class="italic opacity-70">(texto borrado)</p>
+              <!-- D-47: imágenes en miniatura que se agrandan; documentos con nombre y descarga -->
+              <template v-if="m.archivo">
+                <button
+                  v-if="m.archivo.estado === 'listo' && m.tipo === 'image'"
+                  type="button"
+                  class="block overflow-hidden rounded-lg"
+                  aria-label="Ver la imagen en grande"
+                  @click="imagenGrande = urlDe(m.archivo)"
+                >
+                  <img
+                    :src="urlDe(m.archivo)"
+                    :alt="m.texto ?? 'Imagen'"
+                    class="max-h-48 w-auto max-w-full object-cover"
+                    loading="lazy"
+                  />
+                </button>
+                <a
+                  v-else-if="m.archivo.estado === 'listo'"
+                  :href="urlDe(m.archivo, true)"
+                  class="flex items-center gap-2 rounded-lg bg-black/5 px-2 py-2 hover:bg-black/10"
+                >
+                  <Icon icon="tabler:receipt" width="20" height="20" aria-hidden="true" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate font-semibold">{{
+                      m.archivo.nombre ?? 'Documento'
+                    }}</span>
+                    <span class="block text-[11px] text-body">{{ tamano(m.archivo.bytes) }}</span>
+                  </span>
+                  <Icon icon="tabler:download" width="18" height="18" aria-hidden="true" />
+                </a>
+                <p v-else-if="m.archivo.estado === 'descargando'" class="italic opacity-70">
+                  {{ m.tipo === 'image' ? 'Descargando imagen…' : 'Descargando documento…' }}
+                </p>
+                <p v-else-if="m.archivo.estado === 'borrado'" class="italic opacity-70">
+                  (archivo borrado)
+                </p>
+                <p v-else class="italic opacity-70">No se pudo descargar el archivo.</p>
+                <p v-if="m.texto" class="mt-1 whitespace-pre-line break-words">{{ m.texto }}</p>
+              </template>
+              <p v-else-if="m.borrado" class="italic opacity-70">(texto borrado)</p>
               <a
                 v-else-if="m.mapa_url"
                 :href="m.mapa_url"
@@ -634,7 +803,59 @@ const estadoVentana = computed(() => {
           </UiAlert>
           <form v-else @submit.prevent="enviar">
             <UiAlert v-if="errorEnvio" variant="error" class="mb-2">{{ errorEnvio }}</UiAlert>
+            <!-- D-45: vista previa del archivo con ✕; el texto va como pie -->
+            <div
+              v-if="adjunto"
+              class="mb-2 flex items-center gap-3 rounded-lg border border-default bg-slate-50 p-2"
+            >
+              <img
+                v-if="vistaAdjunto"
+                :src="vistaAdjunto"
+                alt="Vista previa"
+                class="h-14 w-14 rounded object-cover"
+              />
+              <Icon
+                v-else
+                icon="tabler:receipt"
+                width="28"
+                height="28"
+                class="text-body"
+                aria-hidden="true"
+              />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-semibold text-heading">{{
+                  adjunto.name
+                }}</span>
+                <span class="block text-xs text-body">
+                  {{ tamano(adjunto.size) }} · lo que escribas va como pie
+                </span>
+              </span>
+              <button
+                type="button"
+                class="rounded-full p-1 text-body hover:bg-black/5"
+                aria-label="Quitar el archivo"
+                @click="quitarAdjunto"
+              >
+                <Icon icon="tabler:x" width="16" height="16" aria-hidden="true" />
+              </button>
+            </div>
             <div class="flex items-end gap-2">
+              <input
+                ref="selectorRef"
+                type="file"
+                class="hidden"
+                :accept="ACEPTA"
+                @change="onElegirArchivo"
+              />
+              <button
+                type="button"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-body hover:bg-black/5"
+                aria-label="Adjuntar un archivo"
+                title="Adjuntar imagen o documento"
+                @click="selectorRef?.click()"
+              >
+                <Icon icon="tabler:paperclip" width="20" height="20" aria-hidden="true" />
+              </button>
               <label :for="idRespuesta" class="sr-only">Respuesta</label>
               <textarea
                 :id="idRespuesta"
@@ -645,22 +866,49 @@ const estadoVentana = computed(() => {
                 placeholder="Escribe un mensaje… (Enter envía, Shift+Enter cambia de línea)"
                 class="min-h-[2.75rem] flex-1 resize-none rounded-lg border border-default px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sidebar-activo"
                 @keydown="onTeclaRespuesta"
+                @paste="onPegar"
               />
               <button
                 type="submit"
                 class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-whatsapp text-white transition-opacity disabled:opacity-40"
-                :disabled="!respuesta.trim()"
+                :disabled="!respuesta.trim() && !adjunto"
                 aria-label="Enviar"
               >
                 <Icon icon="tabler:send" width="18" height="18" aria-hidden="true" />
               </button>
             </div>
             <p class="mt-1 text-xs text-body">
-              {{ pendientes > 0 ? 'Enviando…' : 'Al contestar, el bot se pausa 2 horas.' }}
+              {{
+                pendientes > 0
+                  ? 'Enviando…'
+                  : 'Al contestar, el bot se pausa 2 horas. Puedes pegar o arrastrar una imagen.'
+              }}
             </p>
           </form>
         </div>
       </template>
     </section>
+
+    <!-- D-47: la imagen en grande. En el body: la ventana agrandada del chat tiene transform -->
+    <Teleport to="body">
+      <div
+        v-if="imagenGrande"
+        class="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Imagen"
+        @click="imagenGrande = null"
+      >
+        <img :src="imagenGrande" alt="Imagen" class="max-h-full max-w-full rounded-lg shadow-2xl" />
+        <button
+          type="button"
+          class="absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
+          aria-label="Cerrar la imagen"
+          @click.stop="imagenGrande = null"
+        >
+          <Icon icon="tabler:x" width="20" height="20" aria-hidden="true" />
+        </button>
+      </div>
+    </Teleport>
   </div>
 </template>

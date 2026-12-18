@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Whatsapp;
 
+use App\Jobs\DescargarArchivoWhatsapp;
 use App\Jobs\ProcesarMensajeWhatsapp;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
@@ -109,12 +110,21 @@ class ReceptorWebhook
         $boton = $mensaje['interactive']['button_reply']
             ?? (is_array($mensaje['button'] ?? null) ? ['id' => $mensaje['button']['payload'] ?? null, 'title' => $mensaje['button']['text'] ?? null] : null);
 
+        // spec tenant/047, D-47 y spec 031, RN-96: la imagen o el documento se baja después, en la cola.
+        $tipo = (string) ($mensaje['type'] ?? 'desconocido');
+        $archivo = in_array($tipo, [WhatsappMensaje::TIPO_IMAGEN, WhatsappMensaje::TIPO_DOCUMENTO], true) && is_array($mensaje[$tipo] ?? null)
+            ? $mensaje[$tipo]
+            : null;
+
         $guardado = WhatsappMensaje::firstOrCreate(['wamid' => $wamid], [
             'id_conversacion' => $conversacion->id_conversacion,
             'direccion' => WhatsappMensaje::ENTRANTE,
-            'tipo' => (string) ($mensaje['type'] ?? 'desconocido'),
-            // Un botón guarda su título como texto, para que la conversación se lea completa.
-            'texto' => $mensaje['text']['body'] ?? (is_array($boton) ? ($boton['title'] ?? null) : null),
+            'tipo' => $tipo,
+            // Un botón guarda su título como texto, para que la conversación se lea completa; un
+            // archivo, su pie.
+            'texto' => $mensaje['text']['body'] ?? $archivo['caption'] ?? (is_array($boton) ? ($boton['title'] ?? null) : null),
+            'archivo_nombre' => is_string($archivo['filename'] ?? null) ? mb_substr($archivo['filename'], 0, 255) : null,
+            'archivo_mime' => is_string($archivo['mime_type'] ?? null) ? mb_substr($archivo['mime_type'], 0, 120) : null,
             'latitud' => is_array($ubicacion) && is_numeric($ubicacion['latitude'] ?? null) ? (float) $ubicacion['latitude'] : null,
             'longitud' => is_array($ubicacion) && is_numeric($ubicacion['longitude'] ?? null) ? (float) $ubicacion['longitude'] : null,
             'boton' => is_array($boton) && is_string($boton['id'] ?? null) ? $boton['id'] : null,
@@ -122,6 +132,10 @@ class ReceptorWebhook
         ]);
 
         // Un reintento de Meta ya se atendió la primera vez (RN-21).
+        if ($guardado->wasRecentlyCreated && is_string($archivo['id'] ?? null)) {
+            DescargarArchivoWhatsapp::dispatch($numero->tenant, $numero->id_numero, $guardado->id_mensaje, $archivo['id']);
+        }
+
         if ($guardado->wasRecentlyCreated) {
             ProcesarMensajeWhatsapp::dispatch($numero->tenant, $numero->id_numero, $guardado->id_mensaje);
         }

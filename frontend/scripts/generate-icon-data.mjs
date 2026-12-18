@@ -125,6 +125,7 @@ const TABLER_ICON_NAMES = [
   'arrows-minimize',
   'minus',
   'copy',
+  'paperclip',
   'flag',
   'arrow-back-up',
   'package-off',

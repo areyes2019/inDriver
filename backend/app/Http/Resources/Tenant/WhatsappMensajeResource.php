@@ -16,6 +16,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class WhatsappMensajeResource extends JsonResource
 {
+    /** Lo que se espera a que un archivo del cliente baje de Meta antes de darlo por perdido. */
+    private const MINUTOS_DESCARGA = 10;
+
     /**
      * @param  array<string, string>  $folios  wamid de un aviso => folio de su pedido
      */
@@ -38,13 +41,46 @@ class WhatsappMensajeResource extends JsonResource
             'tipo' => $this->tipo,
             'texto' => $this->texto,
             // RN-56 y RN-30: pasados los 90 días la fila sigue, pero su contenido ya no.
-            'borrado' => $this->texto === null && ! $tieneUbicacion
+            'borrado' => $this->texto === null && ! $tieneUbicacion && $this->archivo_ruta === null
                 && $this->enviado_en->lt(now()->subDays(PurgarMensajesWhatsapp::RETENCION_DIAS)),
             'mapa_url' => $tieneUbicacion ? "https://www.google.com/maps?q={$this->latitud},{$this->longitud}" : null,
             'boton' => $this->boton,
             'folio' => $this->folios[$this->wamid] ?? null,
             'estado_envio' => $this->estado_envio,
             'enviado_en' => $this->enviado_en,
+            'archivo' => $this->archivo(),
+        ];
+    }
+
+    /**
+     * spec tenant/047, D-47: la imagen o el documento del mensaje. `estado` dice si ya se puede ver
+     * (`listo`), si todavía baja de Meta (`descargando`, los primeros minutos), si no se pudo
+     * (`fallido`) o si ya se borró por los 90 días (`borrado`, RN-98).
+     *
+     * @return array{ruta: string|null, nombre: string|null, mime: string|null, bytes: int|null, estado: string}|null
+     */
+    private function archivo(): ?array
+    {
+        if (! in_array($this->tipo, [WhatsappMensaje::TIPO_IMAGEN, WhatsappMensaje::TIPO_DOCUMENTO], true)) {
+            return null;
+        }
+
+        $estado = match (true) {
+            $this->archivo_ruta !== null => 'listo',
+            $this->enviado_en->lt(now()->subDays(PurgarMensajesWhatsapp::RETENCION_DIAS)) => 'borrado',
+            $this->enviado_en->gt(now()->subMinutes(self::MINUTOS_DESCARGA)) => 'descargando',
+            default => 'fallido',
+        };
+
+        return [
+            // Relativa a la base del API: el Panel le antepone la suya (en local van en otro puerto).
+            'ruta' => $estado === 'listo' && tenant() !== null
+                ? 't/'.tenant('slug')."/whatsapp/archivos/{$this->id_mensaje}"
+                : null,
+            'nombre' => $this->archivo_nombre,
+            'mime' => $this->archivo_mime,
+            'bytes' => $this->archivo_bytes,
+            'estado' => $estado,
         ];
     }
 

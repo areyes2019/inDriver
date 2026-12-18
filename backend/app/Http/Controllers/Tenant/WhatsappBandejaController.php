@@ -12,6 +12,7 @@ use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Models\WhatsappNumero;
+use App\Services\Whatsapp\ArchivosWhatsapp;
 use App\Services\Whatsapp\WhatsappClient;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
@@ -19,8 +20,11 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * La bandeja de conversaciones de WhatsApp del Panel (spec tenant/031, etapa 7b, RN-54 a RN-60).
@@ -154,14 +158,19 @@ class WhatsappBandejaController extends Controller
     }
 
     /**
-     * RN-57 y RN-58: una persona contesta con texto dentro de las 24 horas, y con eso el bot se
-     * calla dos horas y la conversación deja de esperar.
+     * RN-57 y RN-58: una persona contesta dentro de las 24 horas, y con eso el bot se calla dos horas
+     * y la conversación deja de esperar. spec tenant/047, D-45 y D-46 (spec 031, RN-95): también con
+     * un archivo; se sube a Meta y sale como imagen o documento, con el texto como pie.
      */
-    public function responder(Request $request, WhatsappConversacion $conversacion, WhatsappClient $cliente): JsonResponse
+    public function responder(Request $request, WhatsappConversacion $conversacion, WhatsappClient $cliente, ArchivosWhatsapp $archivos): JsonResponse
     {
         $datos = $request->validate([
-            'texto' => ['required', 'string', 'max:4096'],
+            'texto' => ['nullable', 'required_without:archivo', 'string', 'max:4096'],
+            'archivo' => ['nullable', 'file'],
         ]);
+
+        $archivo = $request->file('archivo');
+        $tipo = $archivo instanceof UploadedFile ? $this->validarArchivo($archivo) : 'text';
 
         $cierra = $conversacion->ventanaCierraEn();
 
@@ -177,34 +186,90 @@ class WhatsappBandejaController extends Controller
             return response()->json(['message' => 'La flotilla no tiene un número de WhatsApp conectado.'], 422);
         }
 
-        $texto = trim($datos['texto']);
+        $texto = trim((string) ($datos['texto'] ?? ''));
 
         try {
-            $wamid = $cliente->enviarTexto($numero, $conversacion, $texto);
+            if ($archivo instanceof UploadedFile) {
+                $contenido = (string) $archivo->get();
+                $nombre = $archivo->getClientOriginalName();
+                $mime = (string) $archivo->getMimeType();
+                $idArchivo = $cliente->subirArchivo($numero, $contenido, $nombre, $mime);
+                $wamid = $cliente->enviarArchivo($numero, $conversacion, $tipo, $idArchivo, $nombre, $texto !== '' ? $texto : null);
+            } else {
+                $wamid = $cliente->enviarTexto($numero, $conversacion, $texto);
+            }
         } catch (RequestException|ConnectionException $e) {
             Log::warning('WhatsApp: no se pudo enviar la respuesta del Panel.', [
                 'id_conversacion' => $conversacion->id_conversacion,
+                'tipo' => $tipo,
                 'error' => $e instanceof RequestException ? ($e->response->json('error.message') ?? $e->getMessage()) : $e->getMessage(),
             ]);
 
-            return response()->json(['message' => 'WhatsApp no aceptó el mensaje. Intenta de nuevo en un momento.'], 502);
+            // RN-13: el despachador sabe que no salió y no pierde lo que escribió.
+            return response()->json([
+                'message' => $tipo === 'text'
+                    ? 'WhatsApp no aceptó el mensaje. Intenta de nuevo en un momento.'
+                    : 'WhatsApp no aceptó el archivo. Revisa su tipo y su tamaño, o intenta de nuevo.',
+            ], 502);
         }
 
         $mensaje = WhatsappMensaje::create([
             'id_conversacion' => $conversacion->id_conversacion,
             'wamid' => $wamid,
             'direccion' => WhatsappMensaje::SALIENTE,
-            'tipo' => 'text',
-            'texto' => $texto,
+            'tipo' => $tipo,
+            'texto' => $texto !== '' ? $texto : null,
             'id_usuario' => $request->user('usuario')->id_usuario,
             'enviado_en' => now(),
         ]);
+
+        if ($archivo instanceof UploadedFile) {
+            $archivos->guardar($mensaje, $contenido, $nombre, $mime);
+        }
 
         $conversacion->pide_persona_en = null;
         $conversacion->pausarBot();
         $conversacion->save();
 
-        return response()->json((new WhatsappMensajeResource($mensaje->load('usuario')))->resolve(), 201);
+        return response()->json((new WhatsappMensajeResource($mensaje->fresh()->load('usuario')))->resolve(), 201);
+    }
+
+    /**
+     * spec 031, RN-95: imágenes JPG o PNG de hasta 5 MB y documentos de oficina de hasta 20 MB.
+     *
+     * @return 'image'|'document'
+     */
+    private function validarArchivo(UploadedFile $archivo): string
+    {
+        $extension = strtolower($archivo->getClientOriginalExtension());
+        $esImagen = in_array($extension, ArchivosWhatsapp::EXTENSIONES_IMAGEN, true);
+
+        $reglas = $esImagen
+            ? ['mimes:'.implode(',', ArchivosWhatsapp::EXTENSIONES_IMAGEN), 'max:'.ArchivosWhatsapp::MAX_IMAGEN_KB]
+            : ['mimes:'.implode(',', ArchivosWhatsapp::EXTENSIONES_DOCUMENTO), 'max:'.ArchivosWhatsapp::MAX_DOCUMENTO_KB];
+
+        validator(['archivo' => $archivo], ['archivo' => $reglas], [
+            'archivo.mimes' => 'Solo se mandan imágenes (JPG, PNG) y documentos (PDF, Word, Excel, PowerPoint, TXT).',
+            'archivo.max' => $esImagen ? 'La imagen pasa de 5 MB.' : 'El documento pasa de 20 MB.',
+        ])->validate();
+
+        return $esImagen ? WhatsappMensaje::TIPO_IMAGEN : WhatsappMensaje::TIPO_DOCUMENTO;
+    }
+
+    /**
+     * spec 031, RN-97: el archivo solo sale con la sesión de un usuario de la flotilla. Las imágenes
+     * se muestran en el chat; con `descargar` el navegador lo guarda con su nombre.
+     */
+    public function archivo(Request $request, WhatsappMensaje $mensaje): StreamedResponse
+    {
+        abort_if($mensaje->archivo_ruta === null || ! Storage::disk('local')->exists($mensaje->archivo_ruta), 404);
+
+        $nombre = $mensaje->archivo_nombre ?? basename($mensaje->archivo_ruta);
+        $cabeceras = array_filter(['Content-Type' => $mensaje->archivo_mime, 'Cache-Control' => 'private, max-age=86400']);
+
+        return $request->boolean('descargar')
+            ? Storage::disk('local')->download($mensaje->archivo_ruta, $nombre, $cabeceras)
+            : Storage::disk('local')->response($mensaje->archivo_ruta, $nombre, $cabeceras);
     }
 
     /** RN-58: el bot vuelve a contestar sin esperar a que pasen las dos horas. */

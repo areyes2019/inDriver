@@ -1,6 +1,7 @@
 <?php
 
 use App\Events\Tenant\ConversacionWhatsappActualizada;
+use App\Jobs\DescargarArchivoWhatsapp;
 use App\Jobs\ProcesarMensajeWhatsapp;
 use App\Models\Tenant;
 use App\Models\Tenant\Cliente;
@@ -11,15 +12,18 @@ use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Models\WhatsappNumero;
+use App\Services\Whatsapp\ArchivosWhatsapp;
 use App\Services\Whatsapp\ConversacionWhatsappService;
 use App\Services\Whatsapp\WhatsappClient;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as PeticionHttp;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
@@ -268,4 +272,98 @@ it('cuenta los mensajes del cliente que nadie ha leído y los apaga para toda la
         ->assertOk();
 
     expect($conversacion->fresh()->id_ultimo_mensaje_leido)->toBe($visto->id_mensaje);
+});
+
+// spec tenant/047, Fase 5 (D-45 a D-47) y spec 031, RN-95 a RN-98: archivos en el chat.
+
+it('baja la imagen del cliente, la guarda en privado y solo la entrega con sesión de la flotilla', function () {
+    Storage::fake('local');
+    Http::fake([
+        'graph.facebook.com/*/MEDIA-1' => Http::response(['url' => 'https://lookaside.fbsbx.com/foto', 'mime_type' => 'image/jpeg']),
+        'lookaside.fbsbx.com/*' => Http::response('BYTES-DE-LA-FOTO'),
+    ]);
+    $conversacion = conversacionConMensaje();
+    $foto = WhatsappMensaje::create([
+        'id_conversacion' => $conversacion->id_conversacion, 'wamid' => 'wamid.FOTO', 'direccion' => WhatsappMensaje::ENTRANTE,
+        'tipo' => 'image', 'archivo_mime' => 'image/jpeg', 'enviado_en' => now(),
+    ]);
+
+    expect($this->actingAs($this->despachador, 'usuario')->getJson(bandeja("/{$conversacion->id_conversacion}"))->json('mensajes.1.archivo.estado'))
+        ->toBe('descargando');
+
+    $numero = WhatsappNumero::where('phone_number_id', 'NUM-A')->sole();
+    DescargarArchivoWhatsapp::dispatchSync($this->tenant, $numero->id_numero, $foto->id_mensaje, 'MEDIA-1');
+
+    $archivo = $this->actingAs($this->despachador, 'usuario')->getJson(bandeja("/{$conversacion->id_conversacion}"))->json('mensajes.1.archivo');
+    expect($archivo['estado'])->toBe('listo')
+        ->and($archivo['ruta'])->toBe("t/moto-uno/whatsapp/archivos/{$foto->id_mensaje}");
+
+    $this->actingAs($this->despachador, 'usuario')->get("/api/v1/{$archivo['ruta']}")->assertOk()->assertStreamedContent('BYTES-DE-LA-FOTO');
+
+    $conductor = Usuario::create([
+        'nombre' => 'Pedro', 'apellido_paterno' => 'Ruiz', 'email' => 'pedro@motouno.com',
+        'password' => bcrypt('Password123!'), 'rol' => 'Conductor', 'estado' => 'Activo',
+    ]);
+    $this->actingAs($conductor, 'usuario')->get("/api/v1/{$archivo['ruta']}")->assertForbidden();
+});
+
+it('manda una imagen con el texto como pie y la deja a la vista en el chat', function () {
+    Storage::fake('local');
+    Http::fake([
+        'graph.facebook.com/*/media' => Http::response(['id' => 'MEDIA-SUBIDA']),
+        'graph.facebook.com/*/messages' => Http::response(['messages' => [['id' => 'wamid.IMAGEN']]]),
+    ]);
+    $conversacion = conversacionConMensaje();
+
+    $this->actingAs($this->despachador, 'usuario')
+        ->post(bandeja("/{$conversacion->id_conversacion}/mensajes"), [
+            'texto' => 'Así quedó',
+            'archivo' => UploadedFile::fake()->image('entrega.jpg'),
+        ], ['Accept' => 'application/json'])
+        ->assertCreated()
+        ->assertJsonPath('tipo', 'image')
+        ->assertJsonPath('archivo.estado', 'listo');
+
+    Http::assertSent(fn (PeticionHttp $p) => str_ends_with($p->url(), '/messages')
+        && $p['type'] === 'image' && $p['image'] === ['id' => 'MEDIA-SUBIDA', 'caption' => 'Así quedó']);
+    expect(WhatsappMensaje::where('wamid', 'wamid.IMAGEN')->sole()->archivo_nombre)->toBe('entrega.jpg');
+});
+
+it('no manda archivos de otro tipo ni más grandes que el tope', function (string $nombre, int $kilobytes) {
+    Http::fake();
+    $conversacion = conversacionConMensaje();
+
+    $this->actingAs($this->despachador, 'usuario')
+        ->post(bandeja("/{$conversacion->id_conversacion}/mensajes"), [
+            'archivo' => UploadedFile::fake()->create($nombre, $kilobytes),
+        ], ['Accept' => 'application/json'])
+        ->assertUnprocessable();
+
+    Http::assertNothingSent();
+})->with([
+    'un programa' => ['instalador.exe', 10],
+    'un PDF de más de 20 MB' => ['contrato.pdf', 21 * 1024],
+    'una imagen de más de 5 MB' => ['foto.png', 6 * 1024],
+]);
+
+it('a los 90 días borra el archivo y el mensaje queda como borrado', function () {
+    $conversacion = conversacionConMensaje();
+    $viejo = WhatsappMensaje::create([
+        'id_conversacion' => $conversacion->id_conversacion, 'wamid' => 'wamid.VIEJA', 'direccion' => WhatsappMensaje::ENTRANTE,
+        'tipo' => 'image', 'enviado_en' => now()->subDays(91),
+    ]);
+    $viejo->forceFill(['created_at' => now()->subDays(91)])->save();
+    app(ArchivosWhatsapp::class)->guardar($viejo, 'BYTES', 'vieja.jpg', 'image/jpeg');
+    $ruta = $viejo->fresh()->archivo_ruta;
+    expect(Storage::disk('local')->exists($ruta))->toBeTrue();
+    tenancy()->end();
+
+    $this->artisan('whatsapp:purgar-mensajes')->assertSuccessful();
+
+    tenancy()->initialize($this->tenant);
+    expect(Storage::disk('local')->exists($ruta))->toBeFalse()
+        ->and($viejo->fresh()->archivo_ruta)->toBeNull();
+    expect($this->actingAs($this->despachador, 'usuario')->getJson(bandeja("/{$conversacion->id_conversacion}"))->json('mensajes.1'))
+        ->borrado->toBeTrue()
+        ->archivo->estado->toBe('borrado');
 });

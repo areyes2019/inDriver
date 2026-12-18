@@ -34,6 +34,11 @@ class WhatsappBandejaObserver
         if ($modelo instanceof WhatsappConversacion && $modelo->wasChanged(['pide_persona_en', 'bot_pausado_hasta', 'id_ultimo_mensaje_leido'])) {
             $this->avisar($modelo->id_conversacion);
         }
+
+        // spec tenant/047, D-47: la imagen del cliente terminó de bajar y ya se puede ver.
+        if ($modelo instanceof WhatsappMensaje && $modelo->wasChanged('archivo_ruta')) {
+            $this->avisar($modelo->id_conversacion);
+        }
     }
 
     /**

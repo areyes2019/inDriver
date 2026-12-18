@@ -28,3 +28,5 @@ Thumbs.db
 
 # Bases SQLite que stancl/tenancy crea por tenant al correr las pruebas
 /database/delivery_tenant_*
+# Archivos privados de cada flotilla (chat de WhatsApp, spec tenant/047): nunca al repositorio.
+/storage/tenant*/

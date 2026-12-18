@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\DescargarArchivoWhatsapp;
 use App\Jobs\ProcesarMensajeWhatsapp;
 use App\Models\Tenant;
 use App\Models\Tenant\WhatsappConversacion;
@@ -472,4 +473,24 @@ it('borra el texto de los mensajes viejos y conserva la fila', function () {
     tenancy()->initialize($tenant);
     expect(WhatsappMensaje::where('wamid', 'wamid.UNO')->sole()->texto)->toBeNull()
         ->and(WhatsappMensaje::where('wamid', 'wamid.RECIENTE')->sole()->texto)->toBe('Quiero un envío');
+});
+
+it('guarda el pie de la imagen del cliente y encarga su descarga a la cola (spec tenant/047, D-47)', function () {
+    $tenant = flotillaConNumero('moto-a', 'NUM-A');
+    Queue::fake();
+
+    $imagen = mensajeDeMeta('NUM-A', ['id' => 'wamid.FOTO', 'type' => 'image', 'image' => [
+        'id' => 'MEDIA-1', 'mime_type' => 'image/jpeg', 'caption' => 'Este es el paquete',
+    ]]);
+    unset($imagen['entry'][0]['changes'][0]['value']['messages'][0]['text']);
+    postFirmado($this, $imagen)->assertOk();
+
+    tenancy()->initialize($tenant);
+    $guardada = WhatsappMensaje::where('wamid', 'wamid.FOTO')->sole();
+
+    expect($guardada->tipo)->toBe('image')
+        ->and($guardada->texto)->toBe('Este es el paquete')
+        ->and($guardada->archivo_mime)->toBe('image/jpeg')
+        ->and($guardada->archivo_ruta)->toBeNull();
+    Queue::assertPushedOn(ProcesarMensajeWhatsapp::COLA, DescargarArchivoWhatsapp::class);
 });
