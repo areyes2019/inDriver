@@ -105,6 +105,7 @@ const TABLER_ICON_NAMES = [
   'route',
   // Página pública de motopanda.mx.
   'robot',
+  'robot-off',
   'device-mobile',
   'chart-bar',
   'coin',

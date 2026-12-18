@@ -300,7 +300,7 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 - **RN-55.** La lista se ordena por el último mensaje y se actualiza sola (D22). Las conversaciones donde el cliente pidió una persona aparecen marcadas, y tanto el menú como la pestaña de WhatsApp muestran cuántas esperan. *(1.8: lo muestran el ícono de WhatsApp de la barra superior y el encabezado del panel.)*
 - **RN-56.** Al abrir una conversación se ve todo el historial: textos, ubicaciones como enlace al mapa, botones pulsados y avisos, con el folio del pedido si lo tiene. Un texto de más de 90 días aparece como "(texto borrado)".
 - **RN-57.** Desde la bandeja se contesta con texto *(1.8: y con archivos, RN-95)*, solo dentro de las 24 horas. Fuera de la ventana, el campo se bloquea y explica por qué.
-- **RN-58.** Cuando una persona contesta, el bot se pausa 2 horas en esa conversación. "Devolver al bot" lo reactiva antes.
+- **RN-58.** Cuando una persona contesta, el bot se pausa 2 horas en esa conversación. "Devolver al bot" lo reactiva antes. *(Nota del 2026-12-18: en la bandeja "WhatsApp IA" el botón se llama "Volver al bot" y está a la vista justo debajo del encabezado de la conversación mientras el bot está en pausa; spec 047, D-43.)*
 - **RN-59.** "Quiero hablar con alguien" marca la conversación, pausa el bot y deja el teléfono de la flotilla, por si nadie ve la bandeja.
 - **RN-60.** No hay sonido ni notificaciones push; solo el contador del menú y de la pestaña de WhatsApp. *(1.8: el del ícono de la barra superior y el del panel.)*
 

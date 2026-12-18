@@ -133,7 +133,7 @@ de tenant se guarda en la base **del tenant**, y el worker —que corre sin tena
 
 Una regla de `deploy/vps/nginx-motopanda.mx.conf` (`location ~* ^/(whatsapp|pidemotopanda)/?$`)
 responde, tanto en `motopanda.mx/whatsapp` (el principal) como en `motopanda.mx/PideMotoPanda` (el
-primero, que se conserva para no romper anuncios que ya lo usen), con un 302 directo a `https://wa.me/525639194419?text=Hola, necesito un Moto Panda`: no hay página
+primero, que se conserva para no romper anuncios que ya lo usen), con un 302 directo a `https://wa.me/524612997765?text=Hola, necesito un Moto Panda`: no hay página
 intermedia ni pasa por Laravel. Para cambiar el número o el texto se edita esa línea y se sube el
 archivo como en el paso 7 de la instalación (respaldo, `nginx -t`, `systemctl reload nginx`).
 

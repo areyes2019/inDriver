@@ -661,6 +661,31 @@ const estadoVentana = computed(() => {
           </button>
         </header>
 
+        <!-- D-43 (nota del 2026-12-18): "Volver al bot" a la vista mientras el bot está en pausa. -->
+        <div
+          v-if="!soloLectura && (botPausadoHasta || detalle.pide_persona)"
+          class="flex items-center gap-2 border-b border-default bg-amber-50 px-3 py-1.5"
+        >
+          <Icon
+            icon="tabler:robot-off"
+            width="16"
+            height="16"
+            class="shrink-0 text-amber-700"
+            aria-hidden="true"
+          />
+          <span class="min-w-0 flex-1 truncate text-xs text-amber-900">
+            {{ botPausadoHasta ? `Bot en pausa hasta las ${botPausadoHasta}` : 'Bot en pausa' }}
+          </span>
+          <button
+            type="button"
+            class="shrink-0 rounded-full bg-sidebar-activo px-3 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            :disabled="devolviendo"
+            @click="devolverAlBot"
+          >
+            {{ devolviendo ? 'Volviendo…' : 'Volver al bot' }}
+          </button>
+        </div>
+
         <!-- ⓘ: datos del cliente, sus pedidos y "Devolver al bot" (D-43) -->
         <div
           v-if="infoAbierta"
