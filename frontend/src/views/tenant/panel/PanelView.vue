@@ -1,20 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import TenantLayout from '@/layouts/TenantLayout.vue'
-import ServiciosEnTurno from '@/components/panel/ServiciosEnTurno.vue'
+import ViajesEnTurnoTarjeta from '@/components/panel/ViajesEnTurnoTarjeta.vue'
+import ViajesTomados from '@/components/panel/ViajesTomados.vue'
 import MapaConductores from '@/components/panel/MapaConductores.vue'
 import ConductoresActivos from '@/components/panel/ConductoresActivos.vue'
 import NuevoEnvioModal from '@/components/panel/NuevoEnvioModal.vue'
 import DetalleEnvioPanel from '@/components/panel/DetalleEnvioPanel.vue'
 import ChatWhatsappPanel from '@/components/panel/ChatWhatsappPanel.vue'
 import ModificarRutaPanel from '@/components/panel/ModificarRutaPanel.vue'
-import BotonNuevoEnvio from '@/components/panel/BotonNuevoEnvio.vue'
-import PestanasPanelDerecho, {
-  type PanelDerecho,
-} from '@/components/panel/PestanasPanelDerecho.vue'
 import { usePanelStore, type ViajeEnTurno } from '@/stores/panel'
-import { useBandejaWhatsappStore } from '@/stores/bandejaWhatsapp'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import realtimeService from '@/services/realtime'
 
@@ -32,29 +28,30 @@ onUnmounted(() => {
 })
 
 const mapaRef = ref<InstanceType<typeof MapaConductores>>()
+const recuadroMapaRef = ref<HTMLElement>()
 const nuevaEntregaAbierta = ref(false)
-// spec tenant/047, Fase 1: el ícono de Viajes en turno salió del menú, así que la lista se queda
-// siempre abierta hasta que la Fase 2 la convierta en la tarjeta fija.
-const viajesEnTurnoAbierto = true
-// Cuál viaje está abierto en el detalle vive aquí y no en ServiciosEnTurno: es el único punto que
-// ve a los tres paneles deslizantes, y por eso el único que puede garantizar cuáles están abiertos
-// a la vez (spec tenant/008 y tenant/032, RN-08).
-const idViajeSeleccionado = ref<number | null>(null)
+
+// spec tenant/047, RN-10: un viaje seleccionado a la vez en cada lado. Seleccionar solo pinta la
+// tarjeta y enfoca el mapa; el detalle se abre aparte, con "Ver detalle" (D-27, D-19).
+const idSeleccionadoEnTurno = ref<number | null>(null)
+const idSeleccionadoTomado = ref<number | null>(null)
+// El viaje abierto en la ventana del Detalle.
+const idViajeDetalle = ref<number | null>(null)
 
 // El detalle lee del store y no de una copia congelada al hacer clic (spec tenant/027, RN-26): así
 // el envío abierto refleja en vivo su cambio de estado, y si termina se queda visible hasta que la
 // persona lo cierre en vez de desaparecerle de las manos.
 const ultimoViajeVisto = ref<ViajeEnTurno | null>(null)
 
-const viajeSeleccionado = computed<ViajeEnTurno | null>(() => {
-  if (idViajeSeleccionado.value === null) return null
+const viajeDetalle = computed<ViajeEnTurno | null>(() => {
+  if (idViajeDetalle.value === null) return null
 
   // Un envío que termina sale de la lista, pero el detalle abierto se queda con la última versión
   // que vio —ya con su estado final— hasta que la persona lo cierre (RN-26).
-  return panel.viajes.get(idViajeSeleccionado.value) ?? ultimoViajeVisto.value
+  return panel.viajes.get(idViajeDetalle.value) ?? ultimoViajeVisto.value
 })
 
-watch(viajeSeleccionado, (viaje) => {
+watch(viajeDetalle, (viaje) => {
   if (viaje) ultimoViajeVisto.value = viaje
 })
 
@@ -63,46 +60,50 @@ watch(viajeSeleccionado, (viaje) => {
 watch(
   () => panel.ultimaCancelacion,
   (cancelacion) => {
-    if (cancelacion && cancelacion.id_pedido === idViajeSeleccionado.value) {
-      idViajeSeleccionado.value = null
+    if (cancelacion && cancelacion.id_pedido === idViajeDetalle.value) {
+      idViajeDetalle.value = null
     }
   },
 )
 
-// La ventana "Nuevo envío" (spec 006, versión 2026-12-17). Desde la spec 047, Fase 1, solo la abre el
-// botón verde del mapa: el + del menú salió, y "+ Nuevo envío" de la tarjeta llega en la Fase 2.
-const botonNuevoEnvioRef = ref<InstanceType<typeof BotonNuevoEnvio>>()
-
+// La ventana "Nuevo envío" (spec 006, versión 2026-12-17): la abre "+ Nuevo envío" de la tarjeta de
+// Viajes en turno (spec 047, D-16 y D-22).
 function abrirNuevaEntrega() {
   nuevaEntregaAbierta.value = true
-  idViajeSeleccionado.value = null
-}
-
-// `Escape` dentro de la lista ya no la cierra (siempre está abierta): solo suelta el detalle.
-function soltarSeleccion() {
-  idViajeSeleccionado.value = null
-}
-
-function cerrarNuevaEntrega() {
-  nuevaEntregaAbierta.value = false
-  // El botón verde vuelve a montarse al cerrar: hay que esperar a que exista para enfocarlo.
-  void nextTick(() => botonNuevoEnvioRef.value?.focus())
 }
 
 // Ya no hay que recargar nada: el envío recién agendado entra a la lista por `pedido.creado`
 // —que sale siempre, se publique o no— y el cancelado sale por `pedido.cancelado`.
-function onAgendado() {
-  cerrarNuevaEntrega()
-}
-
-function onSeleccionarViaje(viaje: ViajeEnTurno) {
-  ultimoViajeVisto.value = viaje
-  idViajeSeleccionado.value = viaje.id_pedido
+function cerrarNuevaEntrega() {
   nuevaEntregaAbierta.value = false
 }
 
+function numero(valor: number | string | null | undefined): number | null {
+  const n = typeof valor === 'number' ? valor : Number(valor)
+  return valor === null || valor === undefined || valor === '' || Number.isNaN(n) ? null : n
+}
+
+/** D-27: el viaje sin repartidor no tiene moto; el mapa centra su recogida. */
+function onSeleccionarEnTurno(viaje: ViajeEnTurno) {
+  idSeleccionadoEnTurno.value = viaje.id_pedido
+  const lat = numero(viaje.latitud_recogida)
+  const lng = numero(viaje.longitud_recogida)
+  if (lat !== null && lng !== null) panel.enfocarPunto(lat, lng)
+}
+
+/** D-33: el viaje tomado se ubica por la moto de su repartidor. */
+function onSeleccionarTomado(viaje: ViajeEnTurno) {
+  idSeleccionadoTomado.value = viaje.id_pedido
+  if (viaje.id_conductor !== null) panel.enfocarConductor(viaje.id_conductor)
+}
+
+function verDetalle(viaje: ViajeEnTurno) {
+  ultimoViajeVisto.value = viaje
+  idViajeDetalle.value = viaje.id_pedido
+}
+
 function onViajeCancelado() {
-  idViajeSeleccionado.value = null
+  idViajeDetalle.value = null
 }
 
 // spec tenant/046, §12: la ficha del envío y la gotita del mapa abren la misma pantalla.
@@ -116,101 +117,98 @@ watch(viajeModificando, (viaje) => {
   if (viaje === null) idPedidoModificando.value = null
 })
 
-// El panel de flotilla tapa o destapa un 20% del mapa al colapsarse: Google no se entera solo del
-// cambio de tamaño y dejaría esa franja en gris (spec tenant/023).
-function onColapsoTerminado() {
-  mapaRef.value?.redimensionar()
+// spec tenant/047, D-17: la Flotilla vive dentro del recuadro del mapa, arranca abierta y convive
+// con el chat.
+const flotillaAbierta = ref(true)
+
+// spec tenant/047, D-37 y D-39: el chat es la columna derecha y arranca abierto. Hasta la Fase 4 el
+// ícono de WhatsApp de la barra lo muestra y lo esconde; cerrado, el mapa gana su ancho.
+const chatAbierto = ref(true)
+
+function alternarChat() {
+  chatAbierto.value = !chatAbierto.value
 }
 
-// Lado derecho (spec tenant/032, paso 3): Flotilla y chat de WhatsApp comparten el lado y nunca están
-// abiertos a la vez (RN-09). La Flotilla arranca abierta; tocar la pestaña del abierto lo cierra.
-const panelDerecho = ref<PanelDerecho | null>('flotilla')
-
-function alternarPanelDerecho(cual: PanelDerecho) {
-  panelDerecho.value = panelDerecho.value === cual ? null : cual
-}
-
-// spec tenant/047, D-06: el ícono de WhatsApp de la barra abre el chat (y cierra la Flotilla, que
-// hasta la Fase 2 comparte el lado derecho con él).
-function abrirChat() {
-  panelDerecho.value = 'chat'
-}
-
-const ANCHO_PANEL_DERECHO: Record<PanelDerecho, string> = { flotilla: '20%', chat: '26rem' }
-
-// La leen la pila de pestañas y los avisos flotantes de la Flotilla para colocarse.
-const variablesPanelDerecho = computed(() => ({
-  '--ancho-panel-derecho': panelDerecho.value ? ANCHO_PANEL_DERECHO[panelDerecho.value] : '0px',
-}))
+// Google no se entera solo de que su contenedor cambió de tamaño (al abrir o cerrar el chat, o al
+// cambiar la ventana) y dejaría una franja gris (spec tenant/023).
+let observador: ResizeObserver | undefined
+onMounted(() => {
+  if (!recuadroMapaRef.value) return
+  observador = new ResizeObserver(() => mapaRef.value?.redimensionar())
+  observador.observe(recuadroMapaRef.value)
+})
+onUnmounted(() => observador?.disconnect())
 
 const auth = useTenantAuthStore()
-const bandeja = useBandejaWhatsappStore()
-// RN-10: la pestaña de WhatsApp solo para quien puede ver la bandeja (spec 031, RN-54).
+// spec 031, RN-54: el chat solo para quien puede ver la bandeja.
 const puedeVerBandeja = computed(
   () => auth.usuario?.rol === 'AdminCliente' || auth.usuario?.rol === 'Despachador',
 )
-// spec 032 v1.1, RN-11: la misma condición con la que `TenantLayout` muestra el +, y oculto mientras
-// Nueva Entrega está abierto.
-const mostrarBotonNuevoEnvio = computed(
-  () => auth.esOperativo && !auth.esEspectador && !nuevaEntregaAbierta.value,
-)
+// D-22: el espectador no ve "+ Nuevo envío".
+const puedeCrear = computed(() => auth.esOperativo && !auth.esEspectador)
 </script>
 
 <template>
-  <TenantLayout ancho-completo chat-en-pantalla @whatsapp="abrirChat">
-    <div :style="variablesPanelDerecho">
-      <!-- Viajes en turno, panel junto al menú lateral (20% de ancho) que se abre y cierra desde su icono: tenant/008-servicios.md, tenant/012-datos-reales-servicios-en-turno.md, tenant/032-menu-lateral.md -->
-      <ServiciosEnTurno
-        :abierto="viajesEnTurnoAbierto"
-        :seleccionado-id="idViajeSeleccionado"
-        @seleccionar="onSeleccionarViaje"
-        @cerrar="soltarSeleccion"
-      />
-      <!-- Mapa de fondo, a toda la ventana de borde a borde (también por detrás del menú lateral); los paneles flotan encima: tenant/009-mapa.md, tenant/023-rediseno-panel-flotilla.md, tenant/032-menu-lateral.md -->
-      <div class="h-[calc(100dvh-var(--alto-barra))] w-full">
-        <MapaConductores ref="mapaRef" @modificar-ruta="idPedidoModificando = $event" />
+  <TenantLayout ancho-completo chat-en-pantalla @whatsapp="alternarChat">
+    <!-- Acomodo del Panel de Despacho: tenant/047-panel-de-despacho.md, sección 6 -->
+    <div
+      class="flex h-[calc(100dvh-var(--alto-barra))] gap-3 bg-slate-100 p-3 pl-[calc(var(--riel-ocupado)+0.75rem)]"
+    >
+      <div class="flex min-w-0 flex-1 flex-col gap-3">
+        <div class="flex min-h-0 flex-1 gap-3">
+          <!-- Viajes en turno, tarjeta fija arriba a la izquierda: tenant/047 (parte 3), tenant/008 (versión 2026-12-17) -->
+          <ViajesEnTurnoTarjeta
+            class="w-[22rem] shrink-0"
+            :seleccionado-id="idSeleccionadoEnTurno"
+            :puede-crear="puedeCrear"
+            @seleccionar="onSeleccionarEnTurno"
+            @ver-detalle="verDetalle"
+            @nuevo-envio="abrirNuevaEntrega"
+          />
+          <!-- Mapa en recuadro, con la Flotilla dentro: tenant/047 (D-15, D-17), tenant/009, tenant/023 -->
+          <div
+            ref="recuadroMapaRef"
+            class="relative min-w-0 flex-1 overflow-hidden rounded-2xl shadow-sm ring-1 ring-black/5"
+          >
+            <MapaConductores ref="mapaRef" @modificar-ruta="idPedidoModificando = $event" />
+            <ConductoresActivos
+              :abierto="flotillaAbierta"
+              @alternar="flotillaAbierta = !flotillaAbierta"
+            />
+          </div>
+        </div>
+        <!-- Viajes tomados, abajo: tenant/047 (parte 4; versión sencilla de la Fase 2) -->
+        <ViajesTomados
+          class="h-[clamp(10rem,26vh,15rem)] shrink-0"
+          :seleccionado-id="idSeleccionadoTomado"
+          @seleccionar="onSeleccionarTomado"
+          @ver-detalle="verDetalle"
+        />
       </div>
-      <!-- Botón verde "Nuevo envío" arriba a la derecha del mapa, a la izquierda de las pestañas; abre Nueva Entrega como el +: tenant/032-menu-lateral.md (v1.1, sección 4 ter) -->
-      <BotonNuevoEnvio
-        v-if="mostrarBotonNuevoEnvio"
-        ref="botonNuevoEnvioRef"
-        @abrir="abrirNuevaEntrega"
-      />
-      <!-- Columna derecha (flotilla), fija y colapsable sobre el 20% derecho; excluyente con el chat: tenant/023-rediseno-panel-flotilla.md, tenant/032-menu-lateral.md -->
-      <ConductoresActivos
-        :abierto="panelDerecho === 'flotilla'"
-        @colapso-terminado="onColapsoTerminado"
-      />
-      <!-- Chat de WhatsApp, 26rem a la derecha; excluyente con la flotilla: tenant/031-pedidos-por-whatsapp.md, tenant/032-menu-lateral.md -->
-      <ChatWhatsappPanel v-if="puedeVerBandeja" :abierto="panelDerecho === 'chat'" />
-      <!-- Pestañas de la derecha (Flotilla y WhatsApp), pegadas al panel derecho abierto: tenant/032-menu-lateral.md -->
-      <PestanasPanelDerecho
-        :abierto="panelDerecho"
-        :esperando="bandeja.esperando"
-        :mostrar-chat="puedeVerBandeja"
-        @alternar="alternarPanelDerecho"
-      />
-      <!-- Ventana "Nuevo envío" (mapa, campos y "Calcular envío"); la abren el + y el botón verde, y abrirla cierra Viajes en turno: tenant/006-crud-pedidos.md (versión 2026-12-17), tenant/032-menu-lateral.md (v1.2) -->
-      <NuevoEnvioModal
-        v-if="auth.esOperativo && !auth.esEspectador"
-        :abierto="nuevaEntregaAbierta"
-        @cerrar="cerrarNuevaEntrega"
-        @agendado="onAgendado"
-      />
-      <!-- Panel deslizante con el detalle del viaje seleccionado, sobre la columna izquierda: tenant/008-servicios.md -->
-      <DetalleEnvioPanel
-        :viaje="viajeSeleccionado"
-        @cerrar="idViajeSeleccionado = null"
-        @cancelado="onViajeCancelado"
-        @modificar-ruta="idPedidoModificando = $event"
-      />
-      <!-- Modificar la ruta con autorización del cliente: tenant/046-modificar-ruta-con-autorizacion.md -->
-      <ModificarRutaPanel
-        v-if="viajeModificando"
-        :key="viajeModificando.id_pedido"
-        :viaje="viajeModificando"
-        @cerrar="idPedidoModificando = null"
-      />
+      <!-- Chat de WhatsApp, columna derecha a todo lo alto: tenant/047 (D-37), tenant/031 -->
+      <ChatWhatsappPanel v-if="puedeVerBandeja" :abierto="chatAbierto" />
     </div>
+
+    <!-- Ventana "Nuevo envío" (mapa, campos y "Calcular envío"): tenant/006-crud-pedidos.md (versión 2026-12-17) -->
+    <NuevoEnvioModal
+      v-if="puedeCrear"
+      :abierto="nuevaEntregaAbierta"
+      @cerrar="cerrarNuevaEntrega"
+      @agendado="cerrarNuevaEntrega"
+    />
+    <!-- Detalle del envío en ventana al centro: tenant/047 (D-19), tenant/008 -->
+    <DetalleEnvioPanel
+      :viaje="viajeDetalle"
+      @cerrar="idViajeDetalle = null"
+      @cancelado="onViajeCancelado"
+      @modificar-ruta="idPedidoModificando = $event"
+    />
+    <!-- Modificar la ruta con autorización del cliente: tenant/046-modificar-ruta-con-autorizacion.md -->
+    <ModificarRutaPanel
+      v-if="viajeModificando"
+      :key="viajeModificando.id_pedido"
+      :viaje="viajeModificando"
+      @cerrar="idPedidoModificando = null"
+    />
   </TenantLayout>
 </template>

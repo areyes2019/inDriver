@@ -52,6 +52,8 @@ export interface ViajeEnTurno {
   telefono_solicitante: string | null
   descripcion_paquete?: string | null
   importe_envio: string | number | null
+  /** spec tenant/047, D-25: cuándo se creó, para "Hace X min". Lo mandan `en-turno` y `pedido.creado`. */
+  created_at?: string | null
   importe_cobro?: string | number | null
   tarifa_regreso?: string | number | null
   /** spec tenant/044, §6.3: el envío va gratis con esta promoción; `importe_envio` sigue siendo la tarifa normal. */
@@ -177,6 +179,8 @@ export const usePanelStore = defineStore('panel', () => {
    * `marca` sube en cada clic para que dos clics seguidos sobre el mismo conductor vuelvan a centrar.
    */
   const enfoqueConductor = ref<{ id_conductor: number; marca: number } | null>(null)
+  /** spec tenant/047, D-27: un viaje sin repartidor no tiene moto; el mapa centra su recogida. */
+  const enfoquePunto = ref<{ lat: number; lng: number; marca: number } | null>(null)
   /**
    * Último cambio de una solicitud de cambio de ruta (spec tenant/046, §10), para que la pantalla de
    * modificación abierta muestre en vivo en qué terminó.
@@ -491,6 +495,11 @@ export const usePanelStore = defineStore('panel', () => {
       marca: (enfoqueConductor.value?.marca ?? 0) + 1,
     }
     resaltar(`conductor:${idConductor}`)
+  }
+
+  /** Igual que `enfocarConductor`, pero hacia un punto del mapa (spec tenant/047, D-27). */
+  function enfocarPunto(lat: number, lng: number) {
+    enfoquePunto.value = { lat, lng, marca: (enfoquePunto.value?.marca ?? 0) + 1 }
   }
 
   /**
@@ -863,6 +872,8 @@ export const usePanelStore = defineStore('panel', () => {
     ultimaCancelacion,
     ultimaConexionDeConductor,
     enfoqueConductor,
+    enfoquePunto,
+    enfocarPunto,
     enfocarConductor,
     ultimaModificacion,
     estaSaliendo,

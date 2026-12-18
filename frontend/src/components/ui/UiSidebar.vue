@@ -56,7 +56,6 @@ const claseIcono =
 <template>
   <nav
     aria-label="Menú principal"
-    data-tapa-mapa="izquierda"
     class="fixed bottom-0 left-0 top-(--alto-barra) z-40 flex w-(--riel-ancho) flex-col items-center bg-sidebar py-3 text-sidebar-texto"
   >
     <ul class="flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto">

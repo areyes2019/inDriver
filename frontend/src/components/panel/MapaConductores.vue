@@ -277,6 +277,20 @@ watch(
   },
 )
 
+/** spec tenant/047, D-27: el viaje sin repartidor se ubica por su punto de recogida. */
+watch(
+  () => panel.enfoquePunto,
+  (enfoque) => {
+    if (!enfoque || !mapaListo.value) return
+
+    mapService.enfocar(
+      CONTAINER_ID,
+      { lat: enfoque.lat, lng: enfoque.lng },
+      { zoomMinimo: ZOOM_ENFOQUE, relleno: medirRelleno() },
+    )
+  },
+)
+
 onMounted(async () => {
   if (!mapService.hasApiKey()) return
 

@@ -12,6 +12,10 @@ import BandejaWhatsapp from '@/components/whatsapp/BandejaWhatsapp.vue'
  * Monta la bandeja la primera vez que se abre y la conserva después: así no se pide la lista ni se
  * abre la suscripción a quien nunca abre el chat, y quien lo cierra y lo vuelve a abrir encuentra la
  * conversación donde la dejó. `Escape` no lo cierra, para no perder lo que se está escribiendo.
+ *
+ * spec tenant/047, Fase 2: es la columna derecha del Panel de Despacho, a todo lo alto; ya no flota
+ * sobre el mapa. Cerrada no ocupa lugar y el mapa se estira. La Fase 4 la reemplaza por el chat
+ * "WhatsApp IA".
  */
 const props = defineProps<{ abierto: boolean }>()
 
@@ -27,11 +31,9 @@ watch(
 
 <template>
   <aside
-    class="fixed right-0 top-(--alto-barra) z-30 flex h-[calc(100dvh-var(--alto-barra))] w-[26rem] flex-col bg-white shadow-xl transition-transform duration-[400ms] ease-in-out"
-    :class="abierto ? 'translate-x-0' : 'translate-x-full'"
-    :inert="!abierto"
+    v-show="abierto"
+    class="flex w-[24rem] shrink-0 flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-black/5"
     aria-label="Chat de WhatsApp"
-    data-tapa-mapa="derecha"
   >
     <header class="flex items-center gap-2 border-b border-default px-4 py-3">
       <Icon

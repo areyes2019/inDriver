@@ -23,13 +23,12 @@ interface Toast {
 }
 
 /**
- * Si está abierta lo decide `PanelView` (spec tenant/023 y tenant/032, paso 3): la flotilla comparte
- * el lado derecho con el chat de WhatsApp y no pueden estar abiertos a la vez. Su pestaña vive en
- * `PestanasPanelDerecho`.
+ * Si está abierta lo decide `PanelView`. Desde la spec tenant/047 (D-17) vive dentro del recuadro del
+ * mapa, con su propia pestaña pegada a su borde izquierdo, y convive con el chat de WhatsApp.
  */
 const props = defineProps<{ abierto: boolean }>()
 
-const emit = defineEmits<{ 'colapso-terminado': [] }>()
+const emit = defineEmits<{ 'colapso-terminado': []; alternar: [] }>()
 
 const panel = usePanelStore()
 
@@ -127,108 +126,118 @@ function onTransitionEnd(event: TransitionEvent) {
 
 <template>
   <aside
-    class="panel-deslizante fixed right-0 top-(--alto-barra) z-30 flex h-[calc(100dvh-var(--alto-barra))] w-[20%] flex-col bg-white shadow-xl transition-transform duration-[400ms] ease-in-out"
+    class="panel-deslizante absolute inset-y-0 right-0 z-20 flex w-[min(20rem,45%)] flex-col bg-white shadow-xl transition-transform duration-[400ms] ease-in-out"
     :class="abierto ? 'translate-x-0' : 'translate-x-full'"
-    :inert="!abierto"
     aria-label="Flotilla"
     data-tapa-mapa="derecha"
     @transitionend="onTransitionEnd"
   >
-    <header class="flex items-center justify-between gap-2 border-b border-default px-4 py-3">
-      <div class="flex min-w-0 items-center gap-2">
-        <Icon icon="flat-color-icons:automotive" width="18" height="18" aria-hidden="true" />
-        <h2 class="truncate text-xs font-semibold uppercase tracking-wide text-body">Flotilla</h2>
-        <UiAyudaTutorial numero="05" />
-        <UiEstadoConexion punto :estado="panel.conexion" :desincronizado="panel.desincronizado" />
-      </div>
-      <!-- RN-24: el contador cambia con una transición en vez de saltar de un número a otro. -->
-      <Transition name="contador" mode="out-in">
-        <span
-          :key="panel.enLinea"
-          class="shrink-0 rounded-full border border-success-text/20 bg-success-bg px-2.5 py-1 text-xs font-semibold text-success-text"
-        >
-          {{ panel.enLinea }} en línea
-        </span>
-      </Transition>
-    </header>
-
-    <UiEstadoConexion
-      :estado="panel.conexion"
-      :desincronizado="panel.desincronizado"
-      @actualizar="panel.sincronizar()"
-    />
-
-    <div class="flex-1 overflow-y-auto px-4" @pointerenter="congelar" @pointerleave="descongelar">
-      <!-- RN-16: esqueleto solo mientras no hay nada; después la lista ya no se vacía nunca. -->
-      <ul v-if="!panel.hayDatos" class="flex flex-col" aria-hidden="true">
-        <li
-          v-for="n in 3"
-          :key="n"
-          class="flex animate-pulse items-start gap-3 border-b border-default py-3"
-        >
-          <span class="h-9 w-9 shrink-0 rounded-full bg-slate-200"></span>
-          <div class="flex-1 space-y-2">
-            <div class="h-3 w-2/3 rounded bg-slate-200"></div>
-            <div class="h-3 w-1/2 rounded bg-slate-100"></div>
-          </div>
-        </li>
-      </ul>
-
-      <p v-else-if="conductores.length === 0" class="py-4 text-sm text-body">
-        No hay conductores activos
-      </p>
-
-      <TransitionGroup v-else tag="ul" name="lista" class="flex flex-col">
-        <li
-          v-for="conductor in conductores"
-          :key="conductor.id_conductor"
-          class="border-b border-default last:border-b-0"
-        >
-          <!-- spec tenant/023 v1.1: la fila entera es un botón que centra el mapa en la moto. -->
-          <button
-            type="button"
-            class="flex w-full cursor-pointer items-start gap-3 py-3 text-left transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-            :class="
-              panel.estaResaltado(`conductor:${conductor.id_conductor}`)
-                ? 'bg-accent-soft'
-                : 'hover:bg-slate-50'
-            "
-            :aria-label="`Ver a ${conductor.nombre} en el mapa`"
-            @click="verEnMapa(conductor)"
+    <!-- spec tenant/047, D-17: la pestaña va pegada al borde izquierdo del panel; cerrado, queda en el
+         borde derecho del recuadro del mapa. -->
+    <button
+      type="button"
+      class="absolute right-full top-3 flex h-9 w-9 items-center justify-center rounded-l-lg bg-white shadow-md transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+      :class="abierto ? 'text-sidebar-activo' : 'text-heading'"
+      :aria-expanded="abierto"
+      :aria-label="abierto ? 'Cerrar la Flotilla' : 'Abrir la Flotilla'"
+      @click="emit('alternar')"
+    >
+      <Icon icon="tabler:car" width="20" height="20" aria-hidden="true" />
+    </button>
+    <div class="flex min-h-0 flex-1 flex-col" :inert="!abierto">
+      <header class="flex items-center justify-between gap-2 border-b border-default px-4 py-3">
+        <div class="flex min-w-0 items-center gap-2">
+          <Icon icon="flat-color-icons:automotive" width="18" height="18" aria-hidden="true" />
+          <h2 class="truncate text-xs font-semibold uppercase tracking-wide text-body">Flotilla</h2>
+          <UiAyudaTutorial numero="05" />
+          <UiEstadoConexion punto :estado="panel.conexion" :desincronizado="panel.desincronizado" />
+        </div>
+        <!-- RN-24: el contador cambia con una transición en vez de saltar de un número a otro. -->
+        <Transition name="contador" mode="out-in">
+          <span
+            :key="panel.enLinea"
+            class="shrink-0 rounded-full border border-success-text/20 bg-success-bg px-2.5 py-1 text-xs font-semibold text-success-text"
           >
-            <span
-              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent"
-              aria-hidden="true"
+            {{ panel.enLinea }} en línea
+          </span>
+        </Transition>
+      </header>
+
+      <UiEstadoConexion
+        :estado="panel.conexion"
+        :desincronizado="panel.desincronizado"
+        @actualizar="panel.sincronizar()"
+      />
+
+      <div class="flex-1 overflow-y-auto px-4" @pointerenter="congelar" @pointerleave="descongelar">
+        <!-- RN-16: esqueleto solo mientras no hay nada; después la lista ya no se vacía nunca. -->
+        <ul v-if="!panel.hayDatos" class="flex flex-col" aria-hidden="true">
+          <li
+            v-for="n in 3"
+            :key="n"
+            class="flex animate-pulse items-start gap-3 border-b border-default py-3"
+          >
+            <span class="h-9 w-9 shrink-0 rounded-full bg-slate-200"></span>
+            <div class="flex-1 space-y-2">
+              <div class="h-3 w-2/3 rounded bg-slate-200"></div>
+              <div class="h-3 w-1/2 rounded bg-slate-100"></div>
+            </div>
+          </li>
+        </ul>
+
+        <p v-else-if="conductores.length === 0" class="py-4 text-sm text-body">
+          No hay conductores activos
+        </p>
+
+        <TransitionGroup v-else tag="ul" name="lista" class="flex flex-col">
+          <li
+            v-for="conductor in conductores"
+            :key="conductor.id_conductor"
+            class="border-b border-default last:border-b-0"
+          >
+            <!-- spec tenant/023 v1.1: la fila entera es un botón que centra el mapa en la moto. -->
+            <button
+              type="button"
+              class="flex w-full cursor-pointer items-start gap-3 py-3 text-left transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+              :class="
+                panel.estaResaltado(`conductor:${conductor.id_conductor}`)
+                  ? 'bg-accent-soft'
+                  : 'hover:bg-slate-50'
+              "
+              :aria-label="`Ver a ${conductor.nombre} en el mapa`"
+              @click="verEnMapa(conductor)"
             >
-              {{ inicial(conductor.nombre) }}
-            </span>
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-sm font-semibold text-heading">
-                {{ conductor.nombre }}
+              <span
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent"
+                aria-hidden="true"
+              >
+                {{ inicial(conductor.nombre) }}
               </span>
-              <span class="block truncate text-sm font-semibold text-success-text">
-                {{ textoSaldo(conductor.saldo_viajes) }}
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-semibold text-heading">
+                  {{ conductor.nombre }}
+                </span>
+                <span class="block truncate text-sm font-semibold text-success-text">
+                  {{ textoSaldo(conductor.saldo_viajes) }}
+                </span>
+                <span class="block truncate text-xs text-body/70">
+                  {{ textoVehiculo(conductor) }}
+                </span>
               </span>
-              <span class="block truncate text-xs text-body/70">
-                {{ textoVehiculo(conductor) }}
-              </span>
-            </span>
-            <UiBadge :text="badge(conductor).texto" :color="badge(conductor).color" />
-          </button>
-        </li>
-      </TransitionGroup>
+              <UiBadge :text="badge(conductor).texto" :color="badge(conductor).color" />
+            </button>
+          </li>
+        </TransitionGroup>
+      </div>
     </div>
   </aside>
 
   <!--
-    Hermano del `<aside>`, no hijo: un ancestro con `transform` pasa a ser el bloque contenedor de
-    sus descendientes `position: fixed`, así que dentro del panel los toasts se irían con él al
-    colapsarlo en vez de quedarse anclados a la ventana. Se colocan junto al panel derecho que esté
-    abierto, flotilla o chat (`--ancho-panel-derecho`, spec 032).
+    Hermano del `<aside>`, no hijo: con el `transform` del panel, los avisos se irían con él al
+    colapsarlo. Van abajo a la izquierda del recuadro del mapa (spec tenant/047, D-17), donde no los
+    tapa la Flotilla abierta.
   -->
-  <div
-    class="pointer-events-none fixed bottom-4 right-[calc(var(--ancho-panel-derecho,0px)+1rem)] z-40 flex flex-col gap-2 transition-[right] duration-[400ms] ease-in-out"
-  >
+  <div class="pointer-events-none absolute bottom-4 left-4 z-30 flex flex-col gap-2">
     <TransitionGroup name="lista">
       <div
         v-for="toast in toasts"
