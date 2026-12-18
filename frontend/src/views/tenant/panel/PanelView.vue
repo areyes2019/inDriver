@@ -6,7 +6,6 @@ import ServiciosEnTurno from '@/components/panel/ServiciosEnTurno.vue'
 import MapaConductores from '@/components/panel/MapaConductores.vue'
 import ConductoresActivos from '@/components/panel/ConductoresActivos.vue'
 import NuevoEnvioModal from '@/components/panel/NuevoEnvioModal.vue'
-import SaldoViajesTenant from '@/components/panel/SaldoViajesTenant.vue'
 import DetalleEnvioPanel from '@/components/panel/DetalleEnvioPanel.vue'
 import ChatWhatsappPanel from '@/components/panel/ChatWhatsappPanel.vue'
 import ModificarRutaPanel from '@/components/panel/ModificarRutaPanel.vue'
@@ -32,24 +31,15 @@ onUnmounted(() => {
   realtimeService.unsubscribe()
 })
 
-const layoutRef = ref<InstanceType<typeof TenantLayout>>()
 const mapaRef = ref<InstanceType<typeof MapaConductores>>()
 const nuevaEntregaAbierta = ref(false)
-// Viajes en turno arranca cerrado y se abre desde su icono del menú lateral (spec tenant/032, paso 2).
-const viajesEnTurnoAbierto = ref(false)
+// spec tenant/047, Fase 1: el ícono de Viajes en turno salió del menú, así que la lista se queda
+// siempre abierta hasta que la Fase 2 la convierta en la tarjeta fija.
+const viajesEnTurnoAbierto = true
 // Cuál viaje está abierto en el detalle vive aquí y no en ServiciosEnTurno: es el único punto que
 // ve a los tres paneles deslizantes, y por eso el único que puede garantizar cuáles están abiertos
 // a la vez (spec tenant/008 y tenant/032, RN-08).
 const idViajeSeleccionado = ref<number | null>(null)
-
-// El contador del icono de Viajes en turno: los mismos que la sección "Viajes pendientes" de la
-// lista (spec 008). Se calcula aquí para que el layout no dependa del store del Panel.
-const viajesPendientes = computed(
-  () =>
-    panel.viajesOrdenados.filter(
-      (viaje) => viaje.estado === 'PENDIENTE' || viaje.estado === 'PUBLICADO',
-    ).length,
-)
 
 // El detalle lee del store y no de una copia congelada al hacer clic (spec tenant/027, RN-26): así
 // el envío abierto refleja en vivo su cambio de estado, y si termina se queda visible hasta que la
@@ -79,47 +69,24 @@ watch(
   },
 )
 
-// Nueva Entrega y Viajes en turno nunca están abiertos a la vez, y el detalle solo existe con la
-// lista abierta (spec 032, RN-08). Desde la spec 032 v1.2, "Nueva Entrega" es la ventana "Nuevo
-// envío" (spec 006, versión 2026-12-17), que abren el + del menú y el botón verde del mapa.
+// La ventana "Nuevo envío" (spec 006, versión 2026-12-17). Desde la spec 047, Fase 1, solo la abre el
+// botón verde del mapa: el + del menú salió, y "+ Nuevo envío" de la tarjeta llega en la Fase 2.
 const botonNuevoEnvioRef = ref<InstanceType<typeof BotonNuevoEnvio>>()
-// Quién abrió la ventana, para devolverle el foco al cerrarla (spec 032 v1.2, RN-12).
-let abiertaDesde: 'menu' | 'boton' = 'menu'
 
-function abrirDesdeBoton() {
-  abiertaDesde = 'boton'
-  alternarNuevaEntrega()
-}
-
-function alternarNuevaEntrega() {
-  nuevaEntregaAbierta.value = !nuevaEntregaAbierta.value
-  if (nuevaEntregaAbierta.value) {
-    viajesEnTurnoAbierto.value = false
-    idViajeSeleccionado.value = null
-  }
-}
-
-function alternarViajesEnTurno() {
-  viajesEnTurnoAbierto.value = !viajesEnTurnoAbierto.value
-  if (viajesEnTurnoAbierto.value) nuevaEntregaAbierta.value = false
-  else idViajeSeleccionado.value = null
-}
-
-// `Escape` dentro de la lista: se cierra junto con su detalle y el foco vuelve a su icono.
-function cerrarViajesEnTurno() {
-  viajesEnTurnoAbierto.value = false
+function abrirNuevaEntrega() {
+  nuevaEntregaAbierta.value = true
   idViajeSeleccionado.value = null
-  layoutRef.value?.focusViajesEnTurno()
+}
+
+// `Escape` dentro de la lista ya no la cierra (siempre está abierta): solo suelta el detalle.
+function soltarSeleccion() {
+  idViajeSeleccionado.value = null
 }
 
 function cerrarNuevaEntrega() {
   nuevaEntregaAbierta.value = false
-  const desde = abiertaDesde
-  abiertaDesde = 'menu'
   // El botón verde vuelve a montarse al cerrar: hay que esperar a que exista para enfocarlo.
-  void nextTick(() =>
-    desde === 'boton' ? botonNuevoEnvioRef.value?.focus() : layoutRef.value?.focusNuevaEntrega(),
-  )
+  void nextTick(() => botonNuevoEnvioRef.value?.focus())
 }
 
 // Ya no hay que recargar nada: el envío recién agendado entra a la lista por `pedido.creado`
@@ -163,6 +130,12 @@ function alternarPanelDerecho(cual: PanelDerecho) {
   panelDerecho.value = panelDerecho.value === cual ? null : cual
 }
 
+// spec tenant/047, D-06: el ícono de WhatsApp de la barra abre el chat (y cierra la Flotilla, que
+// hasta la Fase 2 comparte el lado derecho con él).
+function abrirChat() {
+  panelDerecho.value = 'chat'
+}
+
 const ANCHO_PANEL_DERECHO: Record<PanelDerecho, string> = { flotilla: '20%', chat: '26rem' }
 
 // La leen la pila de pestañas y los avisos flotantes de la Flotilla para colocarse.
@@ -184,35 +157,24 @@ const mostrarBotonNuevoEnvio = computed(
 </script>
 
 <template>
-  <TenantLayout
-    ref="layoutRef"
-    ancho-completo
-    :nueva-entrega-abierta="nuevaEntregaAbierta"
-    :viajes-en-turno-abierto="viajesEnTurnoAbierto"
-    :viajes-pendientes="viajesPendientes"
-    :conexion-panel="panel.conexion"
-    @toggle-nueva-entrega="alternarNuevaEntrega"
-    @toggle-viajes-en-turno="alternarViajesEnTurno"
-  >
+  <TenantLayout ancho-completo chat-en-pantalla @whatsapp="abrirChat">
     <div :style="variablesPanelDerecho">
       <!-- Viajes en turno, panel junto al menú lateral (20% de ancho) que se abre y cierra desde su icono: tenant/008-servicios.md, tenant/012-datos-reales-servicios-en-turno.md, tenant/032-menu-lateral.md -->
       <ServiciosEnTurno
         :abierto="viajesEnTurnoAbierto"
         :seleccionado-id="idViajeSeleccionado"
         @seleccionar="onSeleccionarViaje"
-        @cerrar="cerrarViajesEnTurno"
+        @cerrar="soltarSeleccion"
       />
       <!-- Mapa de fondo, a toda la ventana de borde a borde (también por detrás del menú lateral); los paneles flotan encima: tenant/009-mapa.md, tenant/023-rediseno-panel-flotilla.md, tenant/032-menu-lateral.md -->
-      <div class="h-screen w-screen">
+      <div class="h-[calc(100dvh-var(--alto-barra))] w-full">
         <MapaConductores ref="mapaRef" @modificar-ruta="idPedidoModificando = $event" />
       </div>
-      <!-- Saldo de viajes del tenant, píldora fija centrada sobre el mapa: tenant/007-panel-despachador.md (ampliación "vista principal"), tenant/027 §12 -->
-      <SaldoViajesTenant />
       <!-- Botón verde "Nuevo envío" arriba a la derecha del mapa, a la izquierda de las pestañas; abre Nueva Entrega como el +: tenant/032-menu-lateral.md (v1.1, sección 4 ter) -->
       <BotonNuevoEnvio
         v-if="mostrarBotonNuevoEnvio"
         ref="botonNuevoEnvioRef"
-        @abrir="abrirDesdeBoton"
+        @abrir="abrirNuevaEntrega"
       />
       <!-- Columna derecha (flotilla), fija y colapsable sobre el 20% derecho; excluyente con el chat: tenant/023-rediseno-panel-flotilla.md, tenant/032-menu-lateral.md -->
       <ConductoresActivos

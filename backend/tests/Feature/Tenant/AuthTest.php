@@ -151,6 +151,27 @@ it('returns the authenticated usuario on /me', function () {
         ->assertJsonMissingPath('password');
 });
 
+it('includes the fleet name and city on /me for the top bar', function () {
+    $tenant = makeTestTenant(['ciudad' => 'Celaya']);
+    $usuario = makeTenantUsuario($tenant);
+
+    $this->actingAs($usuario, 'usuario')
+        ->getJson('/api/v1/t/cafe-luna/me')
+        ->assertOk()
+        ->assertJsonPath('flotilla.nombre', 'Café Luna')
+        ->assertJsonPath('flotilla.ciudad', 'Celaya');
+});
+
+it('sends a null city on /me when the fleet has none', function () {
+    $tenant = makeTestTenant();
+    $usuario = makeTenantUsuario($tenant);
+
+    $this->actingAs($usuario, 'usuario')
+        ->getJson('/api/v1/t/cafe-luna/me')
+        ->assertOk()
+        ->assertJsonPath('flotilla.ciudad', null);
+});
+
 it('rejects /me without a session', function () {
     makeTestTenant();
 

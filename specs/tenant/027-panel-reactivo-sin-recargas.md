@@ -7,8 +7,8 @@
 | ID | SPEC-027 |
 | Módulo | Panel / Tiempo real |
 | Autor | A. Rivas |
-| Versión | 1.2 |
-| Estado | Borrador |
+| Versión | 1.3 |
+| Estado | Borrador; 1.3 del 2026-12-17: la lista se parte entre "Viajes en turno" y "Viajes tomados" (spec 047), §13 |
 | Sprint | S-12 |
 | Depende de | SPEC-012 (Datos reales servicios en turno), SPEC-014 (Datos reales conductores activos), SPEC-018 (Protocolo realtime), SPEC-023 (Rediseño panel flotilla), SPEC-024 (Publicación de envíos), SPEC-026 (Cola y polilínea) |
 | Habilita a | — |
@@ -787,3 +787,53 @@ respuesta es una colección sin `meta`.
   helper se llama con `tenancy()->initialize($tenant)` vivo (ya lo hace `CreditoPaqueteController`
   para escribir la compra). Si la emisión falla, la acreditación no se revierte (018, RN-08); el
   Panel lo verá en su próxima reconciliación.
+
+## 13. Versión 1.3 — "Viajes en turno" y "Viajes tomados" (spec 047)
+
+Aprobada el 2026-12-17 como parte del rediseño "Panel de Despacho".
+
+### Qué cambia
+
+- **Se acaban las dos secciones de la 1.1** dentro de una misma lista. La lista del store se parte en
+  **dos componentes**: la tarjeta "Viajes en turno" (`PENDIENTE`, `PUBLICADO`) y la sección "Viajes
+  tomados" (todo lo demás). El corte se sigue derivando del estado cada vez que se pinta (RN-29 sigue
+  valiendo); lo que deja de valer es que estén en una sola lista con los encabezados adentro (RN-31 a
+  RN-33, RN-36): el cruce de un lado al otro ya no se anima como deslizamiento, la tarjeta sale de un
+  lado y entra en el otro.
+- **`EN_REGRESO` entra en turno**, para que el viaje con regreso no desaparezca a medio camino.
+- **Los terminados de hoy se quedan.** Un viaje que llega a `ENTREGADO`, o a `CANCELADO`, `DEVUELTO`
+  o `INCIDENCIA` después de haber tenido repartidor, ya no se despide y desaparece (RN-23): se queda
+  en "Viajes tomados" con su estado hasta que acabe el día (hora de la Ciudad de México). Un viaje
+  cancelado sin haber tenido repartidor sí sale, como hoy.
+
+### Endpoint
+
+`GET /pedidos/en-turno` devuelve, por cada viaje, además de lo de hoy:
+
+| Campo | Qué es |
+|---|---|
+| `created_at` | Cuándo se creó el envío, para "Hace X min" (spec 008, versión 2026-12-17) |
+| `hitos` | `{ TOMADO, ARRIBADO, EN_CAMINO, ARRIBADO_A_ENTREGA, EN_REGRESO, ENTREGADO }`: la hora de la **primera** vez que llegó a cada estado según `pedido_estados` (spec 039), o `null` |
+| `conductor_celular` | El celular del repartidor, para la ficha |
+
+Y suma a la colección los viajes terminados hoy que tuvieron repartidor. Los hitos se cargan con una
+sola consulta para todos los viajes, no una por viaje.
+
+### Eventos
+
+Los eventos de cambio de estado que ya llegan al Panel llevan además la hora del hito nuevo, para que
+la ficha de "Viajes tomados" marque el hito sin pedir nada. Si un evento se pierde, la reconciliación
+de siempre (RN-11, RN-14) lo corrige.
+
+### ETA
+
+`GET /pedidos/{pedido}/eta` es nuevo y **no es de tiempo real**: el Panel lo pide cada minuto solo
+para el viaje seleccionado en "Viajes tomados" (spec 047, RN-09). No pasa por el store ni por el
+canal.
+
+### Lo que sigue valiendo
+
+Todo lo demás: el store como único dueño de los datos, la actualización por evento, la
+reconciliación, el limitador de lectura, el orden congelado bajo el mouse (RN-25, RN-34 en cada uno
+de los dos lados), el esqueleto de la primera carga y el saldo de la 1.2 (que ahora se pinta en la
+barra superior, spec 047 D-05).

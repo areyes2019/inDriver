@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ModoAutomaticoControl from '@/components/tenant/ModoAutomaticoControl.vue'
-import UiSidebar, { type AccionSidebar, type ItemSidebar } from '@/components/ui/UiSidebar.vue'
-import { type EstadoConexion } from '@/services/realtime'
+import SaldoViajesTenant from '@/components/panel/SaldoViajesTenant.vue'
+import UiBarraSuperior, { type UsuarioBarra } from '@/components/ui/UiBarraSuperior.vue'
+import UiSidebar, { type ItemSidebar } from '@/components/ui/UiSidebar.vue'
 import { useBandejaWhatsappStore } from '@/stores/bandejaWhatsapp'
 import { useModoAutomaticoStore } from '@/stores/modoAutomatico'
 import { useSolicitudesRegistroStore } from '@/stores/solicitudesRegistro'
@@ -13,37 +14,22 @@ import { EVENTO_ESPECTADOR_BLOQUEADO } from '@/lib/http'
 
 const props = withDefaults(
   defineProps<{
-    nuevaEntregaAbierta?: boolean
     /**
      * spec tenant/023 y tenant/032: solo el Panel lo activa. Saca al `<main>` del carril centrado de
-     * 1280px y de todo relleno, para que el mapa llegue a los cuatro bordes de la ventana, también
-     * por detrás del menú lateral; el resto de las pantallas del tenant conserva el carril.
+     * 1280px y de todo relleno, para que el Panel acomode sus piezas de borde a borde debajo de la
+     * barra; el resto de las pantallas del tenant conserva el carril.
      */
     anchoCompleto?: boolean
     /**
-     * spec tenant/032 (paso 2) y tenant/008: el icono de Viajes en turno del menú lateral. El Panel
-     * es dueño del estado y de los datos; el layout no depende del store del Panel.
+     * spec tenant/047, D-06: la pantalla tiene su propio chat de WhatsApp (el Panel). Con él, el ícono
+     * de la barra emite `whatsapp`; sin él, lleva a Conversaciones (transitorio hasta la Fase 4).
      */
-    viajesEnTurnoAbierto?: boolean
-    viajesPendientes?: number
-    conexionPanel?: EstadoConexion
+    chatEnPantalla?: boolean
   }>(),
-  {
-    nuevaEntregaAbierta: false,
-    anchoCompleto: false,
-    viajesEnTurnoAbierto: false,
-    viajesPendientes: 0,
-    conexionPanel: 'vivo',
-  },
+  { anchoCompleto: false, chatEnPantalla: false },
 )
 
-const emit = defineEmits<{
-  'toggle-nueva-entrega': []
-  'toggle-viajes-en-turno': []
-}>()
-
-const ACCION_NUEVA_ENTREGA = 'nueva-entrega'
-const ACCION_VIAJES_EN_TURNO = 'viajes-en-turno'
+const emit = defineEmits<{ whatsapp: [] }>()
 
 const route = useRoute()
 const router = useRouter()
@@ -88,11 +74,6 @@ watch(
 // El rol "operativo" (el que crea pedidos y ve el Panel) lo decide el store (spec tenant/011),
 // que es el mismo que consultan el router y el login.
 const esOperativo = computed(() => auth.esOperativo)
-// Nueva Entrega y Viajes en turno se muestran con la misma condición: solo en el Panel y para el rol
-// operativo (spec 032, RN-05).
-const mostrarAccionesPanel = computed(() => enPanel.value && esOperativo.value)
-
-const sidebarRef = ref<InstanceType<typeof UiSidebar>>()
 
 // spec tenant/031, RN-55 y RN-60: cuántas conversaciones de WhatsApp esperan a una persona. Sin
 // sonido ni push: solo el número en el menú y en la pestaña de WhatsApp del Panel, que se mueve con
@@ -162,57 +143,6 @@ onUnmounted(() => {
   if (usaPendientesCambioRuta) pendientesCambioRuta.detener()
 })
 
-onMounted(() => {
-  if (mostrarAccionesPanel.value) {
-    nextTick(() => sidebarRef.value?.focusAccion(ACCION_NUEVA_ENTREGA))
-  }
-})
-
-function onAccion(id: string) {
-  if (id === ACCION_NUEVA_ENTREGA) emit('toggle-nueva-entrega')
-  else if (id === ACCION_VIAJES_EN_TURNO) emit('toggle-viajes-en-turno')
-}
-
-// Solo el + tiene atajo con flechas (spec 006); Viajes en turno no (spec 032).
-function onAccionTeclado(id: string, event: KeyboardEvent) {
-  if (id !== ACCION_NUEVA_ENTREGA) return
-  if ((event.key === 'ArrowRight' || event.key === 'ArrowDown') && !props.nuevaEntregaAbierta) {
-    event.preventDefault()
-    emit('toggle-nueva-entrega')
-  }
-}
-
-const accionesPanel = computed<AccionSidebar[]>(() => {
-  if (!mostrarAccionesPanel.value) return []
-
-  const viajesEnTurno: AccionSidebar = {
-    id: ACCION_VIAJES_EN_TURNO,
-    label: 'Viajes en turno',
-    icon: 'tabler:truck-delivery',
-    expandida: props.viajesEnTurnoAbierto,
-    badge: props.viajesPendientes,
-    conexion: props.conexionPanel,
-  }
-
-  if (esEspectador.value) return [viajesEnTurno]
-
-  return [
-    {
-      id: ACCION_NUEVA_ENTREGA,
-      label: 'Nueva Entrega',
-      icon: 'tabler:plus',
-      expandida: props.nuevaEntregaAbierta,
-      destacada: true,
-    },
-    viajesEnTurno,
-  ]
-})
-
-defineExpose({
-  focusNuevaEntrega: () => sidebarRef.value?.focusAccion(ACCION_NUEVA_ENTREGA),
-  focusViajesEnTurno: () => sidebarRef.value?.focusAccion(ACCION_VIAJES_EN_TURNO),
-})
-
 // Destinos del menú lateral (spec tenant/032), con las mismas reglas de rol que tenía la barra
 // superior. Panel es exacto: todas las demás rutas del tenant empiezan con `/panel`.
 const items = computed<ItemSidebar[]>(() => {
@@ -222,14 +152,8 @@ const items = computed<ItemSidebar[]>(() => {
     icon: 'tabler:map',
     exacto: true,
   }
-  // La pantalla a pantalla completa de la bandeja. Dentro del Panel, el chat vive además en el panel
-  // de la pestaña de WhatsApp (spec 032, D-12).
-  const conversaciones: ItemSidebar = {
-    label: 'Conversaciones',
-    to: `/${slug.value}/panel/conversaciones`,
-    icon: 'tabler:messages',
-    badge: bandeja.esperando,
-  }
+  // spec tenant/047, D-14: Conversaciones ya no está en el menú; el único acceso a WhatsApp es el
+  // ícono de la barra superior (D-06).
 
   const solicitudesRegistro: ItemSidebar = {
     label: 'Solicitudes de registro',
@@ -259,8 +183,8 @@ const items = computed<ItemSidebar[]>(() => {
 
   if (esDespachador.value) {
     return esOperativo.value
-      ? [panel, conversaciones, solicitudesRegistro, ...cambiosDeRuta, tutoriales]
-      : [conversaciones, solicitudesRegistro, ...cambiosDeRuta, tutoriales]
+      ? [panel, solicitudesRegistro, ...cambiosDeRuta, tutoriales]
+      : [solicitudesRegistro, ...cambiosDeRuta, tutoriales]
   }
 
   const lista: ItemSidebar[] = []
@@ -268,8 +192,6 @@ const items = computed<ItemSidebar[]>(() => {
   if (esOperativo.value) {
     lista.push(panel)
   }
-
-  lista.push(conversaciones)
 
   lista.push(
     { label: 'Clientes', to: `/${slug.value}/panel/clientes`, icon: 'tabler:user' },
@@ -306,25 +228,42 @@ const items = computed<ItemSidebar[]>(() => {
   return lista
 })
 
-const usuarioMenu = computed(() => {
+// spec tenant/047, D-08 y D-09: iniciales, rol y la ciudad de la flotilla.
+const usuarioBarra = computed<UsuarioBarra | null>(() => {
   const usuario = auth.usuario
   if (!usuario) return null
+
+  const rol = esEspectador.value
+    ? 'Espectador'
+    : usuario.rol === 'AdminCliente'
+      ? 'Administrador'
+      : usuario.rol
 
   return {
     nombre: `${usuario.nombre} ${usuario.apellido_paterno}`,
     correo: usuario.email,
     iniciales: `${usuario.nombre.charAt(0)}${usuario.apellido_paterno.charAt(0)}`.toUpperCase(),
+    rol,
+    ciudad: usuario.flotilla?.ciudad ?? null,
   }
 })
 
-// Medidas del riel (spec tenant/032, §5). Los paneles del Panel las leen para colocarse junto al
-// riel.
-const variablesRiel = computed(() => ({
-  '--riel-ancho': '4rem',
-  '--riel-ancho-abierto': '15rem',
-  '--riel-margen': '0.75rem',
-  '--riel-ocupado': 'calc(var(--riel-ancho) + 2 * var(--riel-margen))',
-}))
+const nombreFlotilla = computed(() => auth.usuario?.flotilla?.nombre ?? slug.value)
+
+// Medidas de la barra y del riel (spec tenant/047, sección 6). Los paneles del Panel las leen para
+// colocarse debajo de la barra y junto al riel. `--riel-ocupado` se conserva con el nombre de la
+// spec 032: ahora el riel va pegado al borde, sin margen.
+const variablesRiel = {
+  '--alto-barra': '3.75rem',
+  '--riel-ancho': '4.5rem',
+  '--riel-ocupado': 'var(--riel-ancho)',
+}
+
+// spec tenant/047, D-06: en el Panel abre su chat; fuera de él, Conversaciones (hasta la Fase 4).
+function onWhatsapp() {
+  if (props.chatEnPantalla) emit('whatsapp')
+  else router.push({ name: 'tenant-conversaciones', params: { slug: slug.value } })
+}
 
 function onCambiarPassword() {
   router.push({ name: 'tenant-cambiar-password', params: { slug: slug.value } })
@@ -382,37 +321,37 @@ function onClickConfiguracion() {
         Salir
       </button>
     </div>
-    <!-- Menú lateral en lugar de la barra superior: tenant/032-menu-lateral.md -->
-    <UiSidebar
-      ref="sidebarRef"
-      logo-text="Motopanda"
-      :items="items"
-      :acciones="accionesPanel"
-      :usuario="usuarioMenu"
-      @accion="onAccion"
-      @accion-teclado="onAccionTeclado"
-      @configuracion="onClickConfiguracion"
+    <!-- Barra superior morada: tenant/047-panel-de-despacho.md (parte 1) -->
+    <UiBarraSuperior
+      :usuario="usuarioBarra"
+      :espectador="esEspectador"
+      :mostrar-whatsapp="puedeVerBandeja"
+      :esperando="bandeja.esperando"
+      @whatsapp="onWhatsapp"
       @cambiar-password="onCambiarPassword"
       @cerrar-sesion="onLogout"
     >
-      <template #pie="{ abierto }">
+      <template #flotilla>
         <ModoAutomaticoControl
           v-if="puedeVerBandeja"
           :slug="slug"
           :editable="puedeEditar"
-          :compacto="!abierto"
+          :flotilla="nombreFlotilla"
         />
+        <!-- El saldo solo lo trae el store del Panel (spec 047, D-05). -->
+        <SaldoViajesTenant v-if="enPanel" />
       </template>
-    </UiSidebar>
+    </UiBarraSuperior>
+    <!-- Menú lateral de solo íconos: tenant/032-menu-lateral.md (v1.3), tenant/047 (parte 2) -->
+    <UiSidebar :items="items" @configuracion="onClickConfiguracion" />
     <!--
-      Sin barra superior no hay franja que reservar arriba: solo, a la izquierda, el riel
-      cerrado (`--riel-ocupado`). El Panel no lleva relleno: el mapa va
-      de borde a borde, también por detrás del riel.
+      Arriba se reserva el alto de la barra y a la izquierda el ancho del riel. El Panel no lleva
+      relleno lateral: acomoda sus piezas desde el riel hasta el borde derecho.
     -->
-    <main v-if="anchoCompleto">
+    <main v-if="anchoCompleto" class="pt-(--alto-barra)">
       <slot />
     </main>
-    <main v-else class="pl-(--riel-ocupado)">
+    <main v-else class="pl-(--riel-ocupado) pt-(--alto-barra)">
       <div class="mx-auto max-w-screen-xl p-4 md:p-8">
         <slot />
       </div>

@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-032 |
 | Módulo | Layout del tenant |
-| Versión | 1.2 |
-| Estado | Aprobada el 2026-11-10; versión 1.1 aprobada el 2026-12-16; versión 1.2 aprobada el 2026-12-17 |
+| Versión | 1.3 |
+| Estado | Aprobada el 2026-11-10; versión 1.1 aprobada el 2026-12-16; versión 1.2 aprobada el 2026-12-17; versión 1.3 aprobada el 2026-12-17 (rediseño de la spec 047) |
 | Depende de | SPEC-003 (guía de diseño), SPEC-006 (Nueva Entrega), SPEC-008 (Viajes en turno), SPEC-023 (Flotilla y mapa), SPEC-025 (TEST/LIVE), SPEC-031 (bandeja de WhatsApp) |
 
 ---
@@ -22,6 +22,11 @@
 | 1.0 | 2026-11-10 | Menú lateral, mapa de borde a borde, Viajes en turno desde el menú y pestañas de la derecha (pasos 1 a 3) |
 | 1.1 | 2026-12-16 | Botón verde "🚚 Nuevo envío" arriba a la derecha del mapa, que abre Nueva Entrega (D-18, sección 4 ter, RN-11) |
 | 1.2 | 2026-12-17 | El botón verde y el + abren la ventana "Nuevo envío" (spec 006, versión 2026-12-17) en lugar del panel deslizante, que se retira (D-19, secciones 4 y 4 ter, capas, RN-12, criterios 39-42) |
+| 1.3 | 2026-12-17 | Rediseño "Panel de Despacho" (spec 047): vuelve la barra superior, el riel queda de solo íconos y sin abrir, salen el +, Viajes en turno, Automático, Conversaciones y el pie, el mapa va en recuadro, se quitan el botón verde y las pestañas de la derecha (D-20 a D-27, sección 12) |
+
+> **Versión 1.3:** buena parte de esta spec queda reemplazada por la spec 047. Lo que cambia está en
+> la [sección 12](#12-versión-13--rediseño-panel-de-despacho-spec-047); lo que no se menciona ahí
+> sigue valiendo.
 
 ## 1. Objetivo
 
@@ -494,3 +499,36 @@ siguientes cambien un número y no cada componente:
 40. Abrir la ventana cierra Viajes en turno y el Detalle.
 41. Al cerrarla (Cancelar, ✕, `Escape` o al agendar), el foco vuelve al botón que la abrió.
 42. `ArrowRight` o `ArrowDown` sobre el + abre la ventana.
+
+## 12. Versión 1.3 — rediseño "Panel de Despacho" (spec 047)
+
+Aprobada el 2026-12-17. El detalle completo del rediseño está en la spec 047; aquí solo queda qué
+partes de esta spec dejan de valer.
+
+### Decisiones
+
+| # | Decisión | Reemplaza |
+|---|---|---|
+| D-20 | Vuelve una barra superior morada en todas las pantallas del tenant (spec 047, D-01) | D-08, RN-01 |
+| D-21 | El riel es de solo íconos y **no se abre**: sin botón de abrir y cerrar ni nombres al lado. El nombre sale en un globo con el mouse o el foco. Es fijo, debajo de la barra y a todo lo alto, del mismo morado que la barra, sin logo | D-01, D-02, D-03, D-04, RN-02, RN-03 |
+| D-22 | Salen del riel el + de Nueva Entrega y el ícono de Viajes en turno. "Nuevo envío" vive en la tarjeta de Viajes en turno, que ya no se abre ni se cierra (spec 047, D-20 a D-22) | D-09, D-13, D-14, RN-05, RN-08, secciones 4 "Nueva Entrega" y "Viajes en turno" |
+| D-23 | **Conversaciones sale del riel** y su pantalla se borra. El único acceso a WhatsApp es el ícono de la barra, que abre el chat desde cualquier pantalla, también para el Despachador no operativo | D-12 |
+| D-24 | Sale el pie del riel: el modo automático pasa a la barra (spec 034 v1.2) y el usuario con su menú también (spec 047, D-08). Configuración se queda en el riel, fija abajo | Sección 4 "Pie" y "Menú del usuario" |
+| D-25 | El mapa ya no va de borde a borde: va en un recuadro entre las tarjetas (spec 047, D-15) | D-11, sección 6 |
+| D-26 | Se quitan la pila de pestañas de la derecha y la pestaña de WhatsApp. La Flotilla se muda dentro del recuadro del mapa, con su pestaña en el borde derecho del recuadro; arranca abierta y convive con el chat (spec 047, D-17) | D-15, D-16, D-17, RN-09, RN-10, sección 4 bis |
+| D-27 | Se quita el botón verde "🚚 Nuevo envío" de sobre el mapa (spec 047, D-16) | D-18, D-19 (en lo que toca al botón), RN-11, RN-12, sección 4 ter |
+
+### Destinos del riel (reemplaza la tabla de la sección 4)
+
+En este orden, con las reglas de rol de hoy: Panel, Clientes, Usuarios, Despachadores (si la flotilla
+usa despachadores), Conductores, Solicitudes de registro, Promociones (si Moto Panda las habilitó),
+Pendientes por cambios de ruta (si la flotilla tiene la spec 046 encendida), Tutoriales y, separada y
+fija abajo, Configuración. Solicitudes de registro y Pendientes por cambios de ruta conservan su
+contador rojo en la esquina del ícono. Si no caben a lo alto, la lista tiene scroll propio.
+
+### Lo que sigue valiendo
+
+- D-05 (globo con el nombre), D-06 (sin grupos), D-07 (íconos `tabler`), D-10 (sin campana).
+- RN-04 (reglas de rol), RN-06 y RN-07.
+- Panel se marca activo solo en `/{slug}/panel` exacto.
+- La ventana "Nuevo envío" (D-19) sigue igual; solo cambia quién la abre.

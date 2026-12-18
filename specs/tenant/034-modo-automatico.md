@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-034 |
 | Módulo | Despacho — operación sin despachador |
-| Versión | 1.1 |
-| Estado | Borrador del 2026-11-26 (1.1: sin avisos al dueño, solo bitácora) |
+| Versión | 1.2 |
+| Estado | Borrador del 2026-11-26 (1.1: sin avisos al dueño, solo bitácora; 1.2 del 2026-12-17: el control pasa a la barra superior, spec 047, §14) |
 | Depende de | SPEC-020 (Oferta y aceptación, RN-04), SPEC-022 (Cambios sobre envío activo), SPEC-024 (Publicación de envíos), SPEC-025 (Modo TEST/LIVE), SPEC-026 (Cola), SPEC-031 (Pedidos por WhatsApp) |
 
 ---
@@ -346,3 +346,19 @@ por incidencia y la app del conductor.
 
 - Elegir el servicio externo de vigilancia y confirmar que puede avisar por WhatsApp (RN-29).
 - Avisos al dueño y resumen diario: pospuestos (D7, D8).
+
+## 14. Versión 1.2 — el control pasa a la barra superior (spec 047)
+
+Aprobada el 2026-12-17 como parte del rediseño "Panel de Despacho". Solo cambia **dónde y cómo se
+ve** el control; las reglas del modo automático no cambian.
+
+- El botón "Automático" del pie del menú lateral **desaparece**. El control vive en la barra
+  superior morada, como **punto de color + "Flotilla: {nombre}" + el modo escrito + una flechita**
+  (spec 047, D-03).
+- Colores del punto: **verde** = automático, **gris** = manual, **rojo** = pausado solo (D17). El
+  modo va también escrito ("· Automático", "· Manual", "· Pausado"), para no depender del color.
+- La flechita abre un menú colgado de la barra con lo mismo que el diálogo de hoy: la explicación, el
+  interruptor, el aviso de pausa, la bitácora con "Lo hizo la IA" y el botón de ayuda del tutorial
+  "08" (spec 038).
+- Permisos sin cambio (D2): el AdminCliente mueve el interruptor; el Despachador y el espectador lo
+  ven deshabilitado y pueden leer la bitácora.

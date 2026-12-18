@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
-| Versión | 1.7 |
-| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80); 1.7 del 2026-12-17: D30, aviso por WhatsApp a quien recibe (RN-81 a RN-89) |
+| Versión | 1.8 |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80); 1.7 del 2026-12-17: D30, aviso por WhatsApp a quien recibe (RN-81 a RN-89); 1.8 del 2026-12-17: D31, bandeja nueva "WhatsApp IA" con pestañas, no leídos y archivos (spec 047, RN-90 a RN-99) |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -79,6 +79,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D28 | Despedida (2026-12-15): cuando el cliente se despide o deja el envío para después ("cuando lo ocupe lo pido", "suerte"), el bot solo se despide, sin volver a la pregunta del pedido. Antes la charla siempre terminaba con la pregunta pendiente (RN-62) y el bot sonaba insistente: "Aquí estamos cuando lo necesites… ¿Qué vamos a enviar?". La IA lo distingue con una intención propia en la misma llamada, sin costo extra (RN-77) |
 | D29 | Tarifa nocturna (2026-12-15, versión 1.6): si la flotilla la tiene encendida, el bot cotiza con ella según la hora del envío y lo dice en el resumen. Un precio cotizado se respeta 5 minutos aunque cambie el horario; después, si cambió, se vuelve a cotizar. Detalle en spec tenant/045 |
 | D30 | Aviso a quien recibe (2026-12-17, versión 1.7): cuando el envío pasa a "en camino", la flotilla le escribe a quien recibe con una plantilla de utilidad de Meta: quién le manda el paquete, el repartidor y el folio, y cómo darse de baja. Vale para envíos del Panel, de WhatsApp y de la app. Solo con el interruptor de la flotilla encendido, que llega apagado. Se aparta de la spec 043 (D-07), que había elegido no escribirle a nadie que no le escribió: ahora la flotilla lo decide, sabiendo que Meta cobra cada aviso y que quien recibe no dio permiso (por eso siempre puede escribir BAJA). Se eligió "en camino" sobre "repartidor asignado" porque antes de que el repartidor traiga el paquete no hay nada que esperar |
+| D31 | Bandeja nueva (2026-12-17, versión 1.8, spec 047): la bandeja pasa a un panel "WhatsApp IA" que se abre desde el ícono de WhatsApp de la barra superior, en cualquier pantalla, con minimizar y agrandar, pestañas Activos / En espera / Cerradas y mensajes no leídos por conversación. Desde ahí se mandan imágenes y documentos (clip, pegar con Ctrl+V y arrastrar), y las imágenes que manda el cliente se ven. La pantalla "Conversaciones" se borra. Enter envía y el cursor regresa al campo, como en WhatsApp Web |
 
 ## 4. Reglas del dinero
 
@@ -295,13 +296,13 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 
 ### Bandeja (etapa 7b)
 
-- **RN-54.** La bandeja la ven el administrador de la flotilla y los despachadores. Está en dos lugares con el mismo contenido: la pantalla "Conversaciones" y, dentro del Panel, el panel de chat que se abre con la pestaña de WhatsApp de la derecha, debajo de la de la flotilla (spec 032, paso 3). Así el despachador tiene el chat a la vista sin dejar el mapa.
-- **RN-55.** La lista se ordena por el último mensaje y se actualiza sola (D22). Las conversaciones donde el cliente pidió una persona aparecen marcadas, y tanto el menú como la pestaña de WhatsApp muestran cuántas esperan.
+- **RN-54.** La bandeja la ven el administrador de la flotilla y los despachadores. Está en dos lugares con el mismo contenido: la pantalla "Conversaciones" y, dentro del Panel, el panel de chat que se abre con la pestaña de WhatsApp de la derecha, debajo de la de la flotilla (spec 032, paso 3). Así el despachador tiene el chat a la vista sin dejar el mapa. *(1.8: un solo lugar, el panel "WhatsApp IA"; ver RN-90.)*
+- **RN-55.** La lista se ordena por el último mensaje y se actualiza sola (D22). Las conversaciones donde el cliente pidió una persona aparecen marcadas, y tanto el menú como la pestaña de WhatsApp muestran cuántas esperan. *(1.8: lo muestran el ícono de WhatsApp de la barra superior y el encabezado del panel.)*
 - **RN-56.** Al abrir una conversación se ve todo el historial: textos, ubicaciones como enlace al mapa, botones pulsados y avisos, con el folio del pedido si lo tiene. Un texto de más de 90 días aparece como "(texto borrado)".
-- **RN-57.** Desde la bandeja se contesta con texto, solo dentro de las 24 horas. Fuera de la ventana, el campo se bloquea y explica por qué.
+- **RN-57.** Desde la bandeja se contesta con texto *(1.8: y con archivos, RN-95)*, solo dentro de las 24 horas. Fuera de la ventana, el campo se bloquea y explica por qué.
 - **RN-58.** Cuando una persona contesta, el bot se pausa 2 horas en esa conversación. "Devolver al bot" lo reactiva antes.
 - **RN-59.** "Quiero hablar con alguien" marca la conversación, pausa el bot y deja el teléfono de la flotilla, por si nadie ve la bandeja.
-- **RN-60.** No hay sonido ni notificaciones push; solo el contador del menú y de la pestaña de WhatsApp.
+- **RN-60.** No hay sonido ni notificaciones push; solo el contador del menú y de la pestaña de WhatsApp. *(1.8: el del ícono de la barra superior y el del panel.)*
 
 **Cómo quedó la etapa 7b** (2026-11-10):
 
@@ -312,6 +313,23 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 - Con el bot en pausa, "BAJA" y "ALTA" siguen contestándose (RN-51); lo demás queda en la bandeja sin respuesta.
 - "Quiero hablar con alguien" también pausa el bot 2 horas. Contestar desde la bandeja quita la marca; "Devolver al bot" quita la marca y la pausa.
 - Cada mensaje escrito desde el Panel guarda quién lo escribió.
+
+### Bandeja "WhatsApp IA" (versión 1.8, D31)
+
+El detalle de la pantalla está en la spec 047 (D-37 a D-48). Las reglas del canal:
+
+- **RN-90.** La bandeja vive en un solo lugar: el panel "WhatsApp IA", que abre el ícono de WhatsApp de la barra superior en cualquier pantalla del tenant. En el Panel ocupa la columna derecha y arranca abierto; en las demás pantallas flota a la derecha y arranca cerrado. La pantalla `/{slug}/panel/conversaciones` se borra. Un Despachador no operativo atiende WhatsApp desde ese ícono.
+- **RN-91.** Pestañas: **Activos** (ventana de 24 horas abierta), **En espera** (el cliente pidió una persona, RN-59) y **Cerradas** (ventana vencida). Una conversación en espera con la ventana abierta sale en "En espera", no en "Activos".
+- **RN-92.** No leídos: los mensajes del cliente posteriores al último que estuvo a la vista en una conversación abierta en el Panel. Lo que lee un usuario cuenta para todos los de la flotilla. Se guarda en `whatsapp_conversaciones.id_ultimo_mensaje_leido`.
+- **RN-93.** En lugar de "En línea" (Meta no lo informa), el encabezado de la conversación dice "Ventana abierta · vence HH:MM" o "Ventana cerrada".
+- **RN-94.** Enter envía y el cursor regresa de inmediato al campo, que no se bloquea mientras sale el mensaje anterior. Shift+Enter hace salto de línea.
+- **RN-95.** Se mandan imágenes (JPG, PNG, hasta 5 MB) y documentos (PDF, Word, Excel, PowerPoint, TXT, hasta 100 MB), con el clip, pegando con Ctrl+V o arrastrando. Antes de mandar se ve una vista previa con ✕; el texto escrito va como pie. El archivo se sube a Meta y sale como mensaje de imagen o de documento.
+- **RN-96.** Las imágenes y documentos que manda el cliente se descargan de Meta en la cola `whatsapp`, se guardan en el almacenamiento privado de la flotilla y se ven en el chat (imágenes en miniatura que se agrandan al tocarlas; documentos con nombre y botón de descarga).
+- **RN-97.** Los archivos se entregan solo a usuarios con sesión de esa flotilla, nunca por una URL pública.
+- **RN-98.** Los archivos se borran a los 90 días, como los textos (RN-56), con el mismo comando `whatsapp:purgar-mensajes`. El mensaje queda como "(archivo borrado)".
+- **RN-99.** El espectador de ADMIN_CENTRAL lee la bandeja, pero no escribe, no adjunta, no pega y no devuelve al bot.
+
+Sigue valiendo todo lo de la etapa 7b: la pausa de 2 horas al contestar, "Devolver al bot", el aviso de ventana cerrada, las palomitas, los folios y el canal `tenant.{slug}.panel`.
 
 ### Promociones (versión 1.4, D27)
 
@@ -451,6 +469,12 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 26. *(1.7)* Un teléfono que escribió BAJA no vuelve a recibir el aviso en ningún envío de esa flotilla; después de "ALTA" sí.
 27. *(1.7)* Un envío que vuelve a "en camino" no repite el aviso, y los avisos de quien manda siguen saliendo igual que antes.
 28. *(1.7)* Con la plantilla sin aprobar, el aviso no sale y queda en la bitácora.
+29. *(1.8)* El ícono de WhatsApp de la barra abre el panel "WhatsApp IA" en cualquier pantalla; `/panel/conversaciones` ya no existe.
+30. *(1.8)* Las pestañas separan bien Activos, En espera y Cerradas; cada conversación muestra sus no leídos, que se borran para todos al abrirla.
+31. *(1.8)* Escribir, dar Enter y seguir escribiendo sin tocar el mouse.
+32. *(1.8)* Una imagen pegada con Ctrl+V, elegida con el clip o arrastrada llega al cliente con su pie; un archivo de más del tope se avisa sin perder el texto.
+33. *(1.8)* Una imagen que manda el cliente se ve en el chat; su URL no abre sin sesión de la flotilla.
+34. *(1.8)* A los 90 días el archivo se borra y el mensaje dice "(archivo borrado)".
 
 ## 11. Pendientes del usuario
 

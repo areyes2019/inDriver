@@ -181,6 +181,11 @@ dueño):
 No lleva contador. Se marca activo también en `/tutoriales/:numero`, porque la coincidencia no es
 exacta.
 
+> **Nota 2026-12-17 (spec 047):** con el rediseño "Panel de Despacho" el riel queda de solo íconos y
+> Tutoriales sigue siendo el último destino, justo antes de Configuración, que va fija abajo. El
+> botón de ayuda "08" del modo automático se conserva: se muda junto con el control a la barra
+> superior (spec 034 v1.2). Nada más cambia en esta spec.
+
 ## 11. Login con regreso (D7)
 
 1. En `router.beforeEach`, cuando una ruta con `requiresTenantAuth` no tiene sesión, el login se

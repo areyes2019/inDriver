@@ -1,5 +1,11 @@
 # Spec: Viajes en turno (panel izquierdo del Panel de Despachador)
 
+> **Versión 2026-12-17 (spec 047):** Viajes en turno deja de ser un panel que se abre desde el menú
+> y pasa a ser una **tarjeta fija** arriba a la izquierda, solo con los viajes que nadie ha tomado.
+> Los tomados se ven en la sección nueva "Viajes tomados". El Detalle del envío pasa a una **ventana
+> al centro**. Ver la sección [Versión 2026-12-17](#versión-2026-12-17--tarjeta-fija-y-detalle-en-ventana-spec-047)
+> al final; lo que no se menciona ahí sigue valiendo.
+
 ## Historia de usuario
 
 Como Despachador, quiero ver un resumen de los viajes en turno (pedidos que aún no llegaron a un
@@ -493,3 +499,43 @@ Agregar `'calendar'`, `'businessman'`, `'phone'` y `'todo-list'` a `FLAT_COLOR_I
 30. La selección del viaje y si la lista está abierta viven en `PanelView.vue`, no dentro de
     `ServiciosEnTurno.vue`.
 31. La lista arranca cerrada y no recuerda entre cargas si quedó abierta (spec 032).
+
+## Versión 2026-12-17 — tarjeta fija y detalle en ventana (spec 047)
+
+Aprobada el 2026-12-17 como parte del rediseño "Panel de Despacho". El detalle está en la spec 047
+(D-19 a D-28); aquí, lo que cambia de esta spec.
+
+### Qué cambia
+
+| Antes | Ahora |
+|---|---|
+| Panel que se abre y cierra desde un ícono del menú, a todo lo alto, y arranca cerrado | Tarjeta fija arriba a la izquierda del Panel, siempre a la vista, con scroll propio y el encabezado fijo |
+| Muestra todos los viajes que no llegaron a un estado final, en dos secciones (spec 027 v1.1) | Solo `PENDIENTE` y `PUBLICADO`. Los demás van a "Viajes tomados" (spec 047, parte 4) |
+| Encabezado "Viajes en turno" con punto de conexión | "Viajes en turno ({n})" con el punto de conexión y el botón **"+ Nuevo envío"**, que abre la ventana "Nuevo envío" (no lo ve el espectador) |
+| Tarjeta: calendario, folio, fecha, dirección completa de recogida y de entrega, fase y repartidor | Tarjeta: cajita en círculo, folio, precio en etiqueta amarilla ("Gratis" con promoción), 🌙 si es nocturna, nombre de quien envía, "→ {colonia de entrega}" y "Hace X min" (o la fecha y hora programada) |
+| Seleccionar abre el panel deslizante del detalle | Seleccionar pinta la tarjeta de amarillo y enfoca el mapa; el botón "Ver detalle" de la tarjeta seleccionada abre el detalle |
+| `DetalleEnvioPanel` es un panel deslizante sobre la columna izquierda | Es una **ventana al centro** con fondo oscurecido y ✕, como "Nuevo envío" y "Modificar ruta". Se abre también desde "Ver detalle" de Viajes tomados. Por dentro no cambia: datos, Cancelar viaje, Cerrar por incidencia y Modificar ruta |
+
+### Supuestos que dejan de valer
+
+- 29: "Nueva Entrega" ya no se excluye con la lista, porque la lista siempre está a la vista; el
+  detalle es una ventana y puede abrirse sin importar qué más esté abierto.
+- 31: la lista ya no arranca cerrada: no se cierra.
+- "Se abre y cierra desde el menú, y arranca cerrado" y "El panel empieza junto al menú lateral"
+  (decisión técnica): reemplazadas por el acomodo de la spec 047, sección 6.
+- "La tarjeta ya no muestra el estado ni el cliente": ahora muestra a quien envía.
+
+### Lo que sigue valiendo
+
+- Viajes en turno no se filtra por despachador.
+- La cancelación reusa `PATCH /pedidos/{pedido}/estado`; cancelar no borra el pedido.
+- "Cancelar viaje" solo en Pendiente, Publicado y En recogida; "Cerrar por incidencia" con el
+  paquete encima.
+- La selección vive en `PanelView`, no dentro de la tarjeta.
+- La tarjeta clickeable es un `<button>`.
+
+### Datos nuevos
+
+`GET /pedidos/en-turno` manda además `created_at` de cada viaje (spec 027 v1.3), para "Hace X min".
+La colonia se saca del texto de `direccion_entrega` en el cliente (`lib/colonia.ts`); si no se
+encuentra, se muestra la dirección recortada.

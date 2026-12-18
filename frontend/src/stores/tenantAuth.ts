@@ -34,6 +34,8 @@ export interface UsuarioTenant {
   modificar_ruta?: boolean
   /** ADMIN_CENTRAL mirando el Panel: el backend rechaza toda escritura. */
   espectador?: boolean
+  /** spec tenant/047, D-03 y D-08: nombre y ciudad de la flotilla para la barra superior. */
+  flotilla?: { nombre: string; ciudad: string | null }
 }
 
 interface ResetPasswordPayload {

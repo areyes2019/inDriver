@@ -19,7 +19,7 @@ defineExpose({ focus: () => botonRef.value?.focus() })
   <button
     ref="botonRef"
     type="button"
-    class="fixed right-[calc(var(--ancho-panel-derecho)+3rem)] top-3 z-30 flex min-h-12 items-center gap-2 rounded-xl bg-green-700 px-5 text-base font-semibold text-white shadow-lg transition-[right,background-color] duration-[400ms] ease-in-out hover:bg-green-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-green-700"
+    class="fixed right-[calc(var(--ancho-panel-derecho)+3rem)] top-[calc(var(--alto-barra)+0.75rem)] z-30 flex min-h-12 items-center gap-2 rounded-xl bg-green-700 px-5 text-base font-semibold text-white shadow-lg transition-[right,background-color] duration-[400ms] ease-in-out hover:bg-green-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-green-700"
     data-testid="boton-nuevo-envio"
     @click="emit('abrir')"
   >

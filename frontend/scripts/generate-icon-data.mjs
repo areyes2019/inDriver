@@ -58,6 +58,12 @@ const TABLER_ICON_NAMES = [
   'bolt',
   'layout-sidebar-left-expand',
   'layout-sidebar-left-collapse',
+  // Barra superior del Panel de Despacho (spec tenant/047).
+  'device-desktop',
+  // Destinos del riel que se pedían a la API de Iconify.
+  'school',
+  'user-plus',
+  'gift',
   // App de clientes (spec tenant/035).
   'home',
   'list-details',

@@ -1,0 +1,369 @@
+# SPEC-047 — Panel de Despacho (rediseño total de la interfaz del tenant)
+
+**Metadatos**
+
+| Campo | Valor |
+|---|---|
+| ID | SPEC-047 |
+| Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
+| Versión | 1.0 |
+| Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
+| Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
+| Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
+
+---
+
+## 1. Historia de usuario
+
+Como despachador (o administrador de flotilla en el papel de despachador), quiero una sola pantalla
+de despacho donde vea a la vez los viajes que nadie ha tomado, el mapa, los viajes que ya van en
+camino con sus etapas y el chat de WhatsApp, para atender la operación sin abrir y cerrar paneles.
+
+## 2. Objetivo
+
+Cambiar por completo el aspecto del tenant tomando como referencia la imagen general "Panel de
+Despacho": barra superior morada, menú lateral de solo íconos y, en el Panel, cuatro piezas
+acomodadas sin taparse: **Viajes en turno** arriba a la izquierda, el **mapa en un recuadro** al
+centro, el **chat "WhatsApp IA"** a la derecha y **Viajes tomados** abajo.
+
+## 3. Alcance
+
+**Incluye:**
+
+1. Barra superior morada (parte 1).
+2. Menú lateral de solo íconos (parte 2).
+3. Tarjeta "Viajes en turno" (parte 3).
+4. Sección "Viajes tomados" con ficha e hitos (parte 4).
+5. Panel de chat "WhatsApp IA" con archivos e imágenes (parte 5).
+6. El acomodo del Panel (sección 6) y la versión para celular de todo lo anterior.
+
+**No incluye:**
+
+- **La Flotilla** (spec 023): queda fuera del rediseño. Solo se muda dentro del recuadro del mapa
+  (D-17); por dentro no cambia.
+- **El mapa por dentro**: motos, globos, rutas, controles y comportamiento siguen como están (spec
+  009, 023, 026, 033). Solo cambia su contenedor (D-15).
+- La ventana "Nuevo envío" y la ventana "Modificar ruta": no cambian.
+- El layout de ADMIN_CENTRAL.
+- El bot de WhatsApp: "WhatsApp IA" es solo el nombre del panel; el bot sigue igual (el análisis
+  con Gemini sigue en pausa).
+- Fotos de repartidores: no existen; se usan iniciales (D-29).
+
+## 4. Decisiones
+
+### Barra superior (parte 1)
+
+| # | Decisión |
+|---|---|
+| D-01 | Vuelve una barra superior, morada oscura, a todo lo ancho, en **todas** las pantallas del tenant. Reemplaza la D-08 de la spec 032 ("sin barra superior") |
+| D-02 | De izquierda a derecha: logo Moto Panda, línea divisoria, ícono de monitor con "Panel de Despacho", control de la flotilla (D-03), saldo de viajes (D-05), ícono de WhatsApp (D-06) y usuario (D-08) |
+| D-03 | El control de la flotilla es un punto de color + "Flotilla: {nombre}" + el modo escrito ("· Automático", "· Manual", "· Pausado") + una flechita. Punto verde = automático, gris = manual, rojo = pausado solo. Reemplaza al botón "Automático" del pie del menú (spec 034 v1.2) |
+| D-04 | "Flotilla: {nombre}" es solo el nombre de la flotilla en la que estás, no un selector. La flechita abre un menú colgado de la barra con el interruptor y la bitácora del modo automático (el contenido del diálogo de hoy, con su botón de ayuda de tutorial "08"). Solo el AdminCliente mueve el interruptor |
+| D-05 | El **saldo de viajes** de la flotilla (spec 007 y 027 v1.2) sube de la píldora del mapa a la barra, junto al control de la flotilla: "37 viajes", con el mismo cambio de color y "Sin viajes disponibles" en cero o negativo. Sigue sin bloquear nada |
+| D-06 | El ícono de WhatsApp lleva un globo rojo con las conversaciones que esperan a una persona (spec 031, RN-55). Con 0 no se ve. Abre el panel de chat desde cualquier pantalla (D-35). Es el **único** acceso a WhatsApp: no hay menú "Conversaciones" |
+| D-07 | **No hay campana** ni centro de avisos |
+| D-08 | El usuario se ve como un círculo con iniciales (no hay fotos), su rol ("Administrador", "Despachador") y debajo la **ciudad de la flotilla** (`tenants.ciudad`). Si la flotilla no tiene ciudad, el segundo renglón no aparece. Su flechita abre un menú con nombre, correo, **Cambiar contraseña** y **Cerrar sesión** |
+| D-09 | **Espectador** (ADMIN_CENTRAL dentro de una flotilla): ve la barra igual, con el control de la flotilla de solo lectura (la bitácora se abre, el interruptor sale deshabilitado), el chat de solo lectura (sin caja de escribir, sin clip y sin pegar), y en el usuario dice **"Espectador / {ciudad}"** con un menú que solo tiene **Salir** (lo mismo que el Salir de hoy). El aviso "Modo espectador — solo lectura" de abajo al centro se queda como está |
+
+### Menú lateral (parte 2)
+
+| # | Decisión |
+|---|---|
+| D-10 | El riel es **solo de íconos** y **no se abre**: sin botón de abrir y cerrar, sin nombres al lado. Reemplaza D-01, D-02 y D-03 de la spec 032 |
+| D-11 | Al pasar el mouse o el foco del teclado por un ícono aparece su nombre en un globo (tooltip) a la derecha |
+| D-12 | El riel es fijo (sticky): pegado a la izquierda, debajo de la barra y a todo lo alto; no se mueve con el scroll |
+| D-13 | Fondo del mismo morado oscuro que la barra, íconos blancos, el activo resaltado en morado, como la moto de la imagen. Sin logo: el logo ya está en la barra |
+| D-14 | Salen del riel: Cerrar menú, Nueva Entrega (+), Viajes en turno, el botón Automático, **Conversaciones** y todo el pie del usuario. Quedan, en este orden y con los íconos y reglas de rol de hoy: Panel, Clientes, Usuarios, Despachadores (si la flotilla usa despachadores), Conductores, Solicitudes de registro, Promociones (si Moto Panda las habilitó), Pendientes por cambios de ruta (si la flotilla tiene la spec 046 encendida), Tutoriales y, separada y fija abajo, **Configuración** (AdminCliente → Configuración; los demás → Cambiar contraseña) |
+
+### Acomodo del Panel
+
+| # | Decisión |
+|---|---|
+| D-15 | El mapa ya no va de borde a borde: va en un **recuadro** con esquinas redondeadas entre las tarjetas, como la imagen general. Reemplaza la D-11 de la spec 032. Por dentro no cambia |
+| D-16 | Se quita el **botón verde "🚚 Nuevo envío"** de sobre el mapa (spec 032 v1.1, D-18 y D-19). El único acceso a la ventana "Nuevo envío" es "+ Nuevo envío" de la tarjeta Viajes en turno |
+| D-17 | Se quita la pila de pestañas de la derecha (spec 032, D-15 a D-17). La **pestaña de WhatsApp desaparece**. La **Flotilla se muda dentro del recuadro del mapa**: su pestaña queda pegada al borde derecho del recuadro y al abrirse se desliza sobre el mapa, como hoy. Arranca abierta, como hoy. Convive con el chat: pueden estar abiertos los dos |
+| D-18 | La tarjeta "Flotilla y WhatsApp" de la imagen general **no existe**: su lugar lo ocupa el chat |
+| D-19 | El **Detalle del envío** se abre en una **ventana al centro** con fondo oscurecido y ✕, como "Nuevo envío" y "Modificar ruta". Deja de ser un panel deslizante. Por dentro conserva todo: datos, Cancelar viaje, Cerrar por incidencia, Modificar ruta / Ver cambio de ruta |
+
+### Viajes en turno (parte 3)
+
+| # | Decisión |
+|---|---|
+| D-20 | Es una tarjeta fija arriba a la izquierda del Panel, ya no un panel que se abre desde el menú |
+| D-21 | Solo muestra los viajes que **nadie ha tomado** (`PENDIENTE` y `PUBLICADO`). El número del título los cuenta. Los tomados se van a Viajes tomados. Se acaban las dos secciones "Viajes pendientes" / "Viajes en curso" de la spec 027 v1.1 |
+| D-22 | "+ Nuevo envío" en el encabezado abre la ventana "Nuevo envío" que ya existe (spec 006, versión 2026-12-17). El espectador no lo ve |
+| D-23 | Cada tarjeta: a la izquierda un ícono en círculo (por ahora **siempre la cajita**; los demás íconos llegarán después); renglón 1 el folio (#V-3487) y, a la derecha, el precio en una etiqueta amarilla; renglón 2 el nombre de quien envía (cliente o solicitante); renglón 3 "→ {colonia de entrega}"; a la derecha "Hace X min" |
+| D-24 | Precio: el importe del envío. Con promoción dice **"Gratis"**. Con tarifa nocturna lleva una luna 🌙 como marquita junto al folio |
+| D-25 | "Hace X min" se cuenta desde que se creó el envío y se refresca cada minuto. Un envío **programado** muestra en su lugar la fecha y hora programada ("mañana 10:00", "hoy 17:30") |
+| D-26 | La colonia se saca del texto de la dirección de entrega con una regla sencilla. Si no se encuentra, se muestra la dirección recortada. No se toca la base de datos |
+| D-27 | Tocar una tarjeta la **selecciona** (fondo amarillo y borde) y el mapa la enfoca. La tarjeta seleccionada muestra un botón "Ver detalle" que abre la ventana del Detalle (D-19) |
+| D-28 | Se conserva: orden congelado mientras el mouse está encima, animaciones de entrada y salida, esqueleto en la primera carga e indicador de conexión |
+
+### Viajes tomados (parte 4)
+
+| # | Decisión |
+|---|---|
+| D-29 | Sección abajo, con título "Viajes tomados ({n})", filtros a la derecha y dos lados: lista a la izquierda y ficha a la derecha |
+| D-30 | **Un renglón por viaje**, no por repartidor. Entra todo lo que tomó un repartidor: `TOMADO`, `ARRIBADO`, `EN_CAMINO`, `ARRIBADO_A_ENTREGA`, `EN_REGRESO`, y los que terminaron **hoy** (`ENTREGADO`, y los `CANCELADO`, `DEVUELTO` e `INCIDENCIA` que llegaron a tener repartidor) |
+| D-31 | Renglón: avatar con iniciales del repartidor en su color fijo (spec 033), folio, nombre del repartidor y estado con un punto: **azul** en recogida, **verde** en entrega, **gris** completado, **rojo** cancelado, devuelto o incidencia |
+| D-32 | Filtros: **Todos**, **En recogida** (`TOMADO` + `ARRIBADO`), **En entrega** (`EN_CAMINO` + `ARRIBADO_A_ENTREGA` + `EN_REGRESO`), **Completados** (`ENTREGADO` de hoy). El número del título cuenta lo que se ve con "Todos" |
+| D-33 | Al entrar se selecciona solo el primero de la lista. Al hacer clic en otro, la ficha cambia y el **mapa enfoca a ese repartidor**. Todo se actualiza en tiempo real |
+| D-34 | Ficha: cajita + folio, etiqueta del estado ("En recogida", "En entrega"…), repartidor, su celular y **"Ver detalle"** (ventana del Detalle, D-19). Debajo: origen (nombre de quien envía y colonia, ciudad) → destino (colonia y ciudad), precio (con "Gratis" o 🌙 como en D-24) y **ETA**. Al final, **Hitos del viaje** |
+| D-35 | Hitos: **5**: Tomado → Arribado → Recogido → Llegado → Completado, cada uno con su hora. Con regreso se agrega **En regreso** entre Llegado y Completado. El hito actual va en morado con su ícono; los pasados en verde con palomita; los que faltan en gris con "—". Un viaje cancelado, devuelto o con incidencia muestra la línea cortada donde se quedó, con la etiqueta del motivo en rojo |
+| D-36 | El ETA se calcula en el servidor con la última posición del repartidor y la API de rutas de Google, solo para el viaje seleccionado y como máximo una vez por minuto. Sin posición reciente se muestra "—" |
+
+### Chat "WhatsApp IA" (parte 5)
+
+| # | Decisión |
+|---|---|
+| D-37 | El chat es un panel a la derecha. En el Panel ocupa la columna derecha y **arranca abierto**. En las demás pantallas flota sobre el contenido a la derecha y **arranca cerrado**; lo abre el ícono de WhatsApp de la barra. La pantalla `/panel/conversaciones` **se borra** |
+| D-38 | Encabezado morado: logo de WhatsApp, "WhatsApp IA", "Conversaciones ({n} nuevas)" con globo rojo (las que esperan a una persona), botón **agrandar** y botón **minimizar** |
+| D-39 | **Minimizar** deja solo el encabezado, pegado arriba a la derecha; en el Panel la columna del chat desaparece y el recuadro del mapa y Viajes tomados se estiran. Tocar el encabezado minimizado lo vuelve a abrir |
+| D-40 | **Agrandar** lo convierte en una ventana grande al centro con la lista a la izquierda y la conversación a la derecha, como WhatsApp Web. La misma flecha lo regresa a su tamaño |
+| D-41 | Pestañas: **Activos** (ventana de 24 horas abierta), **En espera** (piden una persona) y **Cerradas** (ventana vencida). Cada una muestra su número |
+| D-42 | Cada conversación: avatar (tiendita morada si el número es de un cliente registrado; círculo con iniciales si no), nombre, último mensaje recortado, hora y globo rojo con los mensajes del cliente que **nadie del Panel ha leído** |
+| D-43 | Encabezado de la conversación: avatar, nombre y, en lugar de "En línea" (Meta no lo informa), **"Ventana abierta · vence HH:MM"** o **"Ventana cerrada"**. Botón ⓘ: datos del cliente, sus pedidos (folio y estado) y "Devolver al bot". Botón 📞: copia el número; en celular abre la llamada |
+| D-44 | **Enter envía y el cursor regresa de inmediato al campo de texto**, que no se bloquea mientras el mensaje anterior se termina de mandar. Shift+Enter hace salto de línea |
+| D-45 | **Ctrl+V** con una imagen copiada la pone como vista previa arriba del campo, con ✕ para quitarla; el texto escrito va como pie. Enter o el botón la envía |
+| D-46 | **Clip**: abre el selector de archivos para imágenes (JPG, PNG) y documentos (PDF, Word, Excel, PowerPoint, TXT). También se puede **arrastrar y soltar** un archivo sobre el chat. Topes de Meta: 5 MB las imágenes, 100 MB los documentos. Solo con la ventana de 24 horas abierta, igual que el texto |
+| D-47 | Las **imágenes que manda el cliente** se descargan de Meta, se guardan y se ven en miniatura; al tocarlas se agrandan. Los documentos se ven como un renglón con nombre y botón de descarga |
+| D-48 | Se conserva lo de hoy: pausa del bot de 2 horas al contestar, "Devolver al bot", aviso de ventana cerrada, palomitas de enviado / entregado / leído, folios de los pedidos y actualización en vivo |
+
+## 5. Actores y permisos
+
+| Actor | Qué ve y qué hace |
+|---|---|
+| AdminCliente | Todo. Es el único que mueve el interruptor del modo automático |
+| Despachador | Todo, menos mover el interruptor (ve el estado y la bitácora). Menús del riel según las reglas de hoy |
+| Espectador (ADMIN_CENTRAL) | Todo en solo lectura (D-09). No ve "+ Nuevo envío" ni la caja de escribir del chat |
+| Conductor, cliente | Sin cambios |
+
+## 6. Acomodo del Panel
+
+```
+┌───────────────────────── barra morada ─────────────────────────┐
+├──┬──────────────┬───────────────────────────────┬──────────────┤
+│  │ Viajes en    │                               │              │
+│r │ turno (12)   │     mapa (recuadro)      [Flo]│  WhatsApp IA │
+│i │ + Nuevo envío│                               │              │
+│e ├──────────────┴───────────────────────────────┤  (columna    │
+│l │ Viajes tomados (18)   [Todos][Recogida]...   │   derecha,   │
+│  │ lista        │ ficha + hitos                 │   a todo lo  │
+│  │              │                               │   alto)      │
+└──┴──────────────┴───────────────────────────────┴──────────────┘
+```
+
+- La columna del chat va a todo lo alto, de la barra al borde inferior. Minimizada, desaparece y el
+  mapa y Viajes tomados ganan su ancho (D-39).
+- Viajes en turno y el mapa comparten la fila de arriba; Viajes tomados va abajo, bajo los dos.
+- Las tarjetas van separadas por un margen sobre un fondo gris claro, con esquinas redondeadas y
+  sombra suave, como la imagen.
+- La tarjeta de Viajes en turno y la lista de Viajes tomados tienen scroll propio; sus encabezados
+  (título, "+ Nuevo envío", filtros) quedan siempre visibles.
+- La Flotilla vive dentro del recuadro del mapa, con su pestaña en el borde derecho del recuadro
+  (D-17).
+
+## 7. Reglas de negocio
+
+### Barra y menú
+
+- **RN-01.** La barra superior está en todas las pantallas del tenant; la de ADMIN_CENTRAL no cambia.
+- **RN-02.** El interruptor del modo automático solo lo mueve el AdminCliente; el endpoint ya
+  responde 403 a los demás (spec 034).
+- **RN-03.** El globo de WhatsApp es el mismo número para la barra y para el encabezado del chat, con
+  una sola suscripción (`stores/bandejaWhatsapp.ts`).
+- **RN-04.** Cada ícono del riel respeta las reglas de rol que tiene hoy. Solicitudes de registro y
+  Pendientes por cambios de ruta conservan su contador como globo rojo en la esquina del ícono.
+- **RN-05.** Si los íconos no caben a lo alto, la lista del riel tiene scroll propio y Configuración
+  se queda fija abajo.
+
+### Viajes en turno y Viajes tomados
+
+- **RN-06.** Un viaje está en uno solo de los dos lados, y el lado se deriva del estado cada vez que
+  se pinta: `PENDIENTE`/`PUBLICADO` → Viajes en turno; cualquier otro → Viajes tomados. Cuando un
+  repartidor toma un viaje, sale de Viajes en turno y aparece en Viajes tomados sin recargar.
+- **RN-07.** Los viajes terminados solo se ven en Viajes tomados el mismo día (hora de la Ciudad de
+  México). Al día siguiente ya no se cargan.
+- **RN-08.** Las horas de los hitos salen de la bitácora de estados (`pedido_estados`): la **primera**
+  vez que el viaje llegó a cada estado. Recogido es la hora de `EN_CAMINO`; Llegado, la de
+  `ARRIBADO_A_ENTREGA`; Completado, la de `ENTREGADO`.
+- **RN-09.** El ETA se pide solo para el viaje seleccionado, como máximo una vez por minuto por viaje
+  (el servidor lo guarda 60 segundos), y va al siguiente punto: a la recogida en `TOMADO` y
+  `ARRIBADO`; a la entrega en `EN_CAMINO` y `ARRIBADO_A_ENTREGA`; al origen en `EN_REGRESO`. Una
+  posición de más de 2 minutos no cuenta como reciente. Con el viaje terminado no hay ETA.
+- **RN-10.** Seleccionar un viaje en cualquiera de los dos lados hace que el mapa lo enfoque; solo hay
+  un viaje seleccionado a la vez en cada lado.
+
+### Chat
+
+- **RN-11.** Un mensaje leído es uno que estuvo a la vista en la conversación abierta de alguien del
+  Panel. Lo que lee un usuario cuenta para todos (la flotilla atiende como equipo).
+- **RN-12.** Solo se mandan archivos con la ventana de 24 horas abierta. Fuera de ella, el clip, el
+  pegar y el arrastrar se deshabilitan con la misma explicación que el texto.
+- **RN-13.** Un archivo que Meta rechaza (tipo o tamaño) se avisa en el chat y no se pierde el texto
+  escrito.
+- **RN-14.** Los archivos (enviados y recibidos) se borran a los 90 días, igual que los textos (spec
+  031, RN-56). El mensaje queda como "(archivo borrado)".
+- **RN-15.** Los archivos se sirven solo a usuarios con sesión de esa flotilla; nunca por una URL
+  pública.
+- **RN-16.** El espectador lee el chat, pero no puede escribir, adjuntar, pegar ni devolver al bot.
+
+## 8. Datos y servidor
+
+### Base de datos
+
+- **`whatsapp_conversaciones`**: columna nueva `id_ultimo_mensaje_leido` (nulable). Los no leídos son
+  los mensajes del cliente con id mayor.
+- **`whatsapp_mensajes`**: columnas nuevas para archivos: `archivo_ruta`, `archivo_nombre`,
+  `archivo_mime`, `archivo_bytes` (todas nulables). El tipo (`image`, `document`) ya existe en
+  `tipo`.
+
+### Endpoints
+
+| Método y ruta | Qué hace |
+|---|---|
+| `GET /t/{slug}/pedidos/en-turno` *(cambia)* | Cada viaje trae además `created_at`, `hitos` (`{ TOMADO, ARRIBADO, EN_CAMINO, ARRIBADO_A_ENTREGA, EN_REGRESO, ENTREGADO }` con hora o `null`) y el celular del repartidor. Incluye los terminados de hoy que tuvieron repartidor (RN-07) |
+| `GET /t/{slug}/pedidos/{pedido}/eta` *(nuevo)* | `{ minutos, calculado_en }` o `{ minutos: null }`. Guardado 60 s (RN-09) |
+| `GET /t/{slug}/whatsapp/conversaciones` *(cambia)* | Cada conversación trae `no_leidos`, `ventana_vence_en` y si es cliente registrado. Filtro `pestana=activos|espera|cerradas` |
+| `POST /t/{slug}/whatsapp/conversaciones/{id}/leida` *(nuevo)* | Marca como leído hasta el último mensaje a la vista |
+| `POST /t/{slug}/whatsapp/conversaciones/{id}/mensajes` *(cambia)* | Acepta un archivo (multipart) además del texto; lo sube a Meta y lo manda como imagen o documento con el texto como pie |
+| `GET /t/{slug}/whatsapp/archivos/{mensaje}` *(nuevo)* | Entrega el archivo guardado, con sesión de la flotilla (RN-15) |
+
+### Procesos
+
+- **Recibir archivos**: cuando llega un mensaje con imagen o documento, un trabajo en la cola
+  `whatsapp` lo descarga de Meta con el id del archivo y lo guarda en el almacenamiento privado de la
+  flotilla. Mientras se descarga, el chat muestra "Descargando imagen…".
+- **Purga**: `whatsapp:purgar-mensajes`, que hoy borra los textos de más de 90 días, borra también los archivos.
+- **Tiempo real**: los cambios de estado ya llegan al Panel (spec 027); el evento lleva además la
+  hora del hito nuevo, para que la ficha se actualice sin pedir nada.
+
+## 9. Celular
+
+- La barra deja el logo, el punto de la flotilla y los íconos; esconde "Panel de Despacho" y los
+  textos.
+- El riel pasa a una barra de íconos abajo, con desplazamiento horizontal. El nombre se ve con
+  pulsación larga.
+- En el Panel las piezas se apilan: Viajes en turno, mapa, Viajes tomados (lista y luego ficha, con
+  los hitos en vertical).
+- El chat ocupa toda la pantalla, con flecha para regresar a la lista.
+- En tableta el riel queda como en computadora.
+
+## 10. Componentes
+
+### Nuevos
+
+- `components/ui/UiBarraSuperior.vue` — la barra (D-01 a D-09).
+- `components/panel/ViajesEnTurnoTarjeta.vue` — la tarjeta de la parte 3 (sustituye a
+  `ServiciosEnTurno.vue`).
+- `components/panel/ViajesTomados.vue` y `components/panel/FichaViaje.vue` — la parte 4, con
+  `HitosViaje.vue`.
+- `components/whatsapp/ChatWhatsappIa.vue` — el panel de la parte 5, con sus estados abierto,
+  minimizado y agrandado; reutiliza lo que sirva de `BandejaWhatsapp.vue`.
+- `components/whatsapp/CajaMensaje.vue` — campo de texto, clip, pegar, arrastrar y vista previa.
+- `lib/colonia.ts` — la regla para sacar la colonia de una dirección (D-26), con pruebas.
+
+### A modificar
+
+- `layouts/TenantLayout.vue` — barra, riel sin pie ni acciones, chat flotante en todas las pantallas.
+- `components/ui/UiSidebar.vue` — solo íconos, sin abrir, tooltips, Configuración fija abajo.
+- `views/tenant/panel/PanelView.vue` — acomodo de la sección 6; quita el botón verde y las pestañas.
+- `components/panel/DetalleEnvioPanel.vue` — pasa a ventana al centro (D-19).
+- `components/panel/ConductoresActivos.vue` — se coloca dentro del recuadro del mapa (D-17).
+- `components/tenant/ModoAutomaticoControl.vue` — se muestra en la barra (D-03, D-04).
+- `components/panel/SaldoViajesTenant.vue` — se muestra en la barra (D-05).
+- Backend: `PedidoController::enTurno`, `WhatsappBandejaController`, el procesador del webhook de
+  WhatsApp y el comando de purga.
+
+### Se borran
+
+- `views/tenant/conversaciones/ConversacionesView.vue` y su ruta.
+- `components/panel/BotonNuevoEnvio.vue`, `components/panel/PestanasPanelDerecho.vue`,
+  `components/panel/ChatWhatsappPanel.vue`.
+- `components/panel/ServiciosEnTurno.vue`, una vez que la tarjeta nueva lo sustituye.
+
+## 11. Fases
+
+Cada fase se despliega por separado y se prueba con una flotilla de prueba antes de seguir (no hay
+staging).
+
+| Fase | Contenido | Servidor |
+|---|---|---|
+| 0 | Esta spec y las versiones de 032, 008, 027, 034 y 031 | — |
+| 1 | Barra superior y riel (partes 1 y 2). El ícono de WhatsApp abre por ahora el chat actual; la pantalla de Conversaciones se borra hasta la Fase 4 | No |
+| 2 | Acomodo del Panel (sección 6), tarjeta Viajes en turno, Detalle como ventana, Flotilla dentro del recuadro, sin botón verde. Mientras llega la Fase 3, los tomados se ven en una lista sencilla abajo | `created_at` |
+| 3 | Viajes tomados: lista, filtros, ficha, hitos y ETA | Hitos, terminados de hoy, ETA |
+| 4 | Chat "WhatsApp IA" sin archivos: panel, minimizar, agrandar, pestañas, no leídos, foco tras Enter, ⓘ y 📞. Se borra Conversaciones | No leídos, pestañas |
+| 5 | Archivos: enviar (clip, Ctrl+V, arrastrar) y recibir imágenes y documentos | Meta media, almacenamiento, purga |
+| 6 | Celular, accesibilidad y teclado, revisión contra la imagen y limpieza | — |
+
+## 12. Criterios de aceptación
+
+### Barra y menú (Fase 1)
+
+1. Todas las pantallas del tenant muestran la barra morada; ADMIN_CENTRAL no cambia.
+2. El control de la flotilla muestra el punto y el modo escrito correctos en automático, manual y
+   pausado; la flechita abre interruptor y bitácora; solo el AdminCliente puede mover el interruptor.
+3. El saldo de viajes se ve en la barra, se actualiza en vivo y cambia de color en cero.
+4. El globo de WhatsApp muestra las conversaciones que esperan y desaparece con 0.
+5. El usuario muestra iniciales, rol y la ciudad de la flotilla; sin ciudad no hay segundo renglón;
+   su menú tiene Cambiar contraseña y Cerrar sesión.
+6. El espectador ve "Espectador / {ciudad}", su menú solo tiene Salir, y el interruptor sale
+   deshabilitado.
+7. No hay campana.
+8. El riel muestra solo íconos, no se abre, cada ícono muestra su nombre con el mouse y con el
+   teclado, y no se mueve con el scroll.
+9. El riel no tiene Nueva Entrega, Viajes en turno, Automático, Conversaciones ni el pie del usuario;
+   cada rol ve los mismos destinos que hoy; Configuración está fija abajo.
+
+### Panel (Fases 2 y 3)
+
+10. El mapa está en un recuadro; a su izquierda arriba Viajes en turno, abajo Viajes tomados y a la
+    derecha el chat. No hay botón verde ni pestañas de la derecha.
+11. La Flotilla se abre y cierra con su pestaña dentro del recuadro del mapa y convive con el chat.
+12. Viajes en turno solo muestra pendientes y publicados; cuando un repartidor toma uno, pasa a
+    Viajes tomados sin recargar.
+13. Cada tarjeta muestra la cajita, folio, precio (o "Gratis"), luna si es nocturna, quien envía,
+    colonia de entrega y "Hace X min" (o la fecha programada), que avanza solo.
+14. Tocar una tarjeta la pone amarilla y enfoca el mapa; "Ver detalle" abre la ventana del Detalle
+    con todas sus acciones.
+15. "+ Nuevo envío" abre la ventana "Nuevo envío"; el espectador no lo ve.
+16. Viajes tomados muestra un renglón por viaje con iniciales, folio, repartidor y estado con su
+    color; los filtros funcionan y los terminados de ayer no aparecen.
+17. Al entrar está seleccionado el primero; clic en otro cambia la ficha y enfoca al repartidor.
+18. La ficha muestra los 5 hitos con sus horas (más En regreso si aplica) y se actualiza sola cuando
+    el repartidor avanza.
+19. El ETA aparece para el viaje seleccionado, se refresca cada minuto y muestra "—" sin posición
+    reciente.
+
+### Chat (Fases 4 y 5)
+
+20. El chat arranca abierto en el Panel y cerrado en las demás pantallas; el ícono de la barra lo abre
+    desde cualquier pantalla.
+21. Minimizar deja solo el encabezado y el mapa se estira; agrandar muestra lista y conversación lado
+    a lado.
+22. Las pestañas Activos, En espera y Cerradas separan bien las conversaciones y muestran su número.
+23. Cada conversación muestra su globo de no leídos, que se borra al abrirla, para todos los usuarios.
+24. El encabezado dice "Ventana abierta · vence HH:MM" o "Ventana cerrada"; ⓘ muestra cliente,
+    pedidos y "Devolver al bot"; 📞 copia el número.
+25. Escribir, dar Enter y seguir escribiendo sin tocar el mouse; Shift+Enter hace salto de línea.
+26. Ctrl+V con una imagen copiada muestra la vista previa; Enter la manda con el texto como pie.
+27. El clip y arrastrar y soltar mandan imágenes y documentos; un archivo demasiado grande se avisa sin
+    perder el texto.
+28. Una imagen que manda el cliente se ve en miniatura y se agranda al tocarla.
+29. Fuera de la ventana de 24 horas no se puede mandar texto ni archivos.
+30. La URL de un archivo no abre sin sesión de la flotilla.
+31. La pantalla `/panel/conversaciones` ya no existe.
+
+### Celular (Fase 6)
+
+32. En un teléfono el riel es una barra de íconos abajo, el Panel se ve apilado y el chat ocupa la
+    pantalla completa.
+33. ESLint, Prettier, la revisión de tipos y las pruebas del backend pasan sin errores.
+
+## 13. Pendientes
+
+- Los íconos por tipo de envío de Viajes en turno (cubiertos, bolsa, documento) llegarán después
+  (D-23).
+- Medir en Google Cloud el costo del ETA después de desplegar la Fase 3.
+- La Flotilla (spec 023) tendrá su propio rediseño aparte, con su propia imagen.

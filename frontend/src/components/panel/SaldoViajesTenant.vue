@@ -5,8 +5,9 @@ import UiAyudaTutorial from '@/components/ui/UiAyudaTutorial.vue'
 import { usePanelStore } from '@/stores/panel'
 
 /**
- * Píldora con los viajes que le quedan al tenant frente a ADMIN_CENTRAL, flotando sobre el mapa
- * (spec tenant/007, ampliación "el Panel es la vista principal"; spec tenant/027 §12).
+ * Píldora con los viajes que le quedan al tenant frente a ADMIN_CENTRAL, en la barra superior junto
+ * al control de la flotilla (spec tenant/047, D-05; antes flotaba sobre el mapa, spec tenant/007 y
+ * tenant/027 §12). Solo se monta en el Panel, que es donde el store trae el saldo.
  *
  * De solo lectura sobre el store del Panel (RN-A5): no hace ninguna petición. El número llega con
  * la carga inicial, lo reemplaza `saldo-tenant.cambiado` y lo corrige la reconciliación. En cero o
@@ -24,44 +25,40 @@ const texto = computed(() => {
   if (saldo.value === 0) return 'Sin viajes disponibles'
   const unidad = Math.abs(saldo.value) === 1 ? 'viaje' : 'viajes'
 
-  return `Saldo: ${saldo.value} ${unidad}`
+  return `${saldo.value} ${unidad}`
 })
 </script>
 
 <template>
-  <!-- Centrada en la franja superior del mapa, entre los dos paneles laterales (spec 007, RN-A5): mismo
-       z-index que la flotilla, por debajo de la navbar y de los paneles deslizantes, que pueden taparla. -->
-  <div
-    class="fixed left-1/2 top-2 z-30 flex -translate-x-1/2 items-center gap-2"
-    data-testid="saldo-viajes-tenant"
-  >
+  <!-- En la barra superior morada, junto a "Flotilla: {nombre}" (spec tenant/047, D-05). -->
+  <div class="flex items-center gap-1.5" data-testid="saldo-viajes-tenant">
     <div role="status" aria-live="polite">
       <div
         v-if="saldo === null"
-        class="h-8 w-40 animate-pulse rounded-full bg-white/95 shadow-md"
+        class="h-7 w-24 animate-pulse rounded-full bg-white/15"
         aria-hidden="true"
       />
       <div
         v-else
-        class="flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold shadow-md transition-colors duration-300"
+        class="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors duration-300"
         :class="[
-          sinViajes ? 'bg-red-100 text-red-700' : 'bg-white/95 text-heading',
-          resaltado && !sinViajes ? 'bg-accent-soft' : '',
-          resaltado && sinViajes ? 'bg-red-200' : '',
+          sinViajes ? 'bg-red-500 text-white' : 'bg-white/10 text-white',
+          resaltado && !sinViajes ? 'bg-white/25' : '',
+          resaltado && sinViajes ? 'bg-red-600' : '',
         ]"
+        :title="sinViajes ? undefined : 'Viajes disponibles de la flotilla'"
       >
         <Icon
           :icon="sinViajes ? 'mdi:ticket-confirmation-outline' : 'mdi:ticket-confirmation'"
-          width="18"
-          height="18"
+          width="16"
+          height="16"
           aria-hidden="true"
-          :class="sinViajes ? 'text-red-700' : 'text-accent'"
         />
         <span>{{ texto }}</span>
       </div>
     </div>
     <!-- spec tenant/038, §9: el tutorial de compra y administración de viajes. -->
-    <span class="rounded-full bg-white/95 p-0.5 shadow-md">
+    <span class="rounded-full bg-white p-0.5">
       <UiAyudaTutorial numero="09" />
     </span>
   </div>
