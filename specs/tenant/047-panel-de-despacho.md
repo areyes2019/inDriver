@@ -187,10 +187,18 @@ centro, el **chat "WhatsApp IA"** a la derecha y **Viajes tomados** abajo.
 - **RN-08.** Las horas de los hitos salen de la bitácora de estados (`pedido_estados`): la **primera**
   vez que el viaje llegó a cada estado. Recogido es la hora de `EN_CAMINO`; Llegado, la de
   `ARRIBADO_A_ENTREGA`; Completado, la de `ENTREGADO`.
+  *Precisión de la Fase 3 (2026-12-18):* la toma no pasa por la bitácora, así que Tomado es
+  `fecha_asignacion`. Solo cuentan las filas desde la última asignación: si un repartidor devolvió el
+  viaje en la recogida, su "Arribado" no es del que lo lleva ahora. Si la bitácora no tiene la
+  entrega, Completado cae a `fecha_entrega`. El avance de la línea se toma del estado, no de las horas
+  (un cambio hecho desde el Panel no deja hora); las horas solo se pintan.
 - **RN-09.** El ETA se pide solo para el viaje seleccionado, como máximo una vez por minuto por viaje
   (el servidor lo guarda 60 segundos), y va al siguiente punto: a la recogida en `TOMADO` y
   `ARRIBADO`; a la entrega en `EN_CAMINO` y `ARRIBADO_A_ENTREGA`; al origen en `EN_REGRESO`. Una
   posición de más de 2 minutos no cuenta como reciente. Con el viaje terminado no hay ETA.
+  *Precisión de la Fase 3 (2026-12-18):* la posición es la última de `conductor_estado`
+  (`ultima_posicion_en`), y la consulta es la misma de Directions que ya usa el cálculo del envío
+  (`RutaService::medirPorCalle`). El guardado es por flotilla, viaje y estado.
 - **RN-10.** Seleccionar un viaje en cualquiera de los dos lados hace que el mapa lo enfoque; solo hay
   un viaje seleccionado a la vez en cada lado.
 

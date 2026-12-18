@@ -62,6 +62,9 @@ class PedidoResource extends JsonResource
             'conductor_nombre' => $this->conductor?->usuario !== null
                 ? trim("{$this->conductor->usuario->nombre} {$this->conductor->usuario->apellido_paterno}")
                 : null,
+            // spec tenant/047, D-34: el celular del repartidor en la ficha de Viajes tomados.
+            'conductor_celular' => $this->conductor?->usuario?->telefono,
+            'hitos' => $this->whenLoaded('estados', fn () => $this->hitos()),
             'id_vehiculo' => $this->id_vehiculo,
             'vehiculo_placa' => $this->vehiculo?->placa,
             'estado' => $this->estado,
@@ -72,5 +75,46 @@ class PedidoResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
+    }
+
+    /**
+     * Hora de la primera vez que el viaje llegó a cada estado (spec tenant/047, RN-08). Solo cuenta
+     * lo que pasó desde la última asignación: si un repartidor lo devolvió en la recogida, su
+     * "Arribado" no es del repartidor que lo lleva ahora. La toma no pasa por la bitácora, así que
+     * Tomado es `fecha_asignacion`; Completado cae a `fecha_entrega` si la bitácora no la tiene.
+     *
+     * @return array<string, string|null>
+     */
+    private function hitos(): array
+    {
+        $desde = $this->fecha_asignacion;
+        $hitos = [
+            'TOMADO' => $desde?->toIso8601String(),
+            'ARRIBADO' => null,
+            'EN_CAMINO' => null,
+            'ARRIBADO_A_ENTREGA' => null,
+            'EN_REGRESO' => null,
+            'ENTREGADO' => null,
+        ];
+
+        foreach ($this->estados->sortBy('id_estado') as $fila) {
+            $estado = $fila->estado_nuevo;
+
+            if (! array_key_exists($estado, $hitos) || $hitos[$estado] !== null) {
+                continue;
+            }
+
+            if ($desde !== null && $fila->created_at !== null && $fila->created_at->lt($desde)) {
+                continue;
+            }
+
+            $hitos[$estado] = $fila->created_at?->toIso8601String();
+        }
+
+        if ($hitos['ENTREGADO'] === null && $this->estado === 'ENTREGADO') {
+            $hitos['ENTREGADO'] = $this->fecha_entrega?->toIso8601String();
+        }
+
+        return $hitos;
     }
 }

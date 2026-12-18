@@ -16,6 +16,7 @@ use App\Services\CotizacionPedidoService;
 use App\Services\CreacionPedidoService;
 use App\Services\ModificacionRuta\ModificacionRechazada;
 use App\Services\PedidoEstadoService;
+use App\Services\RutaService;
 use App\Services\SelloCalculoPanel;
 use App\Services\TarifaService;
 use App\Support\HoraOperacion;
@@ -25,6 +26,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -83,8 +85,17 @@ class PedidoController extends Controller
     public function enTurno(): AnonymousResourceCollection
     {
         $pedidos = Pedido::query()
-            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente'])
-            ->whereIn('estado', PedidoEstadoService::ESTADOS_EN_TURNO)
+            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente', 'estados'])
+            ->where(fn ($consulta) => $consulta
+                ->whereIn('estado', PedidoEstadoService::ESTADOS_EN_TURNO)
+                // spec tenant/047, RN-07: los que terminaron hoy (hora de la Ciudad de México) y
+                // llegaron a tener repartidor siguen en Viajes tomados hasta que acabe el día.
+                ->orWhere(fn ($terminados) => $terminados
+                    ->whereIn('estado', PedidoEstadoService::ESTADOS_FINALES)
+                    ->whereNotNull('id_conductor')
+                    ->whereRaw('COALESCE(fecha_entrega, fecha_cancelacion) >= ?', [
+                        Carbon::now('America/Mexico_City')->startOfDay()->utc()->toDateTimeString(),
+                    ])))
             // El mismo orden que pinta el Panel: primero los "lo antes posible", después los
             // agendados por hora. MySQL ordena los nulos primero en ascendente, que es lo que hacía
             // el comparador del navegador con `hora_desde ?? ''`.
@@ -100,6 +111,45 @@ class PedidoController extends Controller
                 'snapshot_en' => Carbon::now()->toIso8601String(),
                 'saldo_viajes_tenant' => SaldoViajesTenant::actualONull(),
             ]]);
+    }
+
+    /**
+     * Minutos para que el repartidor llegue al siguiente punto (spec tenant/047, D-36 y RN-09). Se
+     * pide solo para el viaje seleccionado y la respuesta se guarda 60 segundos, así que una flotilla
+     * con el Panel abierto en varias pantallas le pregunta a Google una vez por minuto, no una por
+     * pantalla. Sin posición de los últimos 2 minutos, o con el viaje terminado, no hay ETA.
+     */
+    public function eta(Pedido $pedido, RutaService $rutas): JsonResponse
+    {
+        $destino = match ($pedido->estado) {
+            'TOMADO', 'ARRIBADO', 'EN_REGRESO' => ['lat' => (float) $pedido->latitud_recogida, 'lng' => (float) $pedido->longitud_recogida],
+            'EN_CAMINO', 'ARRIBADO_A_ENTREGA' => ['lat' => (float) $pedido->latitud_entrega, 'lng' => (float) $pedido->longitud_entrega],
+            default => null,
+        };
+
+        $posicion = $pedido->conductor?->estadoActual;
+        $reciente = $posicion?->ultima_posicion_en !== null
+            && $posicion->ultima_posicion_en->greaterThanOrEqualTo(now()->subMinutes(2))
+            && $posicion->ultima_latitud !== null
+            && $posicion->ultima_longitud !== null;
+
+        if ($destino === null || ! $reciente) {
+            return response()->json(['minutos' => null, 'calculado_en' => null]);
+        }
+
+        $llave = 'eta:'.tenant()?->getTenantKey().":{$pedido->id_pedido}:{$pedido->estado}";
+
+        return response()->json(Cache::remember($llave, 60, function () use ($rutas, $posicion, $destino): array {
+            $medida = $rutas->medirPorCalle(
+                ['lat' => (float) $posicion->ultima_latitud, 'lng' => (float) $posicion->ultima_longitud],
+                $destino,
+            );
+
+            return [
+                'minutos' => $medida['minutos'] ?? null,
+                'calculado_en' => Carbon::now()->toIso8601String(),
+            ];
+        }));
     }
 
     public function show(Pedido $pedido): JsonResponse

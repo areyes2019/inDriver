@@ -59,6 +59,8 @@ class PedidoCerradoPorIncidencia implements ShouldBroadcastNow
             'saldo_viajes' => DatosDeEventoPanel::saldoDeConductor($this->idConductor),
             'motivo' => $this->motivo,
             'instruction' => self::INSTRUCCION,
+            // spec tenant/047, RN-08: la hora del hito, para que la ficha de Viajes tomados no tenga que preguntar.
+            'ocurrido_en' => now()->toIso8601String(),
             'event_id' => $this->eventId,
         ];
     }

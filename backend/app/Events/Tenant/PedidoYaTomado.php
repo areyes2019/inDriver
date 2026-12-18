@@ -57,6 +57,8 @@ class PedidoYaTomado implements ShouldBroadcastNow
             'id_pedido' => $this->idPedido,
             ...$datos,
             'saldo_viajes' => DatosDeEventoPanel::saldoDeConductor($datos['id_conductor'] ?? null),
+            // spec tenant/047, RN-08: la hora del hito, para que la ficha de Viajes tomados no tenga que preguntar.
+            'ocurrido_en' => now()->toIso8601String(),
             'event_id' => $this->eventId,
         ];
     }

@@ -121,6 +121,9 @@ const TABLER_ICON_NAMES = [
   'building-store',
   'user-check',
   'speakerphone',
+  'flag',
+  'arrow-back-up',
+  'package-off',
 ]
 
 const output = {}

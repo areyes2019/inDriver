@@ -65,6 +65,8 @@ class PedidoEstadoCambiado implements ShouldBroadcastNow
             // spec tenant/027: `seguimiento` viaja con el evento para que el mapa del Panel cambie
             // de hito sin volver a pedir `/conductores/activos`.
             'seguimiento' => $datos['seguimiento'] ?? null,
+            // spec tenant/047, RN-08: la hora del hito, para que la ficha de Viajes tomados no tenga que preguntar.
+            'ocurrido_en' => now()->toIso8601String(),
             'event_id' => $this->eventId,
         ];
     }

@@ -148,6 +148,8 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
                 Route::get('/conductores/activos', [ConductorController::class, 'activos']);
                 // Antes que GET /pedidos/{pedido}, o "en-turno" se tomaría por un id.
                 Route::get('/pedidos/en-turno', [PedidoController::class, 'enTurno']);
+                // spec tenant/047, D-36: el ETA del viaje seleccionado en Viajes tomados, cada minuto.
+                Route::get('/pedidos/{pedido}/eta', [PedidoController::class, 'eta']);
                 // spec tenant/006 (versión 2026-12-17) y 045, RN-17 bis: "Calcular envío" de la
                 // ventana "Nuevo envío". Se repite cada vez que cambia la ruta o el horario, así que va
                 // en el bucket de lectura.

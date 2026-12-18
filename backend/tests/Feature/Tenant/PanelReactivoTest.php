@@ -18,6 +18,7 @@ use App\Models\Tenant\ConductorEstado;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\ConsumoViajeTenant;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoEstado;
 use App\Models\Tenant\Usuario;
 use App\Models\Tenant\VentaViajeConductor;
 use App\Services\PedidoEstadoService;
@@ -27,6 +28,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -581,4 +583,131 @@ it('adds the agenda to pedido.disponible without dropping what the app reads', f
         ->and($carga['fecha_servicio'])->toBe(now()->toDateString())
         // Lo que panda_express ya leía sigue igual (spec tenant/018, RN-09).
         ->and($carga)->toHaveKeys(['modalidad_pago', 'importe_cobro', 'vehiculo_placa', 'seguimiento']);
+});
+
+/*
+ * spec tenant/047, Fase 3 — Viajes tomados: terminados de hoy, hitos, celular y ETA.
+ */
+
+it('keeps the trips a driver finished today, and drops yesterday and those without a driver', function () {
+    $tenant = panelTenant();
+    $admin = panelAdmin($tenant);
+    $conductor = panelConductor($tenant, 'beto@panelexpress.com');
+
+    tenancy()->initialize($tenant);
+    panelPedido(['numero_pedido' => 'PED-HOY', 'id_conductor' => $conductor->id_conductor])
+        ->forceFill(['estado' => 'ENTREGADO', 'fecha_entrega' => now()])->save();
+    panelPedido(['numero_pedido' => 'PED-CANCELADO-HOY', 'id_conductor' => $conductor->id_conductor])
+        ->forceFill(['estado' => 'CANCELADO', 'fecha_cancelacion' => now()])->save();
+    panelPedido(['numero_pedido' => 'PED-AYER', 'id_conductor' => $conductor->id_conductor])
+        ->forceFill(['estado' => 'ENTREGADO', 'fecha_entrega' => now('America/Mexico_City')->startOfDay()->subMinute()])->save();
+    panelPedido(['numero_pedido' => 'PED-SIN-REPARTIDOR'])
+        ->forceFill(['estado' => 'CANCELADO', 'fecha_cancelacion' => now()])->save();
+    tenancy()->end();
+
+    $numeros = collect(
+        $this->actingAs($admin, 'usuario')
+            ->getJson('/api/v1/t/panel-express/pedidos/en-turno')
+            ->assertOk()
+            ->json('data')
+    )->pluck('numero_pedido')->sort()->values()->all();
+
+    expect($numeros)->toBe(['PED-CANCELADO-HOY', 'PED-HOY']);
+});
+
+it('sends the milestone times from the status log, only since the current assignment', function () {
+    $tenant = panelTenant();
+    $admin = panelAdmin($tenant);
+    $conductor = panelConductor($tenant, 'beto@panelexpress.com');
+
+    tenancy()->initialize($tenant);
+    Usuario::where('email', 'beto@panelexpress.com')->update(['telefono' => '4611234567']);
+    $asignado = now()->subMinutes(20)->startOfSecond();
+    $pedido = panelPedido(['id_conductor' => $conductor->id_conductor]);
+    $pedido->forceFill(['estado' => 'EN_CAMINO', 'fecha_asignacion' => $asignado])->save();
+
+    $bitacora = function (string $estado, $cuando) use ($pedido) {
+        $fila = PedidoEstado::create(['id_pedido' => $pedido->id_pedido, 'estado_anterior' => 'X', 'estado_nuevo' => $estado, 'origen' => 'CONDUCTOR']);
+        $fila->forceFill(['created_at' => $cuando])->save();
+    };
+    // Un "Arribado" de un repartidor anterior, que devolvió el viaje: no es de este.
+    $bitacora('ARRIBADO', $asignado->copy()->subMinutes(30));
+    $bitacora('ARRIBADO', $asignado->copy()->addMinutes(8));
+    $bitacora('EN_CAMINO', $asignado->copy()->addMinutes(12));
+    tenancy()->end();
+
+    $viaje = $this->actingAs($admin, 'usuario')
+        ->getJson('/api/v1/t/panel-express/pedidos/en-turno')
+        ->assertOk()
+        ->json('data.0');
+
+    expect($viaje['conductor_celular'])->toBe('4611234567')
+        ->and($viaje['hitos'])->toBe([
+            'TOMADO' => $asignado->toIso8601String(),
+            'ARRIBADO' => $asignado->copy()->addMinutes(8)->toIso8601String(),
+            'EN_CAMINO' => $asignado->copy()->addMinutes(12)->toIso8601String(),
+            'ARRIBADO_A_ENTREGA' => null,
+            'EN_REGRESO' => null,
+            'ENTREGADO' => null,
+        ]);
+});
+
+it('gives no ETA without a recent driver position or for a finished trip', function () {
+    $tenant = panelTenant();
+    $admin = panelAdmin($tenant);
+    $conductor = panelConductor($tenant, 'beto@panelexpress.com');
+
+    tenancy()->initialize($tenant);
+    ConductorEstado::where('id_conductor', $conductor->id_conductor)->update([
+        'ultima_latitud' => 19.43, 'ultima_longitud' => -99.13, 'ultima_posicion_en' => now()->subMinutes(3),
+    ]);
+    $viejo = panelPedido(['id_conductor' => $conductor->id_conductor]);
+    $viejo->forceFill(['estado' => 'EN_CAMINO'])->save();
+    $terminado = panelPedido(['id_conductor' => $conductor->id_conductor]);
+    $terminado->forceFill(['estado' => 'ENTREGADO', 'fecha_entrega' => now()])->save();
+    tenancy()->end();
+
+    Http::fake();
+
+    $this->actingAs($admin, 'usuario')
+        ->getJson("/api/v1/t/panel-express/pedidos/{$viejo->id_pedido}/eta")
+        ->assertOk()
+        ->assertJsonPath('minutos', null);
+    $this->actingAs($admin, 'usuario')
+        ->getJson("/api/v1/t/panel-express/pedidos/{$terminado->id_pedido}/eta")
+        ->assertOk()
+        ->assertJsonPath('minutos', null);
+
+    Http::assertNothingSent();
+});
+
+it('asks Google for the ETA to the next stop once a minute at most', function () {
+    config(['services.google_maps.key' => 'llave-de-prueba']);
+    $tenant = panelTenant();
+    $admin = panelAdmin($tenant);
+    $conductor = panelConductor($tenant, 'beto@panelexpress.com');
+
+    tenancy()->initialize($tenant);
+    ConductorEstado::where('id_conductor', $conductor->id_conductor)->update([
+        'ultima_latitud' => 19.43, 'ultima_longitud' => -99.13, 'ultima_posicion_en' => now()->subSeconds(30),
+    ]);
+    $pedido = panelPedido(['id_conductor' => $conductor->id_conductor]);
+    $pedido->forceFill(['estado' => 'EN_CAMINO'])->save();
+    tenancy()->end();
+
+    Http::fake(['maps.googleapis.com/*' => Http::response([
+        'status' => 'OK',
+        'routes' => [['legs' => [['distance' => ['value' => 3200], 'duration' => ['value' => 430]]]]],
+    ])]);
+
+    foreach ([1, 2] as $vez) {
+        $this->actingAs($admin, 'usuario')
+            ->getJson("/api/v1/t/panel-express/pedidos/{$pedido->id_pedido}/eta")
+            ->assertOk()
+            ->assertJsonPath('minutos', 8);
+    }
+
+    Http::assertSentCount(1);
+    // En EN_CAMINO el siguiente punto es la entrega.
+    Http::assertSent(fn ($peticion) => $peticion['destination'] === '19.42,-99.16');
 });

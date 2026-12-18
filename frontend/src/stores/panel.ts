@@ -63,6 +63,10 @@ export interface ViajeEnTurno {
   id_conductor: number | null
   conductor_nombre: string | null
   modalidad_pago?: string
+  /** spec tenant/047, D-34: el celular del repartidor, para la ficha de Viajes tomados. */
+  conductor_celular?: string | null
+  /** spec tenant/047, RN-08: la primera hora en que el viaje llegó a cada estado; solo `en-turno` la manda. */
+  hitos?: Hitos | null
   /** spec tenant/046, RN-04: quien contrató sin ser cliente registrado. */
   id_cliente?: number | null
   cliente_nombre?: string | null
@@ -71,6 +75,31 @@ export interface ViajeEnTurno {
   version_ruta?: number
   /** La solicitud de cambio de ruta esperando respuesta, o `null` (spec tenant/046, RN-05). */
   modificacion_pendiente?: ModificacionRuta | null
+}
+
+export type EstadoConHito =
+  'TOMADO' | 'ARRIBADO' | 'EN_CAMINO' | 'ARRIBADO_A_ENTREGA' | 'EN_REGRESO' | 'ENTREGADO'
+
+export type Hitos = Record<EstadoConHito, string | null>
+
+const ESTADOS_CON_HITO: EstadoConHito[] = [
+  'TOMADO',
+  'ARRIBADO',
+  'EN_CAMINO',
+  'ARRIBADO_A_ENTREGA',
+  'EN_REGRESO',
+  'ENTREGADO',
+]
+
+function hitosVacios(): Hitos {
+  return {
+    TOMADO: null,
+    ARRIBADO: null,
+    EN_CAMINO: null,
+    ARRIBADO_A_ENTREGA: null,
+    EN_REGRESO: null,
+    ENTREGADO: null,
+  }
 }
 
 /** Una solicitud de cambio de ruta tal como la manda el servidor (spec tenant/046, §10). */
@@ -138,8 +167,6 @@ const SONDEO_RESPALDO_MS = 30_000
 const OCULTA_PARA_RECONCILIAR_MS = 60_000
 /** RN-22: cuánto dura el resaltado de la fila que acaba de cambiar. */
 const RESALTADO_MS = 600
-/** RN-23: cuánto se queda en pantalla un viaje entregado antes de salir. */
-const SALIDA_ENTREGADO_MS = 800
 /** RN-06: cuántos `event_id` se recuerdan para descartar repetidos. */
 const EVENTOS_RECORDADOS = 200
 /** §7: espera creciente entre reintentos cuando la reconciliación falla. */
@@ -153,8 +180,6 @@ export const usePanelStore = defineStore('panel', () => {
   const primeraCarga = ref(true)
   /** RN-18: hubo un fallo de red y lo que está en pantalla puede estar viejo. */
   const desincronizado = ref(false)
-  /** RN-23: viajes marcados como entregados que siguen visibles mientras se animan hacia afuera. */
-  const saliendo = ref(new Set<number>())
   /** RN-22: claves (`viaje:12`, `conductor:3`, `saldo-tenant`) de las filas que acaban de cambiar. */
   const resaltados = ref(new Set<string>())
   /**
@@ -228,10 +253,6 @@ export const usePanelStore = defineStore('panel', () => {
   /** RN-19: el vacío solo se pinta cuando el servidor confirmó cero, nunca por un fallo. */
   const hayDatos = computed(() => !primeraCarga.value)
 
-  function estaSaliendo(idPedido: number): boolean {
-    return saliendo.value.has(idPedido)
-  }
-
   function estaResaltado(clave: string): boolean {
     return resaltados.value.has(clave)
   }
@@ -250,7 +271,6 @@ export const usePanelStore = defineStore('panel', () => {
     if (slug !== '' && slug !== nuevoSlug) {
       viajes.value.clear()
       conductores.value.clear()
-      saliendo.value.clear()
       resaltados.value.clear()
       ultimaConexionDeConductor.value = null
       primeraCarga.value = true
@@ -433,9 +453,7 @@ export const usePanelStore = defineStore('panel', () => {
 
     // Borrar durante la iteración es seguro: el iterador de `Map` contempla que se le quiten claves.
     for (const id of viajes.value.keys()) {
-      // Los que están saliendo ya no vienen del servidor —por eso salen—: quitarlos aquí les
-      // cortaría la animación a media transición (RN-23).
-      if (!vistos.has(id) && !saliendo.value.has(id)) viajes.value.delete(id)
+      if (!vistos.has(id)) viajes.value.delete(id)
     }
   }
 
@@ -545,28 +563,41 @@ export const usePanelStore = defineStore('panel', () => {
   }
 
   /**
-   * El estado final se escribe **antes** de quitar la fila, no después: es lo que hace que la
-   * tarjeta pueda despedirse diciendo "Entregado" (RN-23) y que el detalle abierto muestre en qué
-   * terminó el envío en vez de vaciarse de golpe (RN-26).
+   * spec tenant/047, RN-08: anota la hora del hito solo la primera vez que el viaje llega a ese
+   * estado. Si el evento no trae la hora del servidor se usa la del navegador; la siguiente
+   * reconciliación la corrige.
    */
-  function quitarViaje(idPedido: number, estadoFinal: EstadoPedido) {
-    if (!viajes.value.has(idPedido)) return
+  function conHito(
+    viaje: ViajeEnTurno,
+    estado: EstadoPedido | undefined,
+    cuando: string | undefined,
+  ): Hitos | undefined {
+    if (estado === undefined || !ESTADOS_CON_HITO.includes(estado as EstadoConHito))
+      return undefined
 
-    const viaje = viajes.value.get(idPedido) as ViajeEnTurno
-    viajes.value.set(idPedido, { ...viaje, estado: estadoFinal })
+    const hitos = viaje.hitos ?? hitosVacios()
+    if (hitos[estado as EstadoConHito] !== null) return undefined
 
-    if (estadoFinal !== 'ENTREGADO') {
-      viajes.value.delete(idPedido)
-      return
-    }
+    return { ...hitos, [estado]: cuando ?? new Date().toISOString() }
+  }
 
-    // RN-23: se marca como entregado y sale un instante después. Que una fila se evapore justo
-    // cuando alguien iba a tocarla es peor que esperar.
-    saliendo.value.add(idPedido)
-    setTimeout(() => {
-      viajes.value.delete(idPedido)
-      saliendo.value.delete(idPedido)
-    }, SALIDA_ENTREGADO_MS)
+  /**
+   * Un viaje que termina. Si llegó a tener repartidor se queda el resto del día en Viajes tomados con
+   * su estado final (spec tenant/047, RN-07); si nunca lo tuvo, sale. El estado se escribe antes de
+   * quitar la fila para que el detalle abierto muestre en qué terminó (spec tenant/027, RN-26).
+   */
+  function terminarViaje(idPedido: number, estadoFinal: EstadoPedido, cuando?: string) {
+    const viaje = viajes.value.get(idPedido)
+    if (!viaje) return
+
+    viajes.value.set(idPedido, {
+      ...viaje,
+      estado: estadoFinal,
+      hitos: conHito(viaje, estadoFinal, cuando) ?? viaje.hitos,
+    })
+    resaltar(`viaje:${idPedido}`)
+
+    if (viaje.id_conductor === null) viajes.value.delete(idPedido)
   }
 
   function actualizarConductor(idConductor: number, cambios: Partial<ConductorActivo>) {
@@ -644,6 +675,8 @@ export const usePanelStore = defineStore('panel', () => {
     seguimiento?: Seguimiento | null
     saldo_viajes?: number | null
     tarifa_regreso?: string | number | null
+    /** spec tenant/047, RN-08: hora del servidor en que ocurrió el cambio. */
+    ocurrido_en?: string
   }
 
   const REDUCTORES: Record<string, (payload: never) => void> = {
@@ -668,11 +701,15 @@ export const usePanelStore = defineStore('panel', () => {
       if (ignorar(payload)) return
 
       viajeConocido(payload.id_pedido)
+      // Una toma nueva empieza los hitos desde cero: los de quien lo devolvió no son de este.
       actualizarViaje(payload.id_pedido, {
         estado: payload.estado ?? 'TOMADO',
         id_conductor: payload.id_conductor ?? null,
         conductor_nombre: payload.conductor_nombre ?? null,
+        hitos: { ...hitosVacios(), TOMADO: payload.ocurrido_en ?? new Date().toISOString() },
       })
+      // El celular no viene en el evento: lo trae la reconciliación.
+      agendarSincronizacion()
       ocuparConductor(
         payload.id_conductor,
         payload.id_pedido,
@@ -686,15 +723,16 @@ export const usePanelStore = defineStore('panel', () => {
       if (ignorar(payload)) return
 
       if (esFinal(payload.estado)) {
-        quitarViaje(payload.id_pedido, payload.estado as EstadoPedido)
+        terminarViaje(payload.id_pedido, payload.estado as EstadoPedido, payload.ocurrido_en)
         liberarConductor(payload.id_conductor, payload.saldo_viajes)
         return
       }
 
-      viajeConocido(payload.id_pedido)
+      const viaje = viajeConocido(payload.id_pedido)
       actualizarViaje(payload.id_pedido, {
         estado: payload.estado,
         tarifa_regreso: payload.tarifa_regreso,
+        hitos: viaje ? conHito(viaje, payload.estado, payload.ocurrido_en) : undefined,
       })
       ocuparConductor(
         payload.id_conductor,
@@ -708,14 +746,14 @@ export const usePanelStore = defineStore('panel', () => {
     'pedido.entregado': (payload: EventoPedido) => {
       if (ignorar(payload)) return
 
-      quitarViaje(payload.id_pedido, 'ENTREGADO')
+      terminarViaje(payload.id_pedido, 'ENTREGADO', payload.ocurrido_en)
       liberarConductor(payload.id_conductor, payload.saldo_viajes)
     },
 
     'pedido.cancelado': (payload: EventoPedido) => {
       if (ignorar(payload)) return
 
-      quitarViaje(payload.id_pedido, 'CANCELADO')
+      terminarViaje(payload.id_pedido, 'CANCELADO', payload.ocurrido_en)
       liberarConductor(payload.id_conductor, payload.saldo_viajes)
       // Objeto nuevo cada vez: dos cancelaciones del mismo id también disparan el `watch`.
       ultimaCancelacion.value = { id_pedido: payload.id_pedido }
@@ -725,7 +763,7 @@ export const usePanelStore = defineStore('panel', () => {
     'pedido.incidencia': (payload: EventoPedido) => {
       if (ignorar(payload)) return
 
-      quitarViaje(payload.id_pedido, 'INCIDENCIA')
+      terminarViaje(payload.id_pedido, 'INCIDENCIA', payload.ocurrido_en)
       liberarConductor(payload.id_conductor, payload.saldo_viajes)
     },
 
@@ -742,6 +780,8 @@ export const usePanelStore = defineStore('panel', () => {
         estado: payload.estado ?? 'PUBLICADO',
         id_conductor: null,
         conductor_nombre: null,
+        hitos: null,
+        conductor_celular: null,
       })
       liberarConductor(payload.id_conductor_anterior, payload.saldo_viajes)
     },
@@ -876,7 +916,6 @@ export const usePanelStore = defineStore('panel', () => {
     enfocarPunto,
     enfocarConductor,
     ultimaModificacion,
-    estaSaliendo,
     estaResaltado,
     iniciar,
     detener,

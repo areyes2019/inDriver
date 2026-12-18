@@ -177,9 +177,9 @@ const puedeCrear = computed(() => auth.esOperativo && !auth.esEspectador)
             />
           </div>
         </div>
-        <!-- Viajes tomados, abajo: tenant/047 (parte 4; versión sencilla de la Fase 2) -->
+        <!-- Viajes tomados, abajo, con filtros, ficha, hitos y ETA: tenant/047 (parte 4, D-29 a D-36) -->
         <ViajesTomados
-          class="h-[clamp(10rem,26vh,15rem)] shrink-0"
+          class="h-[clamp(16rem,38vh,21rem)] shrink-0"
           :seleccionado-id="idSeleccionadoTomado"
           @seleccionar="onSeleccionarTomado"
           @ver-detalle="verDetalle"

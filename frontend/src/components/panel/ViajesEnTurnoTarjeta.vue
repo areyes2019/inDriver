@@ -4,6 +4,7 @@ import { Icon } from '@iconify/vue'
 import { usePanelStore, type ViajeEnTurno } from '@/stores/panel'
 import { useOrdenEstable } from '@/composables/useOrdenEstable'
 import { coloniaOTramo } from '@/lib/colonia'
+import { precioDe, quienEnvia } from '@/lib/textoViaje'
 import UiEstadoConexion from '@/components/ui/UiEstadoConexion.vue'
 
 /**
@@ -89,25 +90,6 @@ function cuando(viaje: ViajeEnTurno): string {
   if (minutos < 60) return `Hace ${minutos} min`
   const horas = Math.floor(minutos / 60)
   return `Hace ${horas} h`
-}
-
-const formatoImporte = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
-
-/** D-24: el importe del envío, o "Gratis" con promoción. */
-function precio(viaje: ViajeEnTurno): string {
-  if (viaje.promocion) return 'Gratis'
-  const valor = Number(viaje.importe_envio)
-  return viaje.importe_envio === null || Number.isNaN(valor) ? '—' : formatoImporte.format(valor)
-}
-
-/** D-23: quien envía. Sin cliente ni contratante, el primer tramo de la recogida. */
-function quienEnvia(viaje: ViajeEnTurno): string {
-  return (
-    viaje.cliente_nombre ||
-    viaje.nombre_contratante ||
-    viaje.direccion_recogida.split(',')[0]?.trim() ||
-    ''
-  )
 }
 </script>
 
@@ -211,7 +193,7 @@ function quienEnvia(viaje: ViajeEnTurno): string {
                       viaje.promocion ? `Envío gratis con ${viaje.promocion.codigo}` : undefined
                     "
                   >
-                    {{ precio(viaje) }}
+                    {{ precioDe(viaje) }}
                   </span>
                 </span>
                 <span class="mt-0.5 flex items-baseline gap-2">

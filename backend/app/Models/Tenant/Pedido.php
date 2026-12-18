@@ -196,6 +196,12 @@ class Pedido extends Model
         return $this->hasMany(ConductorPosicion::class, 'id_pedido', 'id_pedido');
     }
 
+    /** Bitácora de estados (spec tenant/039); de aquí salen las horas de los hitos (spec 047, RN-08). */
+    public function estados(): HasMany
+    {
+        return $this->hasMany(PedidoEstado::class, 'id_pedido', 'id_pedido');
+    }
+
     public function cambios(): HasMany
     {
         return $this->hasMany(PedidoCambio::class, 'id_pedido', 'id_pedido');
