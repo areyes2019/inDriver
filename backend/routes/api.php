@@ -164,6 +164,9 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
                 Route::get('/solicitudes-registro/pendientes', [SolicitudRegistroController::class, 'pendientes']);
                 Route::get('/solicitudes-registro', [SolicitudRegistroController::class, 'index']);
                 Route::get('/whatsapp/conversaciones/{conversacion}', [WhatsappBandejaController::class, 'show']);
+                // spec tenant/047, RN-11: se marca cada vez que llega un mensaje a la conversación abierta,
+                // así que va en el bucket de lectura aunque escriba.
+                Route::post('/whatsapp/conversaciones/{conversacion}/leida', [WhatsappBandejaController::class, 'marcarLeida']);
             });
 
         Route::middleware(['throttle:tenant-usuarios', 'rol.tenant:AdminCliente'])->group(function () {

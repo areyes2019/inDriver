@@ -223,3 +223,49 @@ it('avisa al canal del Panel, no al de los conductores, cuando la conversación 
             && $e->broadcastWith() === ['id_conversacion' => $conversacion->id_conversacion, 'esperando' => 1];
     });
 });
+
+// spec tenant/047, Fase 4 (D-41, D-42) y spec 031, RN-91 y RN-92: pestañas y no leídos.
+
+it('separa las pestañas Activos, En espera y Cerradas, y En espera gana a Activos', function () {
+    $activa = conversacionConMensaje('MX.ACTIVA', 1);
+    $espera = conversacionConMensaje('MX.ESPERA', 1, ['pide_persona_en' => now()]);
+    $cerrada = conversacionConMensaje('MX.CERRADA', 30);
+
+    foreach (['activos' => $activa, 'espera' => $espera, 'cerradas' => $cerrada] as $pestana => $conversacion) {
+        $respuesta = $this->actingAs($this->despachador, 'usuario')->getJson(bandeja("?pestana={$pestana}"))->assertOk();
+
+        expect(array_column($respuesta->json('data'), 'id_conversacion'))->toBe([$conversacion->id_conversacion])
+            ->and($respuesta->json('meta.pestanas'))->toBe(['activos' => 1, 'espera' => 1, 'cerradas' => 1]);
+    }
+
+    $fila = $this->actingAs($this->despachador, 'usuario')->getJson(bandeja('?pestana=activos'))->json('data.0');
+    expect($fila['es_cliente'])->toBeFalse()
+        ->and($fila['ventana_vence_en'])->not->toBeNull();
+});
+
+it('cuenta los mensajes del cliente que nadie ha leído y los apaga para toda la flotilla', function () {
+    $conversacion = conversacionConMensaje('MX.LEER', 1);
+    $base = ['id_conversacion' => $conversacion->id_conversacion, 'direccion' => WhatsappMensaje::ENTRANTE, 'tipo' => 'text', 'enviado_en' => now()];
+    $visto = WhatsappMensaje::create([...$base, 'wamid' => 'wamid.L1', 'texto' => 'Uno']);
+    WhatsappMensaje::create([...$base, 'wamid' => 'wamid.L2', 'texto' => 'Dos']);
+    // Lo que escribe el bot no cuenta como no leído.
+    WhatsappMensaje::create([...$base, 'wamid' => 'wamid.L3', 'direccion' => WhatsappMensaje::SALIENTE, 'texto' => 'Bot']);
+
+    expect($this->actingAs($this->despachador, 'usuario')->getJson(bandeja())->json('data.0.no_leidos'))->toBe(3);
+
+    $this->actingAs($this->despachador, 'usuario')
+        ->postJson(bandeja("/{$conversacion->id_conversacion}/leida"), ['id_mensaje' => $visto->id_mensaje])
+        ->assertOk();
+    expect($this->actingAs($this->despachador, 'usuario')->getJson(bandeja())->json('data.0.no_leidos'))->toBe(1);
+
+    // Nunca retrocede, ni acepta un mensaje de otra conversación.
+    $otra = conversacionConMensaje('MX.OTRA', 1);
+    $this->actingAs($this->despachador, 'usuario')
+        ->postJson(bandeja("/{$conversacion->id_conversacion}/leida"), ['id_mensaje' => $otra->mensajes()->value('id_mensaje')])
+        ->assertOk();
+    $this->actingAs($this->despachador, 'usuario')
+        ->postJson(bandeja("/{$conversacion->id_conversacion}/leida"), ['id_mensaje' => 1])
+        ->assertOk();
+
+    expect($conversacion->fresh()->id_ultimo_mensaje_leido)->toBe($visto->id_mensaje);
+});

@@ -1,22 +1,26 @@
 <script setup lang="ts">
 /**
- * Bandeja de conversaciones de WhatsApp (spec tenant/031, etapa 7b, RN-54 a RN-60).
+ * Bandeja de conversaciones de WhatsApp (spec tenant/031, RN-54 a RN-60 y RN-90 a RN-94; spec
+ * tenant/047, D-41 a D-44 y D-48).
  *
  * La lista y la conversación abierta se vuelven a pedir cada vez que el canal del Panel avisa que
  * algo cambió (D22): el socket no trae el texto, solo dice qué conversación mirar.
  *
- * La usan la pantalla de Conversaciones y el panel de chat del Panel (spec tenant/032, paso 3).
- * `compacta` fuerza una sola columna —lista, y al tocar una conversación el chat con "← Volver"—:
- * sin ella las columnas dependen del ancho de la ventana (`md:`), y en un panel angosto dentro de
- * una pantalla ancha saldrían dos columnas apretadas. Ocupa todo el alto de su contenedor.
+ * Vive dentro del chat "WhatsApp IA" (`ChatWhatsappIA`). `compacta` es una sola columna —lista, y al
+ * tocar una conversación el chat con "←"—; sin ella, lista y conversación van lado a lado, como en la
+ * ventana agrandada. `visible` dice si alguien la está mirando: solo entonces la conversación abierta
+ * se marca como leída (RN-11).
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { Icon } from '@iconify/vue'
 import http from '@/lib/http'
 import realtimeService from '@/services/realtime'
+import { useTenantAuthStore } from '@/stores/tenantAuth'
+import { iniciales } from '@/lib/iniciales'
+import { faseDe } from '@/lib/estadosPedido'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
-import UiButton from '@/components/ui/UiButton.vue'
 
 interface UltimoMensaje {
   texto: string | null
@@ -30,6 +34,9 @@ interface Conversacion {
   nombre: string
   telefono: string | null
   id_cliente: number | null
+  es_cliente?: boolean
+  no_leidos?: number
+  ventana_vence_en?: string | null
   pide_persona: boolean
   pide_persona_en: string | null
   bot_pausado_hasta: string | null
@@ -53,16 +60,32 @@ interface Mensaje {
 interface Detalle extends Conversacion {
   ventana_abierta: boolean
   ventana_cierra_en: string | null
+  id_ultimo_mensaje_leido: number | null
   pedidos: Array<{ id_pedido: number; numero_pedido: string; estado: string }>
   mensajes: Mensaje[]
 }
 
-withDefaults(defineProps<{ compacta?: boolean }>(), { compacta: false })
+type Pestana = 'activos' | 'espera' | 'cerradas'
+
+const props = withDefaults(defineProps<{ compacta?: boolean; visible?: boolean }>(), {
+  compacta: false,
+  visible: true,
+})
 
 const route = useRoute()
 const slug = computed(() => route.params.slug as string)
+// RN-16 / RN-99: el espectador lee, pero no escribe, no devuelve al bot y no marca como leído.
+const soloLectura = computed(() => useTenantAuthStore().esEspectador)
 // El campo de respuesta necesita un id propio para su <label>.
 const idRespuesta = useId()
+
+const PESTANAS: { valor: Pestana; texto: string }[] = [
+  { valor: 'activos', texto: 'Activos' },
+  { valor: 'espera', texto: 'En espera' },
+  { valor: 'cerradas', texto: 'Cerradas' },
+]
+const pestana = ref<Pestana>('activos')
+const cuentas = ref<Record<Pestana, number>>({ activos: 0, espera: 0, cerradas: 0 })
 
 const conversaciones = ref<Conversacion[]>([])
 const cargandoLista = ref(false)
@@ -74,11 +97,14 @@ const cargandoDetalle = ref(false)
 const errorDetalle = ref('')
 
 const respuesta = ref('')
-const enviando = ref(false)
+const pendientes = ref(0)
 const errorEnvio = ref('')
 const devolviendo = ref(false)
+const infoAbierta = ref(false)
+const copiado = ref(false)
 
 const historialRef = ref<HTMLDivElement>()
+const campoRef = ref<HTMLTextAreaElement>()
 
 const hora = new Intl.DateTimeFormat('es-MX', {
   timeZone: 'America/Mexico_City',
@@ -115,10 +141,16 @@ const autorEtiqueta: Record<Mensaje['autor'], string> = {
 async function cargarLista() {
   cargandoLista.value = conversaciones.value.length === 0
   errorLista.value = ''
+  const pedida = pestana.value
 
   try {
-    const { data } = await http.get(`/t/${slug.value}/whatsapp/conversaciones`)
+    const { data } = await http.get(`/t/${slug.value}/whatsapp/conversaciones`, {
+      params: { pestana: pedida },
+    })
+    // Mientras tanto pudieron cambiar de pestaña.
+    if (pedida !== pestana.value) return
     conversaciones.value = data.data
+    if (data.meta?.pestanas) cuentas.value = data.meta.pestanas
   } catch {
     errorLista.value = 'No se pudo cargar la lista de conversaciones.'
   } finally {
@@ -136,12 +168,45 @@ async function cargarDetalle(idConversacion: number, desplazar = true) {
     if (seleccionada.value !== idConversacion) return
     detalle.value = data
     if (desplazar) bajarAlFinal()
+    void marcarLeida()
   } catch {
     errorDetalle.value = 'No se pudo abrir la conversación.'
   } finally {
     cargandoDetalle.value = false
   }
 }
+
+/**
+ * RN-11: lo que está a la vista en la conversación abierta ya lo leyó la flotilla. Se manda el
+ * mensaje más nuevo y el servidor no deja que la marca retroceda.
+ */
+async function marcarLeida() {
+  const actual = detalle.value
+  if (!actual || !props.visible || soloLectura.value) return
+
+  const ultimo = actual.mensajes.at(-1)?.id_mensaje
+  if (ultimo === undefined || ultimo <= (actual.id_ultimo_mensaje_leido ?? 0)) return
+
+  actual.id_ultimo_mensaje_leido = ultimo
+  const fila = conversaciones.value.find((c) => c.id_conversacion === actual.id_conversacion)
+  if (fila) fila.no_leidos = 0
+
+  try {
+    await http.post(`/t/${slug.value}/whatsapp/conversaciones/${actual.id_conversacion}/leida`, {
+      id_mensaje: ultimo,
+    })
+  } catch {
+    // Si no se pudo, el globo vuelve con la siguiente lectura de la lista; nada que avisar.
+  }
+}
+
+// Al volver a mostrar el chat (desminimizar), lo que llegó mientras tanto ya está a la vista.
+watch(
+  () => props.visible,
+  (visible) => {
+    if (visible) void marcarLeida()
+  },
+)
 
 function bajarAlFinal() {
   nextTick(() => {
@@ -155,46 +220,67 @@ function abrir(idConversacion: number) {
   seleccionada.value = idConversacion
   respuesta.value = ''
   errorEnvio.value = ''
+  infoAbierta.value = false
   cargarDetalle(idConversacion)
 }
 
 function cerrar() {
   seleccionada.value = null
   detalle.value = null
+  infoAbierta.value = false
 }
 
+function cambiarPestana(valor: Pestana) {
+  if (pestana.value === valor) return
+  pestana.value = valor
+  conversaciones.value = []
+  cargarLista()
+}
+
+/**
+ * D-44 y RN-94: Enter manda y el cursor se queda en el campo, que no se bloquea mientras sale el
+ * mensaje anterior. Si WhatsApp lo rechaza, el texto regresa al campo para no perderlo.
+ */
 async function enviar() {
   const texto = respuesta.value.trim()
-  if (!texto || !detalle.value || enviando.value) return
+  const actual = detalle.value
+  if (!texto || !actual || soloLectura.value) return
 
-  enviando.value = true
+  respuesta.value = ''
   errorEnvio.value = ''
+  pendientes.value++
+  campoRef.value?.focus()
 
   try {
-    await http.post(
-      `/t/${slug.value}/whatsapp/conversaciones/${detalle.value.id_conversacion}/mensajes`,
+    const { data } = await http.post(
+      `/t/${slug.value}/whatsapp/conversaciones/${actual.id_conversacion}/mensajes`,
       { texto },
     )
-    respuesta.value = ''
-    await cargarDetalle(detalle.value.id_conversacion)
+    if (detalle.value?.id_conversacion === actual.id_conversacion) {
+      if (!detalle.value.mensajes.some((m) => m.id_mensaje === data.id_mensaje)) {
+        detalle.value.mensajes.push(data)
+      }
+      bajarAlFinal()
+    }
   } catch (error: unknown) {
     const mensaje = (error as { response?: { data?: { message?: string } } }).response?.data
       ?.message
     errorEnvio.value = mensaje ?? 'No se pudo enviar el mensaje.'
+    if (!respuesta.value) respuesta.value = texto
   } finally {
-    enviando.value = false
+    pendientes.value--
   }
 }
 
 function onTeclaRespuesta(event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.shiftKey) {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault()
-    enviar()
+    void enviar()
   }
 }
 
 async function devolverAlBot() {
-  if (!detalle.value || devolviendo.value) return
+  if (!detalle.value || devolviendo.value || soloLectura.value) return
   devolviendo.value = true
 
   try {
@@ -206,6 +292,20 @@ async function devolverAlBot() {
     errorEnvio.value = 'No se pudo devolver la conversación al bot.'
   } finally {
     devolviendo.value = false
+  }
+}
+
+// D-43: en computadora 📞 copia el número; en un celular abre la llamada.
+const esTactil = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
+
+async function copiarNumero() {
+  if (!detalle.value?.telefono) return
+  try {
+    await navigator.clipboard.writeText(`+${detalle.value.telefono}`)
+    copiado.value = true
+    setTimeout(() => (copiado.value = false), 2000)
+  } catch {
+    // Sin permiso para el portapapeles: el número está a la vista en ⓘ.
   }
 }
 
@@ -249,68 +349,108 @@ watch(slug, () => {
 const botPausadoHasta = computed(() =>
   detalle.value?.bot_pausado_hasta ? hora.format(new Date(detalle.value.bot_pausado_hasta)) : null,
 )
+
+/** D-43: en lugar de "En línea", que Meta no informa. */
+const estadoVentana = computed(() => {
+  if (!detalle.value) return ''
+  return detalle.value.ventana_abierta && detalle.value.ventana_cierra_en
+    ? `Ventana abierta · vence ${hora.format(new Date(detalle.value.ventana_cierra_en))}`
+    : 'Ventana cerrada'
+})
 </script>
 
 <template>
   <div
-    class="h-full overflow-hidden bg-neutral-primary"
-    :class="
-      compacta ? 'flex flex-col' : 'grid rounded-xl border border-default md:grid-cols-[20rem_1fr]'
-    "
+    class="h-full overflow-hidden bg-white"
+    :class="compacta ? 'flex flex-col' : 'grid grid-cols-[20rem_1fr]'"
   >
-    <!-- Lista (RN-55) -->
+    <!-- Lista con pestañas (D-41, D-42) -->
     <aside
-      class="min-h-0 overflow-y-auto border-default"
-      :class="
-        compacta
-          ? seleccionada
-            ? 'hidden'
-            : 'block flex-1'
-          : ['md:border-r', seleccionada ? 'hidden md:block' : 'block']
-      "
+      class="min-h-0 flex-col border-default"
+      :class="compacta ? (seleccionada ? 'hidden' : 'flex flex-1') : 'flex border-r'"
       aria-label="Lista de conversaciones"
     >
-      <p v-if="cargandoLista" class="p-4 text-sm text-body">Cargando…</p>
-      <div v-else-if="errorLista" class="p-4">
-        <UiAlert variant="error">{{ errorLista }}</UiAlert>
+      <div class="flex gap-1 border-b border-default px-3 py-2" role="tablist">
+        <button
+          v-for="opcion in PESTANAS"
+          :key="opcion.valor"
+          type="button"
+          role="tab"
+          class="flex flex-1 items-center justify-center gap-1 rounded-full px-2 py-1 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-activo"
+          :class="
+            pestana === opcion.valor
+              ? 'bg-sidebar-activo text-white'
+              : 'bg-slate-100 text-heading hover:bg-slate-200'
+          "
+          :aria-selected="pestana === opcion.valor"
+          @click="cambiarPestana(opcion.valor)"
+        >
+          {{ opcion.texto }}
+          <span class="opacity-75">{{ cuentas[opcion.valor] }}</span>
+        </button>
       </div>
-      <p v-else-if="conversaciones.length === 0" class="p-4 text-sm text-body">
-        Todavía no hay conversaciones.
-      </p>
-      <ul v-else>
-        <li v-for="c in conversaciones" :key="c.id_conversacion">
-          <button
-            type="button"
-            class="flex w-full flex-col gap-1 border-b border-default px-4 py-3 text-left hover:bg-black/[0.03]"
-            :class="seleccionada === c.id_conversacion ? 'bg-accent/10' : ''"
-            :aria-current="seleccionada === c.id_conversacion ? 'true' : undefined"
-            @click="abrir(c.id_conversacion)"
-          >
-            <span class="flex items-center gap-2">
-              <span class="truncate font-semibold text-heading">{{ c.nombre }}</span>
-              <UiBadge v-if="c.pide_persona" text="Pide persona" color="red" />
-              <span v-if="c.ultimo_mensaje" class="ml-auto shrink-0 text-xs text-body">
-                {{ cuando(c.ultimo_mensaje.enviado_en) }}
+
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <p v-if="cargandoLista" class="p-4 text-sm text-body">Cargando…</p>
+        <div v-else-if="errorLista" class="p-4">
+          <UiAlert variant="error">{{ errorLista }}</UiAlert>
+        </div>
+        <p v-else-if="conversaciones.length === 0" class="p-4 text-sm text-body">
+          No hay conversaciones en esta pestaña.
+        </p>
+        <ul v-else>
+          <li v-for="c in conversaciones" :key="c.id_conversacion">
+            <button
+              type="button"
+              class="flex w-full items-center gap-3 border-b border-default px-3 py-2.5 text-left hover:bg-black/[0.03]"
+              :class="seleccionada === c.id_conversacion ? 'bg-violet-50' : ''"
+              :aria-current="seleccionada === c.id_conversacion ? 'true' : undefined"
+              @click="abrir(c.id_conversacion)"
+            >
+              <span
+                v-if="c.es_cliente"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-100 text-sidebar-activo"
+                title="Cliente registrado"
+              >
+                <Icon icon="tabler:building-store" width="20" height="20" aria-hidden="true" />
               </span>
-            </span>
-            <span class="truncate text-sm text-body">{{ vistaPrevia(c.ultimo_mensaje) }}</span>
-          </button>
-        </li>
-      </ul>
+              <span
+                v-else
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm font-bold text-heading"
+                aria-hidden="true"
+              >
+                {{ iniciales(c.nombre) }}
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="flex items-center gap-2">
+                  <span class="truncate text-sm font-semibold text-heading">{{ c.nombre }}</span>
+                  <span v-if="c.ultimo_mensaje" class="ml-auto shrink-0 text-xs text-body">
+                    {{ cuando(c.ultimo_mensaje.enviado_en) }}
+                  </span>
+                </span>
+                <span class="flex items-center gap-2">
+                  <span class="truncate text-xs text-body">{{
+                    vistaPrevia(c.ultimo_mensaje)
+                  }}</span>
+                  <span
+                    v-if="c.no_leidos"
+                    class="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white"
+                    :aria-label="`${c.no_leidos} sin leer`"
+                  >
+                    {{ c.no_leidos }}
+                  </span>
+                </span>
+              </span>
+            </button>
+          </li>
+        </ul>
+      </div>
     </aside>
 
-    <!-- Conversación abierta (RN-56 a RN-58) -->
+    <!-- Conversación abierta (RN-56 a RN-58, D-43, D-44) -->
     <section
-      class="min-h-0 flex-col"
-      :class="
-        compacta
-          ? seleccionada
-            ? 'flex flex-1'
-            : 'hidden'
-          : seleccionada
-            ? 'flex'
-            : 'hidden md:flex'
-      "
+      class="relative min-h-0 flex-col"
+      :class="compacta ? (seleccionada ? 'flex flex-1' : 'hidden') : 'flex'"
       aria-label="Conversación"
     >
       <p v-if="!seleccionada" class="m-auto text-sm text-body">Elige una conversación.</p>
@@ -320,43 +460,114 @@ const botPausadoHasta = computed(() =>
       </div>
 
       <template v-else-if="detalle">
-        <header class="flex flex-wrap items-center gap-2 border-b border-default px-4 py-3">
+        <header class="flex items-center gap-2 border-b border-default px-3 py-2">
           <button
+            v-if="compacta"
             type="button"
-            class="rounded-lg px-2 py-1 text-sm text-body hover:bg-black/5"
-            :class="compacta ? '' : 'md:hidden'"
+            class="rounded-lg p-1 text-body hover:bg-black/5"
+            aria-label="Volver a la lista"
             @click="cerrar"
           >
-            ← Volver
+            <Icon icon="tabler:arrow-left" width="18" height="18" aria-hidden="true" />
           </button>
-          <div class="min-w-0">
-            <p class="truncate font-semibold text-heading">{{ detalle.nombre }}</p>
-            <p v-if="detalle.telefono" class="text-xs text-body">+{{ detalle.telefono }}</p>
-          </div>
           <span
-            v-for="p in detalle.pedidos"
-            :key="p.id_pedido"
-            class="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700"
+            v-if="detalle.es_cliente"
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-sidebar-activo"
+            aria-hidden="true"
           >
-            {{ p.numero_pedido }} · {{ p.estado }}
+            <Icon icon="tabler:building-store" width="18" height="18" />
           </span>
-          <div class="ml-auto flex items-center gap-2">
-            <UiBadge v-if="detalle.pide_persona" text="Pide persona" color="red" />
-            <template v-if="botPausadoHasta">
-              <span class="text-xs text-body">Bot en pausa hasta las {{ botPausadoHasta }}</span>
-              <UiButton
-                variant="secondary"
-                :full-width="false"
-                :disabled="devolviendo"
-                @click="devolverAlBot"
-              >
-                Devolver al bot
-              </UiButton>
-            </template>
+          <span
+            v-else
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-heading"
+            aria-hidden="true"
+          >
+            {{ iniciales(detalle.nombre) }}
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-semibold text-heading">{{ detalle.nombre }}</p>
+            <p
+              class="truncate text-xs"
+              :class="detalle.ventana_abierta ? 'text-green-700' : 'text-body'"
+            >
+              {{ estadoVentana }}
+            </p>
           </div>
+          <UiBadge v-if="detalle.pide_persona" text="Pide persona" color="red" />
+          <template v-if="detalle.telefono">
+            <a
+              v-if="esTactil"
+              :href="`tel:+${detalle.telefono}`"
+              class="rounded-lg p-1.5 text-body hover:bg-black/5"
+              aria-label="Llamar"
+            >
+              <Icon icon="tabler:phone" width="18" height="18" aria-hidden="true" />
+            </a>
+            <button
+              v-else
+              type="button"
+              class="rounded-lg p-1.5 text-body hover:bg-black/5"
+              :aria-label="copiado ? 'Número copiado' : 'Copiar el número'"
+              :title="copiado ? 'Copiado' : `Copiar +${detalle.telefono}`"
+              @click="copiarNumero"
+            >
+              <Icon
+                :icon="copiado ? 'tabler:check' : 'tabler:phone'"
+                width="18"
+                height="18"
+                aria-hidden="true"
+              />
+            </button>
+          </template>
+          <button
+            type="button"
+            class="rounded-lg p-1.5 hover:bg-black/5"
+            :class="infoAbierta ? 'text-sidebar-activo' : 'text-body'"
+            aria-label="Datos del cliente"
+            :aria-expanded="infoAbierta"
+            @click="infoAbierta = !infoAbierta"
+          >
+            <Icon icon="tabler:info-circle" width="18" height="18" aria-hidden="true" />
+          </button>
         </header>
 
-        <div ref="historialRef" class="flex-1 space-y-2 overflow-y-auto bg-black/[0.02] px-4 py-4">
+        <!-- ⓘ: datos del cliente, sus pedidos y "Devolver al bot" (D-43) -->
+        <div
+          v-if="infoAbierta"
+          class="absolute inset-x-0 top-[3.25rem] z-10 border-b border-default bg-white px-4 py-3 shadow-md"
+        >
+          <p class="text-sm font-semibold text-heading">{{ detalle.nombre }}</p>
+          <p v-if="detalle.telefono" class="text-xs text-body">+{{ detalle.telefono }}</p>
+          <p class="text-xs text-body">
+            {{ detalle.es_cliente ? 'Cliente registrado' : 'No es cliente registrado' }}
+          </p>
+          <div v-if="detalle.pedidos.length" class="mt-2 flex flex-wrap gap-1">
+            <span
+              v-for="p in detalle.pedidos"
+              :key="p.id_pedido"
+              class="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700"
+            >
+              {{ p.numero_pedido }} · {{ faseDe(p.estado) }}
+            </span>
+          </div>
+          <p v-else class="mt-2 text-xs text-body">Sin pedidos por WhatsApp.</p>
+          <div v-if="botPausadoHasta || detalle.pide_persona" class="mt-3 flex items-center gap-2">
+            <span v-if="botPausadoHasta" class="text-xs text-body">
+              Bot en pausa hasta las {{ botPausadoHasta }}
+            </span>
+            <button
+              v-if="!soloLectura"
+              type="button"
+              class="ml-auto rounded-full border border-sidebar-activo px-3 py-1 text-xs font-semibold text-sidebar-activo hover:bg-violet-50 disabled:opacity-50"
+              :disabled="devolviendo"
+              @click="devolverAlBot"
+            >
+              Devolver al bot
+            </button>
+          </div>
+        </div>
+
+        <div ref="historialRef" class="flex-1 space-y-2 overflow-y-auto bg-[#efeae2] px-3 py-3">
           <div
             v-for="m in detalle.mensajes"
             :key="m.id_mensaje"
@@ -368,14 +579,11 @@ const botPausadoHasta = computed(() =>
               :class="{
                 'bg-white text-heading': m.autor === 'cliente',
                 'bg-emerald-50 text-heading': m.autor === 'bot',
-                'bg-accent text-white': m.autor === 'persona',
+                'bg-[#d9fdd3] text-heading': m.autor === 'persona',
                 'bg-amber-50 text-heading': m.autor === 'aviso',
               }"
             >
-              <p
-                class="mb-0.5 text-[11px] font-semibold uppercase tracking-wide"
-                :class="m.autor === 'persona' ? 'text-white/80' : 'text-body'"
-              >
+              <p class="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-body">
                 {{
                   m.autor === 'persona' && m.nombre_usuario
                     ? m.nombre_usuario
@@ -396,48 +604,62 @@ const botPausadoHasta = computed(() =>
               <p v-else-if="m.boton" class="whitespace-pre-line">🔘 {{ m.texto ?? m.boton }}</p>
               <p v-else-if="m.texto" class="whitespace-pre-line break-words">{{ m.texto }}</p>
               <p v-else class="italic opacity-70">({{ m.tipo }})</p>
-              <p
-                class="mt-1 text-right text-[11px]"
-                :class="m.autor === 'persona' ? 'text-white/70' : 'text-body'"
-              >
+              <p class="mt-1 text-right text-[11px] text-body">
                 {{ cuando(m.enviado_en) }}
-                <span v-if="m.estado_envio === 'failed'" class="font-semibold text-red-600">
-                  · no entregado</span
-                >
+                <template v-if="m.autor !== 'cliente'">
+                  <span v-if="m.estado_envio === 'failed'" class="font-semibold text-red-600">
+                    · no entregado
+                  </span>
+                  <span
+                    v-else-if="m.estado_envio === 'read'"
+                    class="text-sky-500"
+                    aria-label="Leído"
+                  >
+                    ✓✓
+                  </span>
+                  <span v-else-if="m.estado_envio === 'delivered'" aria-label="Entregado">✓✓</span>
+                  <span v-else-if="m.estado_envio === 'sent'" aria-label="Enviado">✓</span>
+                </template>
               </p>
             </div>
           </div>
         </div>
 
-        <!-- RN-57: solo dentro de las 24 horas -->
-        <form class="border-t border-default p-3" @submit.prevent="enviar">
-          <UiAlert v-if="!detalle.ventana_abierta" variant="warning">
+        <!-- RN-57: solo dentro de las 24 horas. RN-16: el espectador no escribe. -->
+        <div class="border-t border-default p-3">
+          <p v-if="soloLectura" class="text-xs text-body">Modo espectador: solo lectura.</p>
+          <UiAlert v-else-if="!detalle.ventana_abierta" variant="warning">
             Pasaron más de 24 horas desde el último mensaje del cliente. WhatsApp no deja escribirle
             hasta que vuelva a escribir.
           </UiAlert>
-          <template v-else>
+          <form v-else @submit.prevent="enviar">
             <UiAlert v-if="errorEnvio" variant="error" class="mb-2">{{ errorEnvio }}</UiAlert>
             <div class="flex items-end gap-2">
               <label :for="idRespuesta" class="sr-only">Respuesta</label>
               <textarea
                 :id="idRespuesta"
+                ref="campoRef"
                 v-model="respuesta"
                 rows="2"
                 maxlength="4096"
-                placeholder="Escribe una respuesta… (Enter envía, Shift+Enter cambia de línea)"
-                class="min-h-[2.75rem] flex-1 resize-none rounded-lg border border-default px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-                :disabled="enviando"
+                placeholder="Escribe un mensaje… (Enter envía, Shift+Enter cambia de línea)"
+                class="min-h-[2.75rem] flex-1 resize-none rounded-lg border border-default px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sidebar-activo"
                 @keydown="onTeclaRespuesta"
               />
-              <UiButton type="submit" :full-width="false" :disabled="enviando || !respuesta.trim()">
-                {{ enviando ? 'Enviando…' : 'Enviar' }}
-              </UiButton>
+              <button
+                type="submit"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-whatsapp text-white transition-opacity disabled:opacity-40"
+                :disabled="!respuesta.trim()"
+                aria-label="Enviar"
+              >
+                <Icon icon="tabler:send" width="18" height="18" aria-hidden="true" />
+              </button>
             </div>
             <p class="mt-1 text-xs text-body">
-              Al contestar, el bot se pausa 2 horas en esta conversación.
+              {{ pendientes > 0 ? 'Enviando…' : 'Al contestar, el bot se pausa 2 horas.' }}
             </p>
-          </template>
-        </form>
+          </form>
+        </div>
       </template>
     </section>
   </div>

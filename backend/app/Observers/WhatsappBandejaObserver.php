@@ -25,10 +25,13 @@ class WhatsappBandejaObserver
         }
     }
 
-    /** Tomarla, devolverla al bot o pedir una persona cambian la marca de la lista (RN-55). */
+    /**
+     * Tomarla, devolverla al bot o pedir una persona cambian la marca de la lista (RN-55); leerla
+     * apaga el globo de no leídos en las pantallas de los demás (spec tenant/047, RN-11).
+     */
     public function updated(WhatsappMensaje|WhatsappConversacion $modelo): void
     {
-        if ($modelo instanceof WhatsappConversacion && $modelo->wasChanged(['pide_persona_en', 'bot_pausado_hasta'])) {
+        if ($modelo instanceof WhatsappConversacion && $modelo->wasChanged(['pide_persona_en', 'bot_pausado_hasta', 'id_ultimo_mensaje_leido'])) {
             $this->avisar($modelo->id_conversacion);
         }
     }

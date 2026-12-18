@@ -3,6 +3,9 @@ import { defineStore } from 'pinia'
 import http from '@/lib/http'
 import realtimeService from '@/services/realtime'
 
+/** El chat "WhatsApp IA" (spec tenant/047, D-37 y D-39). */
+export type EstadoChat = 'abierto' | 'minimizado' | 'cerrado'
+
 /**
  * Cuántas conversaciones de WhatsApp esperan a una persona (spec tenant/031, RN-55 y RN-60).
  *

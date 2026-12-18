@@ -13,12 +13,14 @@ use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Models\WhatsappNumero;
 use App\Services\Whatsapp\WhatsappClient;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 
 /**
  * La bandeja de conversaciones de WhatsApp del Panel (spec tenant/031, etapa 7b, RN-54 a RN-60).
@@ -31,12 +33,25 @@ class WhatsappBandejaController extends Controller
     /** El historial que se pinta al abrir una conversación. */
     private const LIMITE_MENSAJES = 200;
 
-    /** RN-55: primero la que tuvo movimiento más reciente, de quien sea. */
-    public function index(): AnonymousResourceCollection
+    /**
+     * RN-55: primero la que tuvo movimiento más reciente, de quien sea. spec tenant/047, D-41 y
+     * spec 031, RN-91: `pestana` separa Activos (ventana abierta), En espera (piden una persona) y
+     * Cerradas (ventana vencida); "En espera" gana a "Activos". Sin `pestana` vienen todas. El `meta`
+     * trae cuántas hay en cada pestaña.
+     */
+    public function index(Request $request): AnonymousResourceCollection
     {
-        $conversaciones = WhatsappConversacion::query()
+        $pestana = $request->validate([
+            'pestana' => ['nullable', Rule::in(['activos', 'espera', 'cerradas'])],
+        ])['pestana'] ?? null;
+
+        $conversaciones = $this->dePestana($pestana)
             ->with(['cliente', 'ultimoMensaje'])
-            ->whereHas('mensajes')
+            ->withMax(['mensajes as ultima_entrada' => fn (Builder $q) => $q->where('direccion', WhatsappMensaje::ENTRANTE)], 'enviado_en')
+            // RN-92: los mensajes del cliente posteriores al último que alguien del Panel tuvo a la vista.
+            ->withCount(['mensajes as no_leidos' => fn (Builder $q) => $q
+                ->where('direccion', WhatsappMensaje::ENTRANTE)
+                ->whereRaw('whatsapp_mensajes.id_mensaje > COALESCE(whatsapp_conversaciones.id_ultimo_mensaje_leido, 0)')])
             ->orderByDesc(WhatsappMensaje::select('id_mensaje')
                 ->whereColumn('whatsapp_mensajes.id_conversacion', 'whatsapp_conversaciones.id_conversacion')
                 ->orderByDesc('id_mensaje')
@@ -44,7 +59,48 @@ class WhatsappBandejaController extends Controller
             ->limit(self::LIMITE_LISTA)
             ->get();
 
-        return WhatsappConversacionResource::collection($conversaciones);
+        return WhatsappConversacionResource::collection($conversaciones)
+            ->additional(['meta' => ['pestanas' => [
+                'activos' => $this->dePestana('activos')->count(),
+                'espera' => $this->dePestana('espera')->count(),
+                'cerradas' => $this->dePestana('cerradas')->count(),
+            ]]]);
+    }
+
+    /**
+     * @return Builder<WhatsappConversacion>
+     */
+    private function dePestana(?string $pestana): Builder
+    {
+        $ventanaAbierta = fn (Builder $q) => $q
+            ->where('direccion', WhatsappMensaje::ENTRANTE)
+            ->where('enviado_en', '>', now()->subHours(WhatsappConversacion::VENTANA_HORAS));
+
+        return WhatsappConversacion::query()
+            ->whereHas('mensajes')
+            ->when($pestana === 'espera', fn (Builder $q) => $q->whereNotNull('pide_persona_en'))
+            ->when($pestana === 'activos', fn (Builder $q) => $q->whereNull('pide_persona_en')->whereHas('mensajes', $ventanaAbierta))
+            ->when($pestana === 'cerradas', fn (Builder $q) => $q->whereNull('pide_persona_en')->whereDoesntHave('mensajes', $ventanaAbierta));
+    }
+
+    /**
+     * spec tenant/047, RN-11 y spec 031, RN-92: el mensaje más nuevo que estuvo a la vista en una
+     * conversación abierta. Cuenta para toda la flotilla y nunca retrocede.
+     */
+    public function marcarLeida(Request $request, WhatsappConversacion $conversacion): JsonResponse
+    {
+        $idMensaje = (int) $request->validate([
+            'id_mensaje' => ['required', 'integer', 'min:1'],
+        ])['id_mensaje'];
+
+        $existe = $conversacion->mensajes()->where('id_mensaje', $idMensaje)->exists();
+
+        if ($existe && $idMensaje > (int) $conversacion->id_ultimo_mensaje_leido) {
+            $conversacion->id_ultimo_mensaje_leido = $idMensaje;
+            $conversacion->save();
+        }
+
+        return response()->json(['id_ultimo_mensaje_leido' => $conversacion->id_ultimo_mensaje_leido]);
     }
 
     /** RN-55: el contador del menú. */
@@ -91,6 +147,7 @@ class WhatsappBandejaController extends Controller
             ...(new WhatsappConversacionResource($conversacion->load('cliente')))->resolve(),
             'ventana_abierta' => $cierra !== null && $cierra->isFuture(),
             'ventana_cierra_en' => $cierra,
+            'id_ultimo_mensaje_leido' => $conversacion->id_ultimo_mensaje_leido,
             'pedidos' => $pedidos,
             'mensajes' => $mensajes->map(fn (WhatsappMensaje $m) => (new WhatsappMensajeResource($m, $folios))->resolve()),
         ]);

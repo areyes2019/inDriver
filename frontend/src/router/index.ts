@@ -173,11 +173,11 @@ const router = createRouter({
       component: () => import('../views/tenant/conductores/EditarConductorView.vue'),
       meta: { requiresTenantAuth: true },
     },
+    // spec tenant/047, D-37: la pantalla de Conversaciones se borró; el chat "WhatsApp IA" la
+    // sustituye. Un enlace guardado lleva al Panel, donde el chat arranca abierto.
     {
       path: '/:slug/panel/conversaciones',
-      name: 'tenant-conversaciones',
-      component: () => import('../views/tenant/conversaciones/ConversacionesView.vue'),
-      meta: { requiresTenantAuth: true },
+      redirect: (to) => ({ name: 'tenant-panel', params: { slug: to.params.slug } }),
     },
     {
       path: '/:slug/panel/clientes',

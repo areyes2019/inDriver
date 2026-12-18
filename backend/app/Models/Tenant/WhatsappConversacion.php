@@ -30,6 +30,7 @@ class WhatsappConversacion extends Model
             'ultimo_mensaje_en' => 'datetime',
             'pide_persona_en' => 'datetime',
             'bot_pausado_hasta' => 'datetime',
+            'id_ultimo_mensaje_leido' => 'integer',
         ];
     }
 

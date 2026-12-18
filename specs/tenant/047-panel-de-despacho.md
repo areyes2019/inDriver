@@ -206,6 +206,11 @@ centro, el **chat "WhatsApp IA"** a la derecha y **Viajes tomados** abajo.
 
 - **RN-11.** Un mensaje leído es uno que estuvo a la vista en la conversación abierta de alguien del
   Panel. Lo que lee un usuario cuenta para todos (la flotilla atiende como equipo).
+  *Precisión de la Fase 4 (2026-12-18):* al crear la columna, las conversaciones que ya existían
+  se dan por leídas, para que no amanezcan con todo su historial como "no leído". La marca nunca
+  retrocede y el espectador no la mueve. Con el chat minimizado en el Panel, la Flotilla empieza
+  debajo del encabezado del chat para que no se tapen. Fuera del Panel, el ícono de la barra abre el
+  chat y, si ya está abierto, lo cierra. La ventana agrandada se regresa con Escape o tocando fuera.
 - **RN-12.** Solo se mandan archivos con la ventana de 24 horas abierta. Fuera de ella, el clip, el
   pegar y el arrastrar se deshabilitan con la misma explicación que el texto.
 - **RN-13.** Un archivo que Meta rechaza (tipo o tamaño) se avisa en el chat y no se pierde el texto

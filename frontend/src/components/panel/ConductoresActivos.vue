@@ -26,7 +26,14 @@ interface Toast {
  * Si está abierta lo decide `PanelView`. Desde la spec tenant/047 (D-17) vive dentro del recuadro del
  * mapa, con su propia pestaña pegada a su borde izquierdo, y convive con el chat de WhatsApp.
  */
-const props = defineProps<{ abierto: boolean }>()
+const props = withDefaults(
+  defineProps<{
+    abierto: boolean
+    /** spec tenant/047, D-39: con el chat minimizado arriba a la derecha, la Flotilla empieza debajo. */
+    despejarArriba?: boolean
+  }>(),
+  { despejarArriba: false },
+)
 
 const emit = defineEmits<{ 'colapso-terminado': []; alternar: [] }>()
 
@@ -126,8 +133,8 @@ function onTransitionEnd(event: TransitionEvent) {
 
 <template>
   <aside
-    class="panel-deslizante absolute inset-y-0 right-0 z-20 flex w-[min(20rem,45%)] flex-col bg-white shadow-xl transition-transform duration-[400ms] ease-in-out"
-    :class="abierto ? 'translate-x-0' : 'translate-x-full'"
+    class="panel-deslizante absolute bottom-0 right-0 z-20 flex w-[min(20rem,45%)] flex-col bg-white shadow-xl transition-transform duration-[400ms] ease-in-out"
+    :class="[abierto ? 'translate-x-0' : 'translate-x-full', despejarArriba ? 'top-14' : 'top-0']"
     aria-label="Flotilla"
     data-tapa-mapa="derecha"
     @transitionend="onTransitionEnd"

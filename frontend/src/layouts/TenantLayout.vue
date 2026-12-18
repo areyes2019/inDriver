@@ -5,7 +5,8 @@ import ModoAutomaticoControl from '@/components/tenant/ModoAutomaticoControl.vue
 import SaldoViajesTenant from '@/components/panel/SaldoViajesTenant.vue'
 import UiBarraSuperior, { type UsuarioBarra } from '@/components/ui/UiBarraSuperior.vue'
 import UiSidebar, { type ItemSidebar } from '@/components/ui/UiSidebar.vue'
-import { useBandejaWhatsappStore } from '@/stores/bandejaWhatsapp'
+import { useBandejaWhatsappStore, type EstadoChat } from '@/stores/bandejaWhatsapp'
+import ChatWhatsappIA from '@/components/whatsapp/ChatWhatsappIA.vue'
 import { useModoAutomaticoStore } from '@/stores/modoAutomatico'
 import { useSolicitudesRegistroStore } from '@/stores/solicitudesRegistro'
 import { usePendientesCambioRutaStore } from '@/stores/pendientesCambioRuta'
@@ -21,8 +22,8 @@ const props = withDefaults(
      */
     anchoCompleto?: boolean
     /**
-     * spec tenant/047, D-06: la pantalla tiene su propio chat de WhatsApp (el Panel). Con él, el ícono
-     * de la barra emite `whatsapp`; sin él, lleva a Conversaciones (transitorio hasta la Fase 4).
+     * spec tenant/047, D-06 y D-37: la pantalla tiene su propio chat de WhatsApp (el Panel). Con él, el
+     * ícono de la barra emite `whatsapp`; sin él, abre y cierra el chat flotante del layout.
      */
     chatEnPantalla?: boolean
   }>(),
@@ -259,10 +260,16 @@ const variablesRiel = {
   '--riel-ocupado': 'var(--riel-ancho)',
 }
 
-// spec tenant/047, D-06: en el Panel abre su chat; fuera de él, Conversaciones (hasta la Fase 4).
+// spec tenant/047, D-37: fuera del Panel el chat flota a la derecha y arranca cerrado.
+const estadoChat = ref<EstadoChat>('cerrado')
+
+// D-06: en el Panel abre su chat; fuera de él, el chat flotante. Abierto, el ícono lo cierra.
 function onWhatsapp() {
-  if (props.chatEnPantalla) emit('whatsapp')
-  else router.push({ name: 'tenant-conversaciones', params: { slug: slug.value } })
+  if (props.chatEnPantalla) {
+    emit('whatsapp')
+    return
+  }
+  estadoChat.value = estadoChat.value === 'abierto' ? 'cerrado' : 'abierto'
 }
 
 function onCambiarPassword() {
@@ -348,6 +355,12 @@ function onClickConfiguracion() {
       Arriba se reserva el alto de la barra y a la izquierda el ancho del riel. El Panel no lleva
       relleno lateral: acomoda sus piezas desde el riel hasta el borde derecho.
     -->
+    <!-- Chat "WhatsApp IA" flotante fuera del Panel: tenant/047 (D-37), tenant/031 (RN-90) -->
+    <ChatWhatsappIA
+      v-if="puedeVerBandeja && !chatEnPantalla"
+      v-model:estado="estadoChat"
+      modo="flotante"
+    />
     <main v-if="anchoCompleto" class="pt-(--alto-barra)">
       <slot />
     </main>

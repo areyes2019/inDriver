@@ -8,10 +8,11 @@ import MapaConductores from '@/components/panel/MapaConductores.vue'
 import ConductoresActivos from '@/components/panel/ConductoresActivos.vue'
 import NuevoEnvioModal from '@/components/panel/NuevoEnvioModal.vue'
 import DetalleEnvioPanel from '@/components/panel/DetalleEnvioPanel.vue'
-import ChatWhatsappPanel from '@/components/panel/ChatWhatsappPanel.vue'
+import ChatWhatsappIA from '@/components/whatsapp/ChatWhatsappIA.vue'
 import ModificarRutaPanel from '@/components/panel/ModificarRutaPanel.vue'
 import { usePanelStore, type ViajeEnTurno } from '@/stores/panel'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
+import type { EstadoChat } from '@/stores/bandejaWhatsapp'
 import realtimeService from '@/services/realtime'
 
 const slug = useRoute().params.slug as string
@@ -121,12 +122,12 @@ watch(viajeModificando, (viaje) => {
 // con el chat.
 const flotillaAbierta = ref(true)
 
-// spec tenant/047, D-37 y D-39: el chat es la columna derecha y arranca abierto. Hasta la Fase 4 el
-// ícono de WhatsApp de la barra lo muestra y lo esconde; cerrado, el mapa gana su ancho.
-const chatAbierto = ref(true)
+// spec tenant/047, D-37 y D-39: el chat es la columna derecha y arranca abierto. El ícono de WhatsApp
+// de la barra lo minimiza y lo vuelve a abrir; minimizado, el mapa y Viajes tomados ganan su ancho.
+const estadoChat = ref<EstadoChat>('abierto')
 
 function alternarChat() {
-  chatAbierto.value = !chatAbierto.value
+  estadoChat.value = estadoChat.value === 'abierto' ? 'minimizado' : 'abierto'
 }
 
 // Google no se entera solo de que su contenedor cambió de tamaño (al abrir o cerrar el chat, o al
@@ -173,6 +174,7 @@ const puedeCrear = computed(() => auth.esOperativo && !auth.esEspectador)
             <MapaConductores ref="mapaRef" @modificar-ruta="idPedidoModificando = $event" />
             <ConductoresActivos
               :abierto="flotillaAbierta"
+              :despejar-arriba="puedeVerBandeja && estadoChat === 'minimizado'"
               @alternar="flotillaAbierta = !flotillaAbierta"
             />
           </div>
@@ -186,7 +188,7 @@ const puedeCrear = computed(() => auth.esOperativo && !auth.esEspectador)
         />
       </div>
       <!-- Chat de WhatsApp, columna derecha a todo lo alto: tenant/047 (D-37), tenant/031 -->
-      <ChatWhatsappPanel v-if="puedeVerBandeja" :abierto="chatAbierto" />
+      <ChatWhatsappIA v-if="puedeVerBandeja" v-model:estado="estadoChat" modo="columna" />
     </div>
 
     <!-- Ventana "Nuevo envío" (mapa, campos y "Calcular envío"): tenant/006-crud-pedidos.md (versión 2026-12-17) -->

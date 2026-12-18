@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Tenant;
 
 use App\Models\Tenant\WhatsappConversacion;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -28,6 +29,16 @@ class WhatsappConversacionResource extends JsonResource
             'nombre' => $this->cliente?->nombre ?? $this->nombre_perfil ?? $this->telefono ?? 'Sin nombre',
             'telefono' => $this->telefono,
             'id_cliente' => $this->id_cliente,
+            // spec tenant/047, D-42: la tiendita morada es para los números de un cliente registrado.
+            'es_cliente' => $this->id_cliente !== null,
+            // D-42 y D-43: los no leídos y hasta cuándo se le puede escribir; solo los trae la lista.
+            'no_leidos' => $this->when(isset($this->no_leidos), fn () => (int) $this->no_leidos),
+            'ventana_vence_en' => $this->when(
+                array_key_exists('ultima_entrada', $this->resource->getAttributes()),
+                fn () => $this->ultima_entrada !== null
+                    ? Carbon::parse($this->ultima_entrada)->addHours(WhatsappConversacion::VENTANA_HORAS)->toIso8601String()
+                    : null,
+            ),
             'pide_persona' => $this->pide_persona_en !== null,
             'pide_persona_en' => $this->pide_persona_en,
             'bot_pausado_hasta' => $this->botPausado() ? $this->bot_pausado_hasta : null,
