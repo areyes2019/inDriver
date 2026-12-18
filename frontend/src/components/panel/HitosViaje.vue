@@ -29,12 +29,12 @@ function claseTramo(i: number): string {
   const corte = linea.value.corte
   if (corte && i > corte.despuesDe) {
     return i === corte.despuesDe + 1
-      ? 'border-t-2 border-dashed border-red-400'
-      : 'border-t-2 border-dashed border-slate-200'
+      ? 'border-dashed border-red-400'
+      : 'border-dashed border-slate-200'
   }
   return linea.value.pasos[i]?.situacion === 'falta'
-    ? 'border-t-2 border-dashed border-slate-200'
-    : 'border-t-2 border-green-500'
+    ? 'border-dashed border-slate-200'
+    : 'border-solid border-green-500'
 }
 </script>
 
@@ -50,21 +50,22 @@ function claseTramo(i: number): string {
       </span>
     </div>
 
-    <ol class="flex w-full">
+    <!-- En el teléfono los hitos van en vertical (spec 047, sección 9) -->
+    <ol class="flex w-full flex-col md:flex-row">
       <li
         v-for="(paso, i) in linea.pasos"
         :key="paso.clave"
-        class="relative flex min-w-0 flex-1 flex-col items-center text-center"
+        class="relative flex min-w-0 items-center gap-3 py-1.5 md:flex-1 md:flex-col md:gap-0 md:py-0 md:text-center"
         :aria-current="paso.situacion === 'actual' ? 'step' : undefined"
       >
         <span
           v-if="i > 0"
-          class="absolute right-1/2 top-4 w-full -translate-y-1/2"
+          class="absolute bottom-1/2 left-4 h-full -translate-x-1/2 border-l-2 md:bottom-auto md:left-auto md:right-1/2 md:top-4 md:h-0 md:w-full md:translate-x-0 md:-translate-y-1/2 md:border-l-0 md:border-t-2"
           :class="claseTramo(i)"
           aria-hidden="true"
         />
         <span
-          class="relative z-10 flex h-8 w-8 items-center justify-center rounded-full"
+          class="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
           :class="{
             'bg-green-500 text-white': paso.situacion === 'hecho',
             'bg-sidebar-activo text-white ring-4 ring-violet-100': paso.situacion === 'actual',
@@ -79,12 +80,16 @@ function claseTramo(i: number): string {
           />
         </span>
         <span
-          class="mt-1 block w-full truncate text-xs font-semibold"
-          :class="paso.situacion === 'actual' ? 'text-sidebar-activo' : 'text-heading'"
+          class="flex min-w-0 flex-1 items-baseline justify-between gap-2 md:block md:w-full md:flex-none"
         >
-          {{ paso.etiqueta }}
+          <span
+            class="block truncate text-xs font-semibold md:mt-1 md:w-full"
+            :class="paso.situacion === 'actual' ? 'text-sidebar-activo' : 'text-heading'"
+          >
+            {{ paso.etiqueta }}
+          </span>
+          <span class="block text-xs tabular-nums text-body">{{ hora(paso.hora) }}</span>
         </span>
-        <span class="block text-xs tabular-nums text-body">{{ hora(paso.hora) }}</span>
       </li>
     </ol>
   </div>

@@ -137,7 +137,7 @@ const celular = computed(() => {
     </header>
 
     <div
-      class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 rounded-xl bg-slate-50 px-3 py-2"
+      class="grid grid-cols-2 items-center gap-x-3 gap-y-2 rounded-xl bg-slate-50 px-3 py-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_auto] md:gap-y-0"
     >
       <div class="min-w-0">
         <p class="text-xs text-body">Origen</p>
@@ -146,7 +146,13 @@ const celular = computed(() => {
           {{ coloniaOTramo(viaje.direccion_recogida) }}
         </p>
       </div>
-      <Icon icon="tabler:arrow-right" width="18" height="18" class="text-body" aria-hidden="true" />
+      <Icon
+        icon="tabler:arrow-right"
+        width="18"
+        height="18"
+        class="hidden text-body md:block"
+        aria-hidden="true"
+      />
       <div class="min-w-0">
         <p class="text-xs text-body">Destino</p>
         <p class="truncate text-sm font-semibold text-heading" :title="viaje.direccion_entrega">

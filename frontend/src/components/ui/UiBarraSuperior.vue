@@ -81,7 +81,7 @@ function etiquetaWhatsapp(): string {
         height="36"
         class="h-9 w-9 rounded-full"
       />
-      <span class="font-heading text-[15px] font-extrabold leading-[1.05]">
+      <span class="hidden font-heading text-[15px] font-extrabold leading-[1.05] sm:block">
         <span class="block text-yellow-300">Moto</span>
         <span class="block">Panda</span>
       </span>

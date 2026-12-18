@@ -120,11 +120,15 @@ watch(viajeModificando, (viaje) => {
 
 // spec tenant/047, D-17: la Flotilla vive dentro del recuadro del mapa, arranca abierta y convive
 // con el chat.
-const flotillaAbierta = ref(true)
+//
+// spec 047, sección 9: en un teléfono el chat ocuparía toda la pantalla y la Flotilla casi todo el
+// mapa, así que ahí los dos arrancan cerrados; el ícono de la barra y la pestaña los abren.
+const esTelefono = window.matchMedia('(max-width: 47.99rem)').matches
+const flotillaAbierta = ref(!esTelefono)
 
 // spec tenant/047, D-37 y D-39: el chat es la columna derecha y arranca abierto. El ícono de WhatsApp
 // de la barra lo minimiza y lo vuelve a abrir; minimizado, el mapa y Viajes tomados ganan su ancho.
-const estadoChat = ref<EstadoChat>('abierto')
+const estadoChat = ref<EstadoChat>(esTelefono ? 'minimizado' : 'abierto')
 
 function alternarChat() {
   estadoChat.value = estadoChat.value === 'abierto' ? 'minimizado' : 'abierto'
@@ -153,13 +157,14 @@ const puedeCrear = computed(() => auth.esOperativo && !auth.esEspectador)
   <TenantLayout ancho-completo chat-en-pantalla @whatsapp="alternarChat">
     <!-- Acomodo del Panel de Despacho: tenant/047-panel-de-despacho.md, sección 6 -->
     <div
-      class="flex h-[calc(100dvh-var(--alto-barra))] gap-3 bg-slate-100 p-3 pl-[calc(var(--riel-ocupado)+0.75rem)]"
+      class="flex flex-col gap-3 bg-slate-100 p-3 pl-[calc(var(--riel-ocupado)+0.75rem)] md:h-[calc(100dvh-var(--alto-barra))] md:flex-row"
     >
       <div class="flex min-w-0 flex-1 flex-col gap-3">
-        <div class="flex min-h-0 flex-1 gap-3">
+        <!-- En el teléfono se apilan: Viajes en turno, mapa, Viajes tomados (spec 047, sección 9) -->
+        <div class="flex min-h-0 flex-1 flex-col gap-3 md:flex-row">
           <!-- Viajes en turno, tarjeta fija arriba a la izquierda: tenant/047 (parte 3), tenant/008 (versión 2026-12-17) -->
           <ViajesEnTurnoTarjeta
-            class="w-[22rem] shrink-0"
+            class="h-[24rem] w-full shrink-0 md:h-auto md:w-[22rem]"
             :seleccionado-id="idSeleccionadoEnTurno"
             :puede-crear="puedeCrear"
             @seleccionar="onSeleccionarEnTurno"
@@ -169,7 +174,7 @@ const puedeCrear = computed(() => auth.esOperativo && !auth.esEspectador)
           <!-- Mapa en recuadro, con la Flotilla dentro: tenant/047 (D-15, D-17), tenant/009, tenant/023 -->
           <div
             ref="recuadroMapaRef"
-            class="relative min-w-0 flex-1 overflow-hidden rounded-2xl shadow-sm ring-1 ring-black/5"
+            class="relative h-[60vh] min-w-0 flex-1 overflow-hidden rounded-2xl shadow-sm ring-1 ring-black/5 md:h-auto"
           >
             <MapaConductores ref="mapaRef" @modificar-ruta="idPedidoModificando = $event" />
             <ConductoresActivos
@@ -181,7 +186,7 @@ const puedeCrear = computed(() => auth.esOperativo && !auth.esEspectador)
         </div>
         <!-- Viajes tomados, abajo, con filtros, ficha, hitos y ETA: tenant/047 (parte 4, D-29 a D-36) -->
         <ViajesTomados
-          class="h-[clamp(16rem,38vh,21rem)] shrink-0"
+          class="shrink-0 md:h-[clamp(16rem,38vh,21rem)]"
           :seleccionado-id="idSeleccionadoTomado"
           @seleccionar="onSeleccionarTomado"
           @ver-detalle="verDetalle"

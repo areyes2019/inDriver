@@ -8,7 +8,9 @@ import { Icon } from '@iconify/vue'
  * fijo a la izquierda debajo de la barra superior y a todo lo alto. No se abre: el nombre de cada
  * ícono sale en un globo al pasar el mouse o el foco del teclado.
  *
- * Sus medidas salen de las variables CSS que define `TenantLayout` (`--alto-barra`, `--riel-ancho`).
+ * Sus medidas salen de las variables CSS de `.layout-tenant` (`--alto-barra`, `--riel-ancho`,
+ * `--riel-abajo`). En un teléfono (spec 047, sección 9) el riel es una barra de íconos abajo, con
+ * desplazamiento horizontal, y el nombre sale al dejar presionado un ícono.
  */
 export interface ItemSidebar {
   label: string
@@ -34,15 +36,52 @@ const emit = defineEmits<{ configuracion: [] }>()
  * Un solo globo, `fixed`, para todos los íconos. La lista tiene scroll propio (spec 047, RN-05) y un
  * globo dentro de ella quedaría recortado por el `overflow`; fuera del riel se dibuja completo.
  */
-const globo = ref<{ texto: string; top: number } | null>(null)
+const globo = ref<{ texto: string; top: number; left: number; abajo: boolean } | null>(null)
 
 function mostrarGlobo(texto: string, event: Event) {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  globo.value = { texto, top: rect.top + rect.height / 2 }
+  // Abajo (teléfono) el globo sale encima del ícono; a la izquierda, a su derecha.
+  const abajo = window.matchMedia('(max-width: 47.99rem)').matches
+  globo.value = {
+    texto,
+    top: abajo ? rect.top - 8 : rect.top + rect.height / 2,
+    left: rect.left + rect.width / 2,
+    abajo,
+  }
 }
 
 function ocultarGlobo() {
   globo.value = null
+}
+
+// Pulsación larga (teléfono): muestra el nombre y no navega al soltar.
+let temporizadorPulsacion: ReturnType<typeof setTimeout> | undefined
+let fuePulsacionLarga = false
+
+function iniciarPulsacion(texto: string, event: TouchEvent) {
+  fuePulsacionLarga = false
+  const objetivo = event.currentTarget
+  clearTimeout(temporizadorPulsacion)
+  temporizadorPulsacion = setTimeout(() => {
+    fuePulsacionLarga = true
+    mostrarGlobo(texto, { currentTarget: objetivo } as Event)
+  }, 500)
+}
+
+function terminarPulsacion() {
+  clearTimeout(temporizadorPulsacion)
+  if (fuePulsacionLarga) setTimeout(ocultarGlobo, 1200)
+}
+
+/** Un toque normal navega; el que vino de una pulsación larga solo enseñó el nombre. */
+function alTocar(event: MouseEvent, accion: () => void) {
+  if (fuePulsacionLarga) {
+    event.preventDefault()
+    fuePulsacionLarga = false
+    return
+  }
+  ocultarGlobo()
+  accion()
 }
 
 function etiquetaItem(item: ItemSidebar): string {
@@ -56,10 +95,12 @@ const claseIcono =
 <template>
   <nav
     aria-label="Menú principal"
-    class="fixed bottom-0 left-0 top-(--alto-barra) z-40 flex w-(--riel-ancho) flex-col items-center bg-sidebar py-3 text-sidebar-texto"
+    class="fixed inset-x-0 bottom-0 z-40 flex h-(--riel-abajo) items-center bg-sidebar px-2 text-sidebar-texto md:inset-x-auto md:left-0 md:top-(--alto-barra) md:h-auto md:w-(--riel-ancho) md:flex-col md:px-0 md:py-3"
   >
-    <ul class="flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto">
-      <li v-for="item in items" :key="item.to">
+    <ul
+      class="flex min-h-0 min-w-0 flex-1 items-center gap-1.5 overflow-x-auto md:w-full md:flex-col md:overflow-y-auto md:overflow-x-hidden"
+    >
+      <li v-for="item in items" :key="item.to" class="shrink-0">
         <RouterLink v-slot="{ href, navigate, isActive, isExactActive }" :to="item.to" custom>
           <a
             :href="href"
@@ -71,12 +112,11 @@ const claseIcono =
             ]"
             :aria-current="(item.exacto ? isExactActive : isActive) ? 'page' : undefined"
             :aria-label="etiquetaItem(item)"
-            @click="
-              (e) => {
-                ocultarGlobo()
-                navigate(e)
-              }
-            "
+            @click="(e: MouseEvent) => alTocar(e, () => navigate(e))"
+            @touchstart.passive="iniciarPulsacion(item.label, $event)"
+            @touchend="terminarPulsacion"
+            @touchmove.passive="terminarPulsacion"
+            @contextmenu.prevent
             @mouseenter="mostrarGlobo(item.label, $event)"
             @mouseleave="ocultarGlobo"
             @focus="mostrarGlobo(item.label, $event)"
@@ -95,17 +135,19 @@ const claseIcono =
     </ul>
 
     <!-- Configuración, separada y fija abajo aunque la lista tenga scroll (spec 047, D-14 y RN-05). -->
-    <div v-if="mostrarConfiguracion" class="mt-2 border-t border-sidebar-borde pt-3">
+    <div
+      v-if="mostrarConfiguracion"
+      class="ml-2 border-l border-sidebar-borde pl-2 md:ml-0 md:mt-2 md:border-l-0 md:border-t md:pl-0 md:pt-3"
+    >
       <button
         type="button"
         :class="[claseIcono, 'hover:bg-sidebar-hover hover:text-white']"
         aria-label="Configuración"
-        @click="
-          () => {
-            ocultarGlobo()
-            emit('configuracion')
-          }
-        "
+        @click="(e: MouseEvent) => alTocar(e, () => emit('configuracion'))"
+        @touchstart.passive="iniciarPulsacion('Configuración', $event)"
+        @touchend="terminarPulsacion"
+        @touchmove.passive="terminarPulsacion"
+        @contextmenu.prevent
         @mouseenter="mostrarGlobo('Configuración', $event)"
         @mouseleave="ocultarGlobo"
         @focus="mostrarGlobo('Configuración', $event)"
@@ -119,8 +161,15 @@ const claseIcono =
   <div
     v-if="globo"
     aria-hidden="true"
-    class="pointer-events-none fixed left-[calc(var(--riel-ancho)+0.5rem)] z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-heading px-2 py-1 text-xs font-medium text-white shadow-md"
-    :style="{ top: `${globo.top}px` }"
+    class="pointer-events-none fixed z-50 whitespace-nowrap rounded-md bg-heading px-2 py-1 text-xs font-medium text-white shadow-md"
+    :class="
+      globo.abajo
+        ? '-translate-x-1/2 -translate-y-full'
+        : 'left-[calc(var(--riel-ancho)+0.5rem)] -translate-y-1/2'
+    "
+    :style="
+      globo.abajo ? { top: `${globo.top}px`, left: `${globo.left}px` } : { top: `${globo.top}px` }
+    "
   >
     {{ globo.texto }}
   </div>

@@ -12,6 +12,9 @@ import { useBandejaWhatsappStore, type EstadoChat } from '@/stores/bandejaWhatsa
  * - `columna`: en el Panel ocupa la columna derecha y arranca abierto.
  * - `flotante`: en las demás pantallas flota a la derecha y arranca cerrado.
  *
+ * En un teléfono ocupa toda la pantalla debajo de la barra y minimizado no deja encabezado: lo
+ * sustituye el ícono de WhatsApp de la barra, con su globo (spec 047, sección 9).
+ *
  * Minimizar deja solo el encabezado arriba a la derecha (D-39); agrandar lo vuelve una ventana al
  * centro con lista y conversación lado a lado (D-40). La bandeja se monta la primera vez que se abre
  * y se conserva: quien minimiza y vuelve encuentra la conversación donde la dejó.
@@ -34,9 +37,12 @@ const clasesPanel = computed(() => {
   if (agrandado.value) {
     return 'fixed left-1/2 top-1/2 z-[47] h-[85vh] w-[min(72rem,94vw)] -translate-x-1/2 -translate-y-1/2 shadow-2xl'
   }
+  // spec 047, sección 9: en un teléfono, en cualquier pantalla, el chat ocupa todo debajo de la barra.
+  const telefono =
+    'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:top-(--alto-barra) max-md:z-[46] max-md:rounded-none'
   return props.modo === 'columna'
-    ? 'w-[24rem] shrink-0'
-    : 'fixed bottom-3 right-3 top-[calc(var(--alto-barra)+0.75rem)] z-[44] w-[min(24rem,calc(100vw-1.5rem))] shadow-xl'
+    ? `${telefono} md:w-[24rem] md:shrink-0`
+    : `${telefono} md:fixed md:bottom-3 md:right-3 md:top-[calc(var(--alto-barra)+0.75rem)] md:z-[44] md:w-[24rem] md:shadow-xl`
 })
 
 function minimizar() {
@@ -58,7 +64,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onTecla))
   <button
     v-if="estado === 'minimizado'"
     type="button"
-    class="fixed right-3 top-[calc(var(--alto-barra)+0.75rem)] z-[44] flex w-[18rem] items-center gap-3 rounded-2xl bg-sidebar px-4 py-2.5 text-left text-white shadow-lg transition-colors hover:bg-sidebar-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+    class="fixed right-3 top-[calc(var(--alto-barra)+0.75rem)] z-[44] hidden w-[18rem] md:flex items-center gap-3 rounded-2xl bg-sidebar px-4 py-2.5 text-left text-white shadow-lg transition-colors hover:bg-sidebar-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
     aria-label="Abrir el chat de WhatsApp"
     @click="estado = 'abierto'"
   >
@@ -125,9 +131,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onTecla))
           </span>
         </p>
       </div>
+      <!-- En el teléfono ya ocupa toda la pantalla: no hay qué agrandar. -->
       <button
         type="button"
-        class="rounded-lg p-1.5 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        class="hidden rounded-lg p-1.5 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white md:block"
         :aria-label="agrandado ? 'Regresar a su tamaño' : 'Agrandar'"
         :title="agrandado ? 'Regresar a su tamaño' : 'Agrandar'"
         @click="agrandado = !agrandado"

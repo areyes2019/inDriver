@@ -117,7 +117,8 @@ async function onSubmit() {
             <span>
               <span class="block text-sm font-medium text-heading">Acepta avisos por WhatsApp</span>
               <span class="block text-xs text-gray-500">
-                Solo márcalo si el cliente aceptó. Recibirá "repartidor asignado" y "entregado" de sus envíos.
+                Solo márcalo si el cliente aceptó. Recibirá "repartidor asignado" y "entregado" de
+                sus envíos.
               </span>
             </span>
           </label>

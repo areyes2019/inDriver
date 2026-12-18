@@ -145,9 +145,12 @@ async function onSubmit() {
             <span>
               <span class="block text-sm font-medium text-heading">Acepta avisos por WhatsApp</span>
               <span class="block text-xs text-gray-500">
-                Solo márcalo si el cliente aceptó. Recibirá "repartidor asignado" y "entregado" de sus envíos.
+                Solo márcalo si el cliente aceptó. Recibirá "repartidor asignado" y "entregado" de
+                sus envíos.
               </span>
-              <span v-if="avisosEvidencia" class="mt-1 block text-xs text-gray-400">{{ avisosEvidencia }}</span>
+              <span v-if="avisosEvidencia" class="mt-1 block text-xs text-gray-400">{{
+                avisosEvidencia
+              }}</span>
             </span>
           </label>
           <span v-if="fieldErrors.avisos_whatsapp" class="mt-1 block text-sm text-red-600">

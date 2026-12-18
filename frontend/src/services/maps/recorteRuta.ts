@@ -19,9 +19,7 @@ export const AVANCE_INICIAL: AvanceRuta = { tramo: 0, fraccion: 0 }
  * nuevo (RN-24); el segundo, que sigue sobre el trazo sin haber avanzado.
  */
 export type ResultadoAvance =
-  | { tipo: 'AVANZO'; avance: AvanceRuta }
-  | { tipo: 'SIN_AVANCE' }
-  | { tipo: 'FUERA_DEL_TRAZO' }
+  { tipo: 'AVANZO'; avance: AvanceRuta } | { tipo: 'SIN_AVANCE' } | { tipo: 'FUERA_DEL_TRAZO' }
 
 /**
  * RN-24: margen para considerar que el conductor va sobre el trazo. Es holgado porque el GPS se

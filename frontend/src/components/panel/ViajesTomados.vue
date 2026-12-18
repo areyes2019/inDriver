@@ -124,9 +124,10 @@ function colorRepartidor(viaje: ViajeEnTurno): string {
       }}
     </p>
 
-    <div v-else class="flex min-h-0 flex-1 gap-4 px-3 pb-3">
+    <!-- En el teléfono, lista arriba y ficha abajo (spec 047, sección 9) -->
+    <div v-else class="flex min-h-0 flex-1 flex-col gap-3 px-3 pb-3 md:flex-row md:gap-4">
       <ul
-        class="w-[19rem] shrink-0 space-y-1 overflow-y-auto pr-1"
+        class="max-h-56 w-full shrink-0 space-y-1 overflow-y-auto pr-1 md:max-h-none md:w-[19rem]"
         @pointerenter="congelar"
         @pointerleave="descongelar"
       >
@@ -174,7 +175,9 @@ function colorRepartidor(viaje: ViajeEnTurno): string {
         </li>
       </ul>
 
-      <div class="min-w-0 flex-1 border-l border-slate-100 pl-4">
+      <div
+        class="min-w-0 flex-1 border-t border-slate-100 pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0"
+      >
         <FichaViaje
           v-if="actual"
           :key="actual.id_pedido"

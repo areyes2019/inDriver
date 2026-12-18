@@ -251,15 +251,6 @@ const usuarioBarra = computed<UsuarioBarra | null>(() => {
 
 const nombreFlotilla = computed(() => auth.usuario?.flotilla?.nombre ?? slug.value)
 
-// Medidas de la barra y del riel (spec tenant/047, sección 6). Los paneles del Panel las leen para
-// colocarse debajo de la barra y junto al riel. `--riel-ocupado` se conserva con el nombre de la
-// spec 032: ahora el riel va pegado al borde, sin margen.
-const variablesRiel = {
-  '--alto-barra': '3.75rem',
-  '--riel-ancho': '4.5rem',
-  '--riel-ocupado': 'var(--riel-ancho)',
-}
-
 // spec tenant/047, D-37: fuera del Panel el chat flota a la derecha y arranca cerrado.
 const estadoChat = ref<EstadoChat>('cerrado')
 
@@ -304,7 +295,8 @@ function onClickConfiguracion() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-black/[0.03]" :style="variablesRiel">
+  <!-- Medidas de la barra y del riel: clase `layout-tenant` en main.css (spec 047, secciones 6 y 9) -->
+  <div class="layout-tenant min-h-screen bg-black/[0.03]">
     <!--
       Modo espectador de ADMIN_CENTRAL: aviso fijo abajo al centro, sin mover el layout del Panel.
     -->
@@ -346,7 +338,8 @@ function onClickConfiguracion() {
           :flotilla="nombreFlotilla"
         />
         <!-- El saldo solo lo trae el store del Panel (spec 047, D-05). -->
-        <SaldoViajesTenant v-if="enPanel" />
+        <!-- En el teléfono la barra no lleva textos (spec 047, sección 9). -->
+        <div v-if="enPanel" class="hidden md:block"><SaldoViajesTenant /></div>
       </template>
     </UiBarraSuperior>
     <!-- Menú lateral de solo íconos: tenant/032-menu-lateral.md (v1.3), tenant/047 (parte 2) -->
@@ -361,10 +354,10 @@ function onClickConfiguracion() {
       v-model:estado="estadoChat"
       modo="flotante"
     />
-    <main v-if="anchoCompleto" class="pt-(--alto-barra)">
+    <main v-if="anchoCompleto" class="pb-(--abajo-ocupado) pt-(--alto-barra)">
       <slot />
     </main>
-    <main v-else class="pl-(--riel-ocupado) pt-(--alto-barra)">
+    <main v-else class="pb-(--abajo-ocupado) pl-(--riel-ocupado) pt-(--alto-barra)">
       <div class="mx-auto max-w-screen-xl p-4 md:p-8">
         <slot />
       </div>

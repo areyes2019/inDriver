@@ -69,3 +69,23 @@
     transition: none;
   }
 }
+
+/*
+ * spec tenant/047, sección 9 (Fase 6): medidas de la barra y del riel. En computadora y tableta el
+ * riel va a la izquierda (`--riel-ocupado`); en un teléfono pasa a una barra de íconos abajo y lo
+ * que ocupa es alto (`--abajo-ocupado`). Las pantallas solo leen estas dos variables.
+ */
+.layout-tenant {
+  --alto-barra: 3.75rem;
+  --riel-ancho: 4.5rem;
+  --riel-abajo: 3.75rem;
+  --riel-ocupado: 0px;
+  --abajo-ocupado: var(--riel-abajo);
+}
+
+@media (min-width: 48rem) {
+  .layout-tenant {
+    --riel-ocupado: var(--riel-ancho);
+    --abajo-ocupado: 0px;
+  }
+}

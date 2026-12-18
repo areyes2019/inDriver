@@ -261,6 +261,11 @@ centro, el **chat "WhatsApp IA"** a la derecha y **Viajes tomados** abajo.
   los hitos en vertical).
 - El chat ocupa toda la pantalla, con flecha para regresar a la lista.
 - En tableta el riel queda como en computadora.
+- *Precisión de la Fase 6 (2026-12-18):* el corte es a los 768 px (por debajo, teléfono). En el
+  teléfono el chat y la Flotilla arrancan cerrados, también en el Panel: abiertos taparían la
+  pantalla. El chat minimizado no deja encabezado flotante; lo sustituye el ícono de WhatsApp de la
+  barra con su globo. No hay botón de agrandar. El saldo de viajes y el nombre de la flotilla se
+  esconden de la barra; el punto del modo se queda. El mapa mide el 60 % del alto de la pantalla.
 
 ## 10. Componentes
 

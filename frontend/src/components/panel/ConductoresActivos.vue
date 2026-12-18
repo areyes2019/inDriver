@@ -133,8 +133,11 @@ function onTransitionEnd(event: TransitionEvent) {
 
 <template>
   <aside
-    class="panel-deslizante absolute bottom-0 right-0 z-20 flex w-[min(20rem,45%)] flex-col bg-white shadow-xl transition-transform duration-[400ms] ease-in-out"
-    :class="[abierto ? 'translate-x-0' : 'translate-x-full', despejarArriba ? 'top-14' : 'top-0']"
+    class="panel-deslizante absolute bottom-0 right-0 z-20 flex w-[min(20rem,85%)] md:w-[min(20rem,45%)] flex-col bg-white shadow-xl transition-transform duration-[400ms] ease-in-out"
+    :class="[
+      abierto ? 'translate-x-0' : 'translate-x-full',
+      despejarArriba ? 'top-0 md:top-14' : 'top-0',
+    ]"
     aria-label="Flotilla"
     data-tapa-mapa="derecha"
     @transitionend="onTransitionEnd"

@@ -102,7 +102,8 @@ onBeforeUnmount(() => {
       @click="alternarMenu"
     >
       <span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full" :class="colorPunto" />
-      <span class="max-w-[16rem] truncate">Flotilla: {{ flotilla }}</span>
+      <!-- spec 047, sección 9: en el teléfono la barra deja solo el punto. -->
+      <span class="hidden max-w-[16rem] truncate md:inline">Flotilla: {{ flotilla }}</span>
       <span class="hidden text-white/70 lg:inline">· {{ etiqueta }}</span>
       <Icon icon="tabler:chevron-down" width="16" height="16" aria-hidden="true" />
     </button>
@@ -111,7 +112,7 @@ onBeforeUnmount(() => {
       v-if="abierto"
       role="dialog"
       aria-label="Modo automático"
-      class="absolute left-0 top-full z-[55] mt-2 flex max-h-[70vh] w-[28rem] max-w-[calc(100vw-2rem)] flex-col rounded-2xl bg-white p-5 text-left shadow-xl shadow-black/20"
+      class="absolute left-0 top-full z-[55] mt-2 flex max-h-[70vh] w-[28rem] max-w-[calc(100vw-2rem)] max-md:fixed max-md:inset-x-3 max-md:top-[calc(var(--alto-barra)+0.25rem)] max-md:mt-0 max-md:w-auto max-md:max-w-none flex-col rounded-2xl bg-white p-5 text-left shadow-xl shadow-black/20"
     >
       <div class="flex items-start justify-between gap-4">
         <div>
