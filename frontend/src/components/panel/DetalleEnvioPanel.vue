@@ -321,16 +321,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           </div>
         </section>
 
-        <!-- spec tenant/047 por la 031 v1.9: indicaciones, quién entrega y notas. -->
-        <section
-          v-if="
-            viaje.contacto_recogida_nombre ||
-            viaje.referencias_recogida ||
-            viaje.referencias_entrega ||
-            viaje.notas?.length
-          "
-          class="border-t border-default px-5 py-4"
-        >
+        <!-- spec tenant/047 por la 031 v1.9 y v1.1: indicaciones, notas y mensajes al repartidor. -->
+        <section class="border-t border-default px-5 py-4 empty:hidden">
           <IndicacionesViaje :viaje="viaje" />
         </section>
 

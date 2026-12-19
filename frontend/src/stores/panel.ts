@@ -33,7 +33,7 @@ export type EstadoPedido =
   | 'CANCELADO'
   | 'INCIDENCIA'
 
-const ESTADOS_FINALES: EstadoPedido[] = ['ENTREGADO', 'CANCELADO', 'INCIDENCIA', 'DEVUELTO']
+export const ESTADOS_FINALES: EstadoPedido[] = ['ENTREGADO', 'CANCELADO', 'INCIDENCIA', 'DEVUELTO']
 
 export interface ViajeEnTurno {
   id_pedido: number
@@ -87,11 +87,19 @@ export interface ViajeEnTurno {
 }
 
 export interface NotaPedido {
-  id_nota?: number
+  id_nota?: number | null
   texto: string
-  origen: 'CLIENTE' | 'DESPACHADOR'
+  /** spec 047 v1.1, sección 14: también lo que escribe despacho y lo que contesta el repartidor. */
+  origen: 'CLIENTE' | 'DESPACHADOR' | 'REPARTIDOR'
+  /** Quién escribió en el Panel ("Laura Torres"); solo en las de despacho. */
+  nombre_usuario?: string | null
   visto_en?: string | null
   created_at: string | null
+}
+
+/** spec 047 v1.1, RN-MD-05: lo que marca el viaje en la lista hasta que se abre su ficha. */
+export function notaMarcaElViaje(origen: NotaPedido['origen']): boolean {
+  return origen === 'CLIENTE' || origen === 'REPARTIDOR'
 }
 
 export type EstadoConHito =
@@ -899,22 +907,32 @@ export const usePanelStore = defineStore('panel', () => {
     'pedido.nota': (
       payload: EventoBase & {
         id_pedido: number
+        id_nota?: number | null
         texto: string
         origen: NotaPedido['origen']
+        nombre_usuario?: string | null
         created_at: string | null
       },
     ) => {
       if (ignorar(payload)) return
       const viaje = viajeConocido(payload.id_pedido)
       if (!viaje) return
+      // Quien la escribió en este Panel ya la agregó con la respuesta del servidor.
+      if (payload.id_nota && viaje.notas?.some((n) => n.id_nota === payload.id_nota)) return
 
       viajes.value.set(payload.id_pedido, {
         ...viaje,
         notas: [
           ...(viaje.notas ?? []),
-          { texto: payload.texto, origen: payload.origen, created_at: payload.created_at },
+          {
+            id_nota: payload.id_nota ?? null,
+            texto: payload.texto,
+            origen: payload.origen,
+            nombre_usuario: payload.nombre_usuario ?? null,
+            created_at: payload.created_at,
+          },
         ],
-        notas_sin_ver: (viaje.notas_sin_ver ?? 0) + (payload.origen === 'CLIENTE' ? 1 : 0),
+        notas_sin_ver: (viaje.notas_sin_ver ?? 0) + (notaMarcaElViaje(payload.origen) ? 1 : 0),
       })
       resaltar(`viaje:${payload.id_pedido}`)
     },
@@ -958,6 +976,18 @@ export const usePanelStore = defineStore('panel', () => {
     }
   }
 
+  /**
+   * spec 047 v1.1, RN-MD-01: el despachador le escribe al repartidor. La nota se agrega con la
+   * respuesta del servidor; el evento `pedido.nota` que llega después se descarta por su id.
+   */
+  async function escribirAlRepartidor(idPedido: number, texto: string) {
+    const { data } = await http.post<NotaPedido>(`/t/${slug}/pedidos/${idPedido}/notas`, { texto })
+    const viaje = viajes.value.get(idPedido)
+    if (!viaje || viaje.notas?.some((n) => n.id_nota === data.id_nota)) return
+
+    viajes.value.set(idPedido, { ...viaje, notas: [...(viaje.notas ?? []), data] })
+  }
+
   return {
     viajes,
     conductores,
@@ -981,5 +1011,6 @@ export const usePanelStore = defineStore('panel', () => {
     detener,
     sincronizar,
     verNotas,
+    escribirAlRepartidor,
   }
 })
