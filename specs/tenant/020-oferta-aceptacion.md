@@ -116,6 +116,21 @@ COURIER_NOT_AVAILABLE	409	Está fuera de línea o ya tiene envío activo
 - Desde la 1.6 (spec tenant/041, D-49): el push sale en el canal "Ofertas de viaje" (flota, suena, se ve con la pantalla bloqueada), dice "Nuevo viaje" con el pago y la distancia a la recogida, nunca llega después de los 45 s y hay uno solo a la vez (SPEC-018, RN-04b). Al tocarlo, la app abre Inicio con esa oferta primero en la ficha si sigue vigente; si ya expiró o la ganó otro, abre sin error con la siguiente oferta o sin ficha. Al abrir la app se quitan los avisos de ofertas que queden en la barra. Con la app en pantalla el aviso no se muestra: avisa la ficha.
 - Un repartidor del tenant A recibe 404 al aceptar un envío del tenant B.
 
+# Versión 2026-12-18 (b): mensajes de despacho en el viaje activo
+
+Por la spec 047 versión 1.1, sección 14.
+
+- **RN-MD-10.** El viaje activo muestra los mensajes de despacho resaltados y separados de las notas del cliente, con la etiqueta "Despacho". Al llegar uno, suena el push "Mensaje de despacho" y, con la app abierta, sale un aviso en pantalla.
+- **RN-MD-11.** Debajo del último mensaje de despacho, el repartidor tiene seis respuestas de un toque: "Enterado 👍", "Voy para allá", "Ya llegué", "No contesta el cliente", "No encuentro la dirección" y "Voy tarde por tráfico". También puede escribir un texto libre de hasta 300 caracteres.
+- **RN-MD-12.** Las respuestas se guardan en `pedido_notas` con origen `REPARTIDOR`, solo en su viaje activo, y llegan al Panel en tiempo real. Un repartidor no puede escribir en un envío que no lleva.
+- **RN-MD-13.** La app 1.7.1 y anteriores muestran todas las notas bajo "Notas del cliente". Para que un mensaje de despacho no salga mal etiquetado, a esas versiones el servidor les manda su texto con el prefijo "Despacho: ". Con la 1.7.2 (versionCode 13) va sin prefijo, con su etiqueta.
+
+## Criterios de aceptación (versión 2026-12-18 b)
+
+1. Un repartidor con la 1.7.2 ve el mensaje de despacho con su etiqueta y contesta "Enterado 👍" de un toque.
+2. Un repartidor con la 1.7.1 ve "Despacho: …" en sus notas.
+3. Un texto de más de 300 caracteres, o una respuesta en un envío que no es suyo, se rechaza.
+
 # Cambios por la spec 031 versión 1.9 (2026-12-18)
 
 - La oferta (`NEW_DELIVERY_AVAILABLE` y su push) agrega solo `trae_indicaciones` (sí o no). No lleva el texto de las indicaciones ni el teléfono de quien entrega, para respetar que la oferta no trae datos del cliente.

@@ -16,6 +16,26 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class PedidoResource extends JsonResource
 {
+    /** spec 047 v1.1, RN-MD-05: lo que marca el viaje en la lista hasta que se abre su ficha. */
+    public const ORIGENES_QUE_MARCAN = [PedidoNota::CLIENTE, PedidoNota::REPARTIDOR];
+
+    /**
+     * Una nota tal como la pinta el Panel (spec 047 v1.1, RN-MD-04).
+     *
+     * @return array{id_nota: int, texto: string, origen: string, nombre_usuario: string|null, visto_en: string|null, created_at: string|null}
+     */
+    public static function nota(PedidoNota $nota): array
+    {
+        return [
+            'id_nota' => $nota->id_nota,
+            'texto' => $nota->texto,
+            'origen' => $nota->origen,
+            'nombre_usuario' => $nota->nombreDeQuienEscribio(),
+            'visto_en' => $nota->visto_en?->toIso8601String(),
+            'created_at' => $nota->created_at?->toIso8601String(),
+        ];
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -48,15 +68,9 @@ class PedidoResource extends JsonResource
             'referencias_entrega' => $this->referencias_entrega,
             'contacto_recogida_nombre' => $this->contacto_recogida_nombre,
             'contacto_recogida_telefono' => $this->contacto_recogida_telefono,
-            'notas' => $this->whenLoaded('notas', fn () => $this->notas->map(fn ($nota) => [
-                'id_nota' => $nota->id_nota,
-                'texto' => $nota->texto,
-                'origen' => $nota->origen,
-                'visto_en' => $nota->visto_en?->toIso8601String(),
-                'created_at' => $nota->created_at?->toIso8601String(),
-            ])->values()),
+            'notas' => $this->whenLoaded('notas', fn () => $this->notas->map(fn (PedidoNota $nota) => self::nota($nota))->values()),
             'notas_sin_ver' => $this->whenLoaded('notas', fn () => $this->notas
-                ->where('origen', PedidoNota::CLIENTE)
+                ->whereIn('origen', self::ORIGENES_QUE_MARCAN)
                 ->whereNull('visto_en')
                 ->count()),
             'fecha_servicio' => $this->fecha_servicio?->toDateString(),

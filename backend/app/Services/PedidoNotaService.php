@@ -27,7 +27,16 @@ class PedidoNotaService
             // RN-127: el push solo tiene sentido mientras el repartidor lleva el envío.
             $conductor = in_array($pedido->estado, PedidoEstadoService::ESTADOS_FINALES, true) ? null : $pedido->id_conductor;
 
-            NotaPedidoAgregada::dispatch($pedido->id_pedido, $slug, $conductor, (string) $pedido->numero_pedido, $nota->texto, $origen);
+            NotaPedidoAgregada::dispatch(
+                $pedido->id_pedido,
+                $slug,
+                $conductor,
+                (string) $pedido->numero_pedido,
+                $nota->texto,
+                $origen,
+                $nota->id_nota,
+                $nota->nombreDeQuienEscribio(),
+            );
         }
 
         return $nota;

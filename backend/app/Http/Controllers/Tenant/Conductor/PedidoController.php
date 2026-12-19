@@ -11,11 +11,13 @@ use App\Models\Tenant\Auditoria;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoEstado;
+use App\Models\Tenant\PedidoNota;
 use App\Models\Tenant\PedidoOferta;
 use App\Services\CambioEnvioService;
 use App\Services\ModificacionRuta\ModificacionRutaService;
 use App\Services\OfertaPedidoService;
 use App\Services\PedidoEstadoService;
+use App\Services\PedidoNotaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -281,6 +283,30 @@ class PedidoController extends Controller
         $this->modificaciones->confirmarPorRepartidor($pedido);
 
         return response()->json(status: 204);
+    }
+
+    /**
+     * spec tenant/020, versión 2026-12-18 (b), RN-MD-11 y RN-MD-12: el repartidor contesta a
+     * despacho con una respuesta de un toque o un texto corto, solo en su viaje activo.
+     */
+    public function responderNota(Request $request, Pedido $pedido, PedidoNotaService $notas): JsonResponse
+    {
+        $this->verificarPropiedad($pedido, $this->conductorActual($request));
+
+        if (in_array($pedido->estado, PedidoEstadoService::ESTADOS_FINALES, true)) {
+            abort(409, 'Este envío ya terminó.');
+        }
+
+        $datos = $request->validate([
+            'texto' => ['required', 'string', 'max:'.PedidoNota::MAX_TEXTO_REPARTIDOR],
+        ], [
+            'texto.required' => 'Escribe la respuesta.',
+            'texto.max' => 'La respuesta no puede pasar de '.PedidoNota::MAX_TEXTO_REPARTIDOR.' caracteres.',
+        ]);
+
+        $notas->agregar($pedido, $datos['texto'], PedidoNota::REPARTIDOR);
+
+        return response()->json(new PedidoResource($pedido->fresh()), 201);
     }
 
     private function conductorActual(Request $request): Conductor

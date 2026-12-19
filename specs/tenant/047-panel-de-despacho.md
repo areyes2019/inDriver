@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-047 |
 | Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
-| Versión | 1.0 |
+| Versión | 1.1 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14) |
 | Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
 | Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
 | Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
@@ -383,6 +383,32 @@ staging).
 
 - La ficha del viaje (Viajes en turno y Viajes tomados) muestra, debajo de cada punto, sus **Indicaciones** y, en la recogida, quién entrega (nombre y teléfono). Abajo, las **Notas** del pedido con su hora y origen (cliente o despachador), en tiempo real por el canal `tenant.{slug}.panel`.
 - Un pedido con una nota del cliente que nadie ha visto se marca en la lista de viajes hasta que se abre su ficha.
+
+## 14. Mensajes del despachador al repartidor (versión 1.1, 2026-12-18)
+
+El despachador le escribe al repartidor de un envío desde la ficha del viaje, y el repartidor contesta desde la app. Va por la app y no por WhatsApp (decisión del dueño del 2026-12-18): no cuesta por mensaje, no tiene ventana de 24 horas y queda ligado al envío. El cliente nunca ve estos mensajes.
+
+### Decisiones
+
+| # | Decisión |
+|---|---|
+| D-49 | El canal es la app del repartidor. Se descartó escribirle por el WhatsApp del bot: necesitaba plantillas con costo fuera de la ventana de 24 horas y mezclaba repartidores con clientes en la bandeja. |
+| D-50 | El repartidor contesta con respuestas de un toque y también con texto libre (decisión del dueño). |
+
+### Reglas
+
+- **RN-MD-01.** La ficha del viaje (Viajes en turno y Viajes tomados) tiene al final una caja "Escribir al repartidor" de hasta 500 caracteres. Enter envía y Shift+Enter hace salto de línea. El espectador no la ve.
+- **RN-MD-02.** Solo se escribe con el envío vivo. Sin repartidor todavía, el mensaje queda en el envío y lo ve quien lo tome. En un envío terminado o cancelado la caja no aparece y el servidor lo rechaza.
+- **RN-MD-03.** El mensaje se guarda en `pedido_notas` con origen `DESPACHADOR` y el usuario que lo escribió (spec 006, RN-IN-03). Si el envío tiene repartidor, le llega con push "Mensaje de despacho".
+- **RN-MD-04.** La ficha muestra todas las notas del envío en orden, como conversación, con su hora y quién la escribió: "Cliente", "Despacho · {nombre}" o "Repartidor".
+- **RN-MD-05.** Una respuesta del repartidor marca el viaje con 📝 en las listas, igual que una nota del cliente (sección "Cambios por la spec 031 versión 1.9"), hasta que alguien abre su ficha.
+
+### Criterios de aceptación
+
+1. El despachador escribe en la ficha de un viaje en camino; el repartidor recibe el push "Mensaje de despacho" y lo ve en el viaje.
+2. En un envío entregado la caja no aparece, y una petición directa al servidor se rechaza.
+3. La respuesta "Voy para allá" del repartidor aparece en la ficha en tiempo real como "Repartidor" y marca el viaje en la lista.
+4. El cliente no recibe nada por WhatsApp.
 
 ## 13. Pendientes
 

@@ -260,6 +260,8 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
             Route::get('/pedidos/{pedido}/recorrido', [PedidoController::class, 'recorrido']);
             // spec tenant/047 por la 031 v1.9: las notas del cliente quedan vistas al abrir la ficha.
             Route::post('/pedidos/{pedido}/notas/vistas', [PedidoController::class, 'verNotas']);
+            // spec tenant/047 v1.1, RN-MD-01: el despachador le escribe al repartidor del envío.
+            Route::post('/pedidos/{pedido}/notas', [PedidoController::class, 'escribirNota']);
 
             // spec tenant/046: modificar la ruta con autorización del cliente y sus pendientes.
             Route::get('/pedidos/{pedido}/modificaciones', [ModificacionRutaController::class, 'index']);
@@ -349,6 +351,8 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
         Route::post('/pedidos/{pedido}/estado', [ConductorPedidoController::class, 'cambiarEstado']);
         Route::post('/pedidos/{pedido}/cancelar', [ConductorPedidoController::class, 'cancelar']);
         Route::post('/pedidos/{pedido}/notificado', [ConductorPedidoController::class, 'notificado']);
+        // spec tenant/020, versión 2026-12-18 (b), RN-MD-12: el repartidor contesta a despacho.
+        Route::post('/pedidos/{pedido}/notas', [ConductorPedidoController::class, 'responderNota']);
 
         // spec tenant/041, §11.4: la app pregunta antes de pedir cada ruta del mapa integrado.
         Route::post('/navegacion/solicitudes', [ConductorNavegacionController::class, 'solicitar']);

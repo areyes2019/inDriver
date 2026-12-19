@@ -18,6 +18,7 @@ use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorDispositivo;
 use App\Models\Tenant\ConductorEstado;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoNota;
 use App\Services\FcmSender;
 use App\Services\RutaService;
 
@@ -61,8 +62,8 @@ class EnviarPushSiEsCritico
         // instrucciones" y los ajustes a favor del repartidor.
         if (($event instanceof ModificacionRutaActualizada && ($event->aviso === null || $event->idConductor === null))
             || ($event instanceof PendienteCambioRutaActualizado && ($event->tipo !== 'AJUSTE_REPARTIDOR' || $event->idConductor === null))
-            // spec tenant/031 v1.9, RN-127: la nota solo va al repartidor que lleva el envío.
-            || ($event instanceof NotaPedidoAgregada && $event->idConductor === null)) {
+            // spec 031 v1.9, RN-127: la nota solo va al repartidor que lleva el envío, y nunca la suya propia.
+            || ($event instanceof NotaPedidoAgregada && ($event->idConductor === null || $event->origen === PedidoNota::REPARTIDOR))) {
             return;
         }
 
@@ -119,7 +120,8 @@ class EnviarPushSiEsCritico
             ],
             $event instanceof NotaPedidoAgregada => [
                 [$event->idConductor],
-                "Nota nueva de tu envío {$event->numeroPedido}",
+                // spec 020, versión 2026-12-18 (b), RN-MD-10: lo del despachador se distingue del cliente.
+                $event->origen === PedidoNota::DESPACHADOR ? 'Mensaje de despacho' : "Nota nueva de tu envío {$event->numeroPedido}",
                 mb_substr($event->texto, 0, 150),
                 ['event_id' => $event->eventId, 'tipo' => 'pedido.nota', 'id_pedido' => (string) $event->idPedido],
             ],

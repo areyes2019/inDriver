@@ -29,6 +29,8 @@ class NotaPedidoAgregada implements ShouldBroadcastNow
         public readonly string $numeroPedido,
         public readonly string $texto,
         public readonly string $origen,
+        public readonly ?int $idNota = null,
+        public readonly ?string $nombreUsuario = null,
     ) {
         $this->eventId = (string) Str::uuid();
     }
@@ -56,11 +58,13 @@ class NotaPedidoAgregada implements ShouldBroadcastNow
     {
         return [
             'id_pedido' => $this->idPedido,
+            'id_nota' => $this->idNota,
             'id_conductor' => $this->idConductor,
             'numero_pedido' => $this->numeroPedido,
             'texto' => $this->texto,
             'created_at' => now()->toIso8601String(),
             'origen' => $this->origen,
+            'nombre_usuario' => $this->nombreUsuario,
             'event_id' => $this->eventId,
         ];
     }

@@ -17,6 +17,7 @@ use App\Services\CotizacionPedidoService;
 use App\Services\CreacionPedidoService;
 use App\Services\ModificacionRuta\ModificacionRechazada;
 use App\Services\PedidoEstadoService;
+use App\Services\PedidoNotaService;
 use App\Services\RutaService;
 use App\Services\SelloCalculoPanel;
 use App\Services\TarifaService;
@@ -86,7 +87,7 @@ class PedidoController extends Controller
     public function enTurno(): AnonymousResourceCollection
     {
         $pedidos = Pedido::query()
-            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente', 'estados', 'notas'])
+            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente', 'estados', 'notas.usuario'])
             ->where(fn ($consulta) => $consulta
                 ->whereIn('estado', PedidoEstadoService::ESTADOS_EN_TURNO)
                 // spec tenant/047, RN-07: los que terminaron hoy (hora de la Ciudad de México) y
@@ -155,20 +156,45 @@ class PedidoController extends Controller
 
     public function show(Pedido $pedido): JsonResponse
     {
-        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente', 'notas']);
+        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente', 'notas.usuario']);
 
         return response()->json(new PedidoResource($pedido));
     }
 
     /**
-     * spec tenant/047 por la 031 v1.9: al abrir la ficha, las notas del cliente quedan vistas y el
-     * pedido deja de marcarse en la lista.
+     * spec tenant/047 por la 031 v1.9 y v1.1 (RN-MD-05): al abrir la ficha, las notas del cliente y
+     * las respuestas del repartidor quedan vistas y el pedido deja de marcarse en la lista.
      */
     public function verNotas(Pedido $pedido): JsonResponse
     {
-        $pedido->notas()->where('origen', PedidoNota::CLIENTE)->whereNull('visto_en')->update(['visto_en' => now()]);
+        $pedido->notas()
+            ->whereIn('origen', PedidoResource::ORIGENES_QUE_MARCAN)
+            ->whereNull('visto_en')
+            ->update(['visto_en' => now()]);
 
         return response()->json(['notas_sin_ver' => 0]);
+    }
+
+    /**
+     * spec tenant/047 v1.1, RN-MD-01 a RN-MD-03: el despachador le escribe al repartidor del envío.
+     * Solo con el envío vivo; sin repartidor todavía, lo ve quien lo tome.
+     */
+    public function escribirNota(Request $request, Pedido $pedido, PedidoNotaService $notas): JsonResponse
+    {
+        $datos = $request->validate([
+            'texto' => ['required', 'string', 'max:'.PedidoNota::MAX_TEXTO],
+        ], [
+            'texto.required' => 'Escribe el mensaje.',
+            'texto.max' => 'El mensaje no puede pasar de '.PedidoNota::MAX_TEXTO.' caracteres.',
+        ]);
+
+        if (in_array($pedido->estado, PedidoEstadoService::ESTADOS_FINALES, true)) {
+            throw ValidationException::withMessages(['texto' => 'El envío ya terminó; ya no se le puede escribir al repartidor.']);
+        }
+
+        $nota = $notas->agregar($pedido, $datos['texto'], PedidoNota::DESPACHADOR, $request->user('usuario')->id_usuario);
+
+        return response()->json(PedidoResource::nota($nota->load('usuario')), 201);
     }
 
     public function store(Request $request): JsonResponse
