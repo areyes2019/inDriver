@@ -74,17 +74,7 @@ function etiquetaWhatsapp(): string {
     class="fixed inset-x-0 top-0 z-[45] flex h-(--alto-barra) items-center gap-3 bg-sidebar px-4 text-white shadow-md"
   >
     <div class="flex shrink-0 items-center gap-2">
-      <img
-        src="/landing/logo-motopanda-96.webp"
-        alt=""
-        width="36"
-        height="36"
-        class="h-9 w-9 rounded-full"
-      />
-      <span class="hidden font-heading text-[15px] font-extrabold leading-[1.05] sm:block">
-        <span class="block text-yellow-300">Moto</span>
-        <span class="block">Panda</span>
-      </span>
+      <img src="/landing/logo-vlyyt.svg" alt="" width="84" height="33" class="h-8 w-auto" />
     </div>
 
     <span class="mx-2 hidden h-8 w-px bg-white/25 md:block" aria-hidden="true" />
