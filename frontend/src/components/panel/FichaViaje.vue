@@ -9,12 +9,14 @@ import { faseDe } from '@/lib/estadosPedido'
 import { precioDe, quienEnvia } from '@/lib/textoViaje'
 import { colorDeEstado, destinoDelEta } from '@/lib/viajesTomados'
 import HitosViaje from '@/components/panel/HitosViaje.vue'
-import IndicacionesViaje from '@/components/panel/IndicacionesViaje.vue'
 
 /**
  * Ficha del viaje seleccionado en Viajes tomados (spec tenant/047, D-34 a D-36): folio, estado,
  * repartidor con su celular, de dónde a dónde, precio, ETA y los hitos. Lee el viaje del store, así
  * que avanza sola con cada evento.
+ *
+ * spec 047 v1.3 (D-51 a D-53): las indicaciones y la conversación van solo en "Ver detalle"; el
+ * botón muestra 📝 N mientras haya notas sin ver.
  */
 const props = defineProps<{ viaje: ViajeEnTurno }>()
 
@@ -133,6 +135,12 @@ const celular = computed(() => {
         @click="emit('verDetalle', viaje)"
       >
         Ver detalle
+        <span
+          v-if="viaje.notas_sin_ver"
+          class="rounded-full bg-amber-100 px-1.5 text-[11px] font-bold text-amber-800"
+          :aria-label="`${viaje.notas_sin_ver} notas sin ver`"
+          >📝 {{ viaje.notas_sin_ver }}</span
+        >
         <Icon icon="tabler:chevron-right" width="14" height="14" aria-hidden="true" />
       </button>
     </header>
@@ -176,8 +184,6 @@ const celular = computed(() => {
         </p>
       </div>
     </div>
-
-    <IndicacionesViaje :viaje="viaje" />
 
     <HitosViaje :estado="viaje.estado" :hitos="viaje.hitos" />
   </article>

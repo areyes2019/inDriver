@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-047 |
 | Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
-| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) |
+| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) |
 | Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
 | Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
 | Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
@@ -421,6 +421,32 @@ En la prueba del dueño, el repartidor navegando solo veía el aviso: la convers
 - Cuando el texto del audio está listo, la conversación se actualiza en las pantallas abiertas, igual que cuando termina de bajar una imagen.
 - En la lista de conversaciones, un audio aparece como "🎤" seguido de su texto, o "🎤 Audio".
 - Configuración → WhatsApp suma el interruptor "Entender los audios de los clientes", debajo del aviso a quien recibe (spec 031, RN-149).
+
+## Versión 1.3 (2026-12-19): indicaciones y conversación solo en el Detalle
+
+Decisión del dueño del 2026-12-19: la ficha de Viajes tomados quedaba larga con las indicaciones y la conversación. Ahora esa parte se ve **solo en la ventana "Ver detalle"** (spec 008, Detalle del envío), que ya la mostraba.
+
+### Decisiones
+
+| # | Decisión |
+|---|---|
+| D-51 | La ficha del viaje (D-34) ya no muestra "Al recoger", "Al entregar" ni "Notas y mensajes". Se queda con el encabezado (folio, estado, repartidor, celular y "Ver detalle"), la fila de origen, destino, precio y ETA, y los Hitos del viaje. |
+| D-52 | Las indicaciones de cada punto, quién entrega, la conversación y la caja "Escribir al repartidor" van solo en el Detalle del envío. |
+| D-53 | Si el envío tiene notas sin ver, el botón "Ver detalle" de la ficha muestra **📝 N**, igual que la lista. |
+
+### Reglas que cambian
+
+- **Cambios por la spec 031 v1.9:** lo que decía "la ficha del viaje" se lee como "el Detalle del envío". El 📝 de las listas se quita **al abrir el Detalle**, ya no al seleccionar el viaje.
+- **RN-MD-01 y RN-MD-04:** la caja "Escribir al repartidor" y la conversación están en el Detalle del envío, no en la ficha.
+- **RN-MD-05:** la marca 📝 se queda hasta que alguien abre el Detalle de ese envío.
+- **RN-MD-06 (nueva).** Mientras el envío tenga notas sin ver, el botón "Ver detalle" de la ficha muestra 📝 con el número. Se quita al abrir el Detalle.
+
+### Criterios de aceptación
+
+1. Al seleccionar un viaje en Viajes tomados, la ficha no muestra indicaciones ni notas, y el 📝 de la lista sigue ahí.
+2. Al abrir "Ver detalle" se ven las indicaciones, quién entrega y la conversación, y se puede escribir al repartidor. El 📝 desaparece de la lista y del botón.
+3. Una respuesta nueva del repartidor con la ficha seleccionada hace aparecer 📝 1 en "Ver detalle" en tiempo real.
+4. Los criterios 1 y 3 de la sección 14 se cumplen desde el Detalle del envío.
 
 ## 13. Pendientes
 
