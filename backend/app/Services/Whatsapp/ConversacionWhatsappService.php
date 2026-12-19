@@ -1722,7 +1722,7 @@ class ConversacionWhatsappService
 
     /**
      * RN-42, con la versión 1.9: dice el sentido con sus palabras (RN-106), las indicaciones de cada
-     * punto (RN-125) y el enlace "Ver en el mapa" (RN-122).
+     * punto (RN-125). Sin el enlace "Ver en el mapa" desde la versión 1.12 (RN-159).
      *
      * @param  Promocion|null  $promocion  spec tenant/044, §7: el envío va gratis con ella.
      */
@@ -1795,10 +1795,6 @@ class ConversacionWhatsappService
             }
         }
 
-        // RN-122: la ruta de recogida a entrega, sin costo de API.
-        $lineas[] = '';
-        $lineas[] = '🗺️ Ver en el mapa: '.$this->enlaceDelMapa($solicitud);
-
         // RN-50: confirmar con este aviso a la vista es dar el permiso.
         if ($conAvisos) {
             $lineas[] = '';
@@ -1809,13 +1805,6 @@ class ConversacionWhatsappService
         $lineas[] = $this->frases->decir('resumen_pregunta');
 
         return implode("\n", $lineas);
-    }
-
-    /** RN-122: Google Maps con la ruta de la recogida a la entrega. */
-    private function enlaceDelMapa(WhatsappSolicitud $solicitud): string
-    {
-        return 'https://www.google.com/maps/dir/?api=1&origin='.$solicitud->recogida_lat.','.$solicitud->recogida_lng
-            .'&destination='.$solicitud->entrega_lat.','.$solicitud->entrega_lng;
     }
 
     private function atenderBoton(string $boton, ?WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot

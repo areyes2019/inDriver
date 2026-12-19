@@ -1505,7 +1505,9 @@ it('el botón Recibir pregunta de uno en uno y el pedido sale con quien entrega 
         ->and($resumen->texto)->toContain('Te traemos: Una pintura')
         ->toContain('👤 Entrega: Sayer')
         ->toContain('📝 Al recoger: A nombre de Francisco, ya está pagado')
-        ->toContain('🗺️ Ver en el mapa: https://www.google.com/maps/dir/?api=1&origin=20.54,-100.82&destination=20.53,-100.81');
+        // spec 031 v1.12, RN-159: el resumen ya no trae el enlace del mapa.
+        ->not->toContain('Ver en el mapa')
+        ->not->toContain('google.com/maps');
 
     pulsa($this->conversacion, 'confirmar');
     $pedido = Pedido::withoutGlobalScopes()->sole();
