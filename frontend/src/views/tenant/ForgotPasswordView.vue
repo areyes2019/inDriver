@@ -39,10 +39,11 @@ async function onSubmit() {
       <div class="w-full max-w-sm">
         <div class="mb-8 flex items-center gap-2">
           <img
-            src="/landing/logo-motopanda-96.webp"
-            srcset="/landing/logo-motopanda-96.webp 1x, /landing/logo-motopanda-256.webp 2x"
-            alt="Motopanda"
-            class="h-20 w-20"
+            src="/landing/logo-vlyyt-oscuro.svg"
+            alt="Logo"
+            width="152"
+            height="60"
+            class="h-15 w-auto"
           />
         </div>
 
