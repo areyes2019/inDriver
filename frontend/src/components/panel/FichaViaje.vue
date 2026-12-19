@@ -9,6 +9,7 @@ import { faseDe } from '@/lib/estadosPedido'
 import { precioDe, quienEnvia } from '@/lib/textoViaje'
 import { colorDeEstado, destinoDelEta } from '@/lib/viajesTomados'
 import HitosViaje from '@/components/panel/HitosViaje.vue'
+import IndicacionesViaje from '@/components/panel/IndicacionesViaje.vue'
 
 /**
  * Ficha del viaje seleccionado en Viajes tomados (spec tenant/047, D-34 a D-36): folio, estado,
@@ -175,6 +176,8 @@ const celular = computed(() => {
         </p>
       </div>
     </div>
+
+    <IndicacionesViaje :viaje="viaje" />
 
     <HitosViaje :estado="viaje.estado" :hitos="viaje.hitos" />
   </article>

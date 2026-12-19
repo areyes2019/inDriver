@@ -13,6 +13,7 @@ import {
 import { usePanelStore } from '@/stores/panel'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import UiConfirmDialog from '@/components/ui/UiConfirmDialog.vue'
+import IndicacionesViaje from '@/components/panel/IndicacionesViaje.vue'
 import type { ViajeEnTurno } from '@/stores/panel'
 
 const props = defineProps<{ viaje: ViajeEnTurno | null }>()
@@ -318,6 +319,19 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               {{ viaje.descripcion_paquete }}
             </span>
           </div>
+        </section>
+
+        <!-- spec tenant/047 por la 031 v1.9: indicaciones, quién entrega y notas. -->
+        <section
+          v-if="
+            viaje.contacto_recogida_nombre ||
+            viaje.referencias_recogida ||
+            viaje.referencias_entrega ||
+            viaje.notas?.length
+          "
+          class="border-t border-default px-5 py-4"
+        >
+          <IndicacionesViaje :viaje="viaje" />
         </section>
 
         <!-- En qué va el envío ahora mismo: cambia solo, sin cerrar ni recargar el panel (RN-26). -->

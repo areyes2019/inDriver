@@ -77,6 +77,9 @@ function formInicial() {
     nombre_solicitante: '',
     telefono_solicitante: '',
     descripcion_paquete: '',
+    // spec tenant/006, RN-IN-02: las indicaciones de cada punto, opcionales.
+    referencias_recogida: '',
+    referencias_entrega: '',
     lo_antes_posible: true,
     fecha_servicio: '',
     hora_desde: '',
@@ -443,6 +446,8 @@ async function agendar() {
       fecha_servicio: form.lo_antes_posible ? null : form.fecha_servicio,
       hora_desde: form.lo_antes_posible ? null : form.hora_desde,
       hora_hasta: form.lo_antes_posible ? null : form.hora_hasta,
+      referencias_recogida: form.referencias_recogida.trim() || null,
+      referencias_entrega: form.referencias_entrega.trim() || null,
       direccion_recogida: recogida.value.direccion,
       latitud_recogida: recogida.value.lat,
       longitud_recogida: recogida.value.lng,
@@ -732,6 +737,18 @@ const claseCampo =
             <span v-if="fieldErrors.direccion_recogida" class="mt-1 block text-xs text-red-600">
               {{ fieldErrors.direccion_recogida }}
             </span>
+            <textarea
+              v-model="form.referencias_recogida"
+              rows="2"
+              maxlength="500"
+              placeholder="Indicaciones (opcional): a nombre de quién está, si ya está pagado, referencias"
+              aria-label="Indicaciones al recoger"
+              :class="claseCampo"
+              class="mt-2"
+            />
+            <span v-if="fieldErrors.referencias_recogida" class="mt-1 block text-xs text-red-600">
+              {{ fieldErrors.referencias_recogida }}
+            </span>
           </div>
 
           <div>
@@ -747,6 +764,18 @@ const claseCampo =
             />
             <span v-if="fieldErrors.direccion_entrega" class="mt-1 block text-xs text-red-600">
               {{ fieldErrors.direccion_entrega }}
+            </span>
+            <textarea
+              v-model="form.referencias_entrega"
+              rows="2"
+              maxlength="500"
+              placeholder="Indicaciones (opcional): portón negro, tocar fuerte, dejar con el vigilante"
+              aria-label="Indicaciones al entregar"
+              :class="claseCampo"
+              class="mt-2"
+            />
+            <span v-if="fieldErrors.referencias_entrega" class="mt-1 block text-xs text-red-600">
+              {{ fieldErrors.referencias_entrega }}
             </span>
           </div>
 

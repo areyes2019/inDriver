@@ -39,6 +39,8 @@ interface Conversacion {
   ventana_vence_en?: string | null
   pide_persona: boolean
   pide_persona_en: string | null
+  /** spec 031 v1.9, RN-111: el cliente pidió que le llamen. */
+  pide_llamada?: boolean
   bot_pausado_hasta: string | null
   ultimo_mensaje: UltimoMensaje | null
 }
@@ -624,6 +626,7 @@ const estadoVentana = computed(() => {
             </p>
           </div>
           <UiBadge v-if="detalle.pide_persona" text="Pide persona" color="red" />
+          <UiBadge v-if="detalle.pide_llamada" text="📞 Pide llamada" color="orange" />
           <template v-if="detalle.telefono">
             <a
               v-if="esTactil"

@@ -181,6 +181,13 @@ function cuando(viaje: ViajeEnTurno): string {
                   <span class="truncate text-sm font-bold text-heading">
                     #{{ viaje.numero_pedido }}
                   </span>
+                  <!-- spec tenant/047 por la 031 v1.9: nota del cliente que nadie ha visto. -->
+                  <span
+                    v-if="viaje.notas_sin_ver"
+                    class="shrink-0 rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-800"
+                    title="Nota nueva del cliente"
+                    >📝 {{ viaje.notas_sin_ver }}</span
+                  >
                   <span
                     v-if="viaje.tarifa_nocturna"
                     class="shrink-0 text-sm"

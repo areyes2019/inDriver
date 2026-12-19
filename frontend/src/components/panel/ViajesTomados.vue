@@ -158,6 +158,13 @@ function colorRepartidor(viaje: ViajeEnTurno): string {
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-bold text-heading">
                 #{{ viaje.numero_pedido }}
+                <!-- spec tenant/047 por la 031 v1.9: nota del cliente que nadie ha visto. -->
+                <span
+                  v-if="viaje.notas_sin_ver"
+                  class="ml-1 rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-800"
+                  title="Nota nueva del cliente"
+                  >📝 {{ viaje.notas_sin_ver }}</span
+                >
               </span>
               <span class="block truncate text-xs text-body">
                 {{ viaje.conductor_nombre ?? 'Sin repartidor' }}

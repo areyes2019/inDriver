@@ -75,6 +75,23 @@ export interface ViajeEnTurno {
   version_ruta?: number
   /** La solicitud de cambio de ruta esperando respuesta, o `null` (spec tenant/046, RN-05). */
   modificacion_pendiente?: ModificacionRuta | null
+  /** spec tenant/047 por la 031 v1.9: indicaciones de cada punto y quién entrega en la recogida. */
+  referencias_recogida?: string | null
+  referencias_entrega?: string | null
+  contacto_recogida_nombre?: string | null
+  contacto_recogida_telefono?: string | null
+  /** Las notas que llegaron después de confirmar, en orden. */
+  notas?: NotaPedido[]
+  /** Notas del cliente que nadie ha visto: el viaje se marca en la lista. */
+  notas_sin_ver?: number
+}
+
+export interface NotaPedido {
+  id_nota?: number
+  texto: string
+  origen: 'CLIENTE' | 'DESPACHADOR'
+  visto_en?: string | null
+  created_at: string | null
 }
 
 export type EstadoConHito =
@@ -876,6 +893,33 @@ export const usePanelStore = defineStore('panel', () => {
     },
 
     /**
+     * spec tenant/047 por la 031 v1.9: llegó una nota a un envío. Se agrega a la ficha y, si es del
+     * cliente, el viaje queda marcado hasta que alguien abra su ficha.
+     */
+    'pedido.nota': (
+      payload: EventoBase & {
+        id_pedido: number
+        texto: string
+        origen: NotaPedido['origen']
+        created_at: string | null
+      },
+    ) => {
+      if (ignorar(payload)) return
+      const viaje = viajeConocido(payload.id_pedido)
+      if (!viaje) return
+
+      viajes.value.set(payload.id_pedido, {
+        ...viaje,
+        notas: [
+          ...(viaje.notas ?? []),
+          { texto: payload.texto, origen: payload.origen, created_at: payload.created_at },
+        ],
+        notas_sin_ver: (viaje.notas_sin_ver ?? 0) + (payload.origen === 'CLIENTE' ? 1 : 0),
+      })
+      resaltar(`viaje:${payload.id_pedido}`)
+    },
+
+    /**
      * El evento de mayor frecuencia del sistema (spec tenant/021). Mueve al conductor y nada más:
      * ni resalta la fila ni toca la lista, o el panel entero estaría destellando todo el día.
      */
@@ -896,6 +940,22 @@ export const usePanelStore = defineStore('panel', () => {
         longitud: payload.longitud,
       })
     },
+  }
+
+  /**
+   * spec tenant/047 por la 031 v1.9: al abrir la ficha, las notas del cliente quedan vistas para
+   * toda la flotilla. Se marca aquí primero para no esperar la respuesta.
+   */
+  async function verNotas(idPedido: number) {
+    const viaje = viajes.value.get(idPedido)
+    if (!viaje || !viaje.notas_sin_ver) return
+
+    viajes.value.set(idPedido, { ...viaje, notas_sin_ver: 0 })
+    try {
+      await http.post(`/t/${slug}/pedidos/${idPedido}/notas/vistas`)
+    } catch {
+      // Si falla, la siguiente sincronización vuelve a traer la marca.
+    }
   }
 
   return {
@@ -920,5 +980,6 @@ export const usePanelStore = defineStore('panel', () => {
     iniciar,
     detener,
     sincronizar,
+    verNotas,
   }
 })
