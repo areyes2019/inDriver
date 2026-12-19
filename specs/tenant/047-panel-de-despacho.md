@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-047 |
 | Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
-| Versión | 1.1 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14) |
+| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) |
 | Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
 | Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
 | Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
@@ -216,7 +216,8 @@ centro, el **chat "WhatsApp IA"** a la derecha y **Viajes tomados** abajo.
 - **RN-13.** Un archivo que Meta rechaza (tipo o tamaño) se avisa en el chat y no se pierde el texto
   escrito.
 - **RN-14.** Los archivos (enviados y recibidos) se borran a los 90 días, igual que los textos (spec
-  031, RN-56). El mensaje queda como "(archivo borrado)".
+  031, RN-56). El mensaje queda como "(archivo borrado)". *(1.2: los audios del cliente también; quedan
+  como "(audio borrado)", spec 031 RN-148.)*
 - **RN-15.** Los archivos se sirven solo a usuarios con sesión de esa flotilla; nunca por una URL
   pública.
 - **RN-16.** El espectador lee el chat, pero no puede escribir, adjuntar, pegar ni devolver al bot.
@@ -409,6 +410,13 @@ El despachador le escribe al repartidor de un envío desde la ficha del viaje, y
 2. En un envío entregado la caja no aparece, y una petición directa al servidor se rechaza.
 3. La respuesta "Voy para allá" del repartidor aparece en la ficha en tiempo real como "Repartidor" y marca el viaje en la lista.
 4. El cliente no recibe nada por WhatsApp.
+
+## Cambios por la spec 031 versión 1.10 (2026-12-19)
+
+- Un audio del cliente se ve en la bandeja con un reproductor y debajo "Dijo: …" con el texto que sacó Gemini. Mientras baja dice "Descargando audio…". Si no se pasó a texto explica por qué: "Dura más de 2 minutos", "No se escuchó a nadie hablar" o "No se pudo pasar a texto" (spec 031, RN-147).
+- Cuando el texto del audio está listo, la conversación se actualiza en las pantallas abiertas, igual que cuando termina de bajar una imagen.
+- En la lista de conversaciones, un audio aparece como "🎤" seguido de su texto, o "🎤 Audio".
+- Configuración → WhatsApp suma el interruptor "Entender los audios de los clientes", debajo del aviso a quien recibe (spec 031, RN-149).
 
 ## 13. Pendientes
 

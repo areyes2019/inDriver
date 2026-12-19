@@ -3,6 +3,7 @@
 use App\Jobs\DescargarArchivoWhatsapp;
 use App\Jobs\ProcesarMensajeWhatsapp;
 use App\Models\Tenant;
+use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\WhatsappNumero;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
@@ -525,4 +527,56 @@ it('guarda el pie de la imagen del cliente y encarga su descarga a la cola (spec
         ->and($guardada->archivo_mime)->toBe('image/jpeg')
         ->and($guardada->archivo_ruta)->toBeNull();
     Queue::assertPushedOn(ProcesarMensajeWhatsapp::COLA, DescargarArchivoWhatsapp::class);
+});
+
+it('guarda el audio del cliente con su id de Meta y encarga su descarga (031 v1.10, RN-147)', function () {
+    $tenant = flotillaConNumero('moto-a', 'NUM-A');
+    Queue::fake();
+
+    $audio = mensajeDeMeta('NUM-A', ['id' => 'wamid.AUDIO', 'type' => 'audio', 'audio' => [
+        'id' => 'MEDIA-AUDIO', 'mime_type' => 'audio/ogg; codecs=opus', 'voice' => true,
+    ]]);
+    unset($audio['entry'][0]['changes'][0]['value']['messages'][0]['text']);
+    postFirmado($this, $audio)->assertOk();
+
+    tenancy()->initialize($tenant);
+    $guardado = WhatsappMensaje::where('wamid', 'wamid.AUDIO')->sole();
+
+    expect($guardado->tipo)->toBe(WhatsappMensaje::TIPO_AUDIO)
+        ->and($guardado->texto)->toBeNull()
+        ->and($guardado->archivo_id_meta)->toBe('MEDIA-AUDIO')
+        ->and($guardado->audio_estado)->toBeNull();
+    Queue::assertPushedOn(ProcesarMensajeWhatsapp::COLA, DescargarArchivoWhatsapp::class);
+});
+
+it('con el interruptor prendido, el bot recibe el audio ya pasado a texto (031 v1.10, D33)', function () {
+    $tenant = flotillaConNumero('moto-a', 'NUM-A');
+    tenancy()->initialize($tenant);
+    ConfiguracionTenant::establecer(ConfiguracionTenant::AUDIOS_WHATSAPP, 'Si');
+    tenancy()->end();
+    Storage::fake('local');
+    config(['services.gemini.api_key' => 'llave-gemini']);
+
+    Http::fake([
+        'graph.facebook.com/*/MEDIA-AUDIO' => Http::response(['url' => 'https://lookaside.fbsbx.com/audio', 'mime_type' => 'audio/ogg']),
+        'lookaside.fbsbx.com/*' => Http::response('OggS sin páginas legibles'),
+        'generativelanguage.googleapis.com/*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => 'Quiero un envío al centro']]]]]]),
+        'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.RESPUESTA'.uniqid()]]]),
+    ]);
+
+    $this->mock(ConversacionWhatsappService::class)->shouldReceive('atender')
+        ->withArgs(fn ($conversacion, $pendientes) => $pendientes->last()->texto === 'Quiero un envío al centro')
+        ->once()
+        ->andReturn(new RespuestaBot(RESPUESTA_ASISTENTE));
+
+    $audio = mensajeDeMeta('NUM-A', ['id' => 'wamid.AUDIO', 'type' => 'audio', 'audio' => ['id' => 'MEDIA-AUDIO', 'mime_type' => 'audio/ogg']]);
+    unset($audio['entry'][0]['changes'][0]['value']['messages'][0]['text']);
+    postFirmado($this, $audio)->assertOk();
+
+    expect(respuestasEnviadas())->toBe(1);
+
+    tenancy()->initialize($tenant);
+    $guardado = WhatsappMensaje::where('wamid', 'wamid.AUDIO')->sole();
+    expect($guardado->audio_estado)->toBe(WhatsappMensaje::AUDIO_TRANSCRITO)
+        ->and($guardado->archivo_ruta)->not->toBeNull();
 });

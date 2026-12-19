@@ -317,6 +317,15 @@ class FrasesBot
         'solo_texto' => [
             'Por ahora solo leo mensajes de texto y ubicaciones. ¿Me lo escribes, porfa?',
         ],
+        // spec tenant/031 v1.10, RN-145: el audio no se pudo pasar a texto.
+        'persona_audio' => [
+            'No alcancé a escuchar bien tu audio. Va, en un momento te escribe una persona de la flotilla por aquí.',
+            'Tu audio no se escuchó bien. Ya le aviso a alguien de la flotilla para que te conteste por aquí.',
+        ],
+        'audio_no_escuchado' => [
+            'No alcancé a escuchar bien tu audio, ¿me lo escribes o me mandas uno más corto?',
+            'Uy, tu audio no se escuchó bien. ¿Me lo escribes o me mandas uno más cortito?',
+        ],
         // spec tenant/044, §7 (v1.1: tono de bienvenida, §20).
         'promo_activada' => [
             '¡Con gusto te atendemos! 😊 Tu código {codigo} ya quedó activado: tienes {gratis} 🎁',

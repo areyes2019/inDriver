@@ -12,6 +12,7 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import UiConfirmDialog from '@/components/ui/UiConfirmDialog.vue'
 import AppClientesConfig from '@/components/tenant/AppClientesConfig.vue'
 import AvisoQuienRecibeConfig from '@/components/tenant/AvisoQuienRecibeConfig.vue'
+import AudiosWhatsappConfig from '@/components/tenant/AudiosWhatsappConfig.vue'
 import CodigoRegistroConfig from '@/components/tenant/CodigoRegistroConfig.vue'
 import CambiarPasswordForm from '@/components/tenant/CambiarPasswordForm.vue'
 import mapService from '@/services/maps/MapService'
@@ -79,6 +80,8 @@ const saldoTenant = ref<number | null>(null)
 const appClientes = ref(false)
 // spec tenant/031, D30.
 const avisarQuienRecibe = ref(false)
+// spec tenant/031 v1.10, D33.
+const audiosWhatsapp = ref(false)
 // spec tenant/035, RN-60 y RN-61: `null` si la flotilla usa los de MotoPanda.
 const appLogoUrl = ref<string | null>(null)
 const appBannerUrl = ref<string | null>(null)
@@ -112,6 +115,7 @@ async function fetchConfiguracion() {
     saldoTenant.value = data.saldo_viajes_tenant ?? null
     appClientes.value = data.app_clientes === 'Si'
     avisarQuienRecibe.value = data.avisar_quien_recibe === 'Si'
+    audiosWhatsapp.value = data.audios_whatsapp === 'Si'
     appLogoUrl.value = data.app_logo_url ?? null
     appBannerUrl.value = data.app_banner_url ?? null
   } catch {
@@ -855,11 +859,10 @@ onBeforeUnmount(() => {
           :slug="slug"
         />
 
-        <AvisoQuienRecibeConfig
-          v-else-if="pestanaActiva === 'whatsapp'"
-          v-model="avisarQuienRecibe"
-          :slug="slug"
-        />
+        <div v-else-if="pestanaActiva === 'whatsapp'" class="space-y-5">
+          <AvisoQuienRecibeConfig v-model="avisarQuienRecibe" :slug="slug" />
+          <AudiosWhatsappConfig v-model="audiosWhatsapp" :slug="slug" />
+        </div>
 
         <CodigoRegistroConfig v-else-if="pestanaActiva === 'repartidores'" :slug="slug" />
 

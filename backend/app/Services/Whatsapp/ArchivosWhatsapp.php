@@ -32,6 +32,13 @@ class ArchivosWhatsapp
         'image/png' => 'png',
         'image/webp' => 'webp',
         'application/pdf' => 'pdf',
+        // spec 031 v1.10, RN-147: los audios del cliente.
+        'audio/ogg' => 'ogg',
+        'audio/opus' => 'opus',
+        'audio/mpeg' => 'mp3',
+        'audio/mp4' => 'm4a',
+        'audio/aac' => 'aac',
+        'audio/amr' => 'amr',
     ];
 
     /** Guarda el contenido junto al mensaje y lo anota en la fila. */
@@ -73,8 +80,11 @@ class ArchivosWhatsapp
             return trim($nombre);
         }
 
-        $base = $nombre !== null && trim($nombre) !== '' ? trim($nombre) : "imagen-{$mensaje->id_mensaje}";
+        $prefijo = $mensaje->tipo === WhatsappMensaje::TIPO_AUDIO ? 'audio' : 'imagen';
+        $base = $nombre !== null && trim($nombre) !== '' ? trim($nombre) : "{$prefijo}-{$mensaje->id_mensaje}";
+        // Meta manda `audio/ogg; codecs=opus`: la extensión sale solo del tipo.
+        $tipo = strtolower(trim(explode(';', $mime ?? '')[0]));
 
-        return $base.'.'.(self::EXTENSION_POR_MIME[$mime ?? ''] ?? 'bin');
+        return $base.'.'.(self::EXTENSION_POR_MIME[$tipo] ?? 'bin');
     }
 }

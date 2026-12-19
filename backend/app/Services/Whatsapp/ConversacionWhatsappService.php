@@ -222,7 +222,9 @@ class ConversacionWhatsappService
 
         $ubicacion = $pendientes->last(fn (WhatsappMensaje $m) => $m->latitud !== null && $m->longitud !== null);
         $texto = $pendientes
-            ->filter(fn (WhatsappMensaje $m) => $m->tipo === 'text' && $m->texto !== null && trim($m->texto) !== '')
+            // spec 031 v1.10, RN-143: un audio pasado a texto cuenta como si el cliente lo hubiera escrito.
+            ->filter(fn (WhatsappMensaje $m) => ($m->tipo === 'text' || $m->audio_estado === WhatsappMensaje::AUDIO_TRANSCRITO)
+                && $m->texto !== null && trim($m->texto) !== '')
             ->pluck('texto')
             ->implode("\n");
 
@@ -263,6 +265,14 @@ class ConversacionWhatsappService
         }
 
         if ($ubicacion === null && $texto === '' && $enlace === null) {
+            // spec 031 v1.10, RN-145: un audio que no se pudo pasar a texto lo atiende una persona; en
+            // modo automático nadie va a contestar, así que se le pide otro intento al cliente.
+            if ($pendientes->contains(fn (WhatsappMensaje $m) => $m->audioSinTexto())) {
+                return $this->modoAutomatico->activo()
+                    ? $this->texto('audio_no_escuchado')
+                    : $this->pedirPersona($conversacion, 'persona_audio');
+            }
+
             return $this->texto('solo_texto');
         }
 

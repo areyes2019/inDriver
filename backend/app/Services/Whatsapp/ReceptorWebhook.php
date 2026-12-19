@@ -113,8 +113,9 @@ class ReceptorWebhook
             ?? (is_array($mensaje['button'] ?? null) ? ['id' => $mensaje['button']['payload'] ?? null, 'title' => $mensaje['button']['text'] ?? null] : null);
 
         // spec tenant/047, D-47 y spec 031, RN-96: la imagen o el documento se baja después, en la cola.
+        // spec 031 v1.10, RN-147: el audio también, para escucharlo en el Panel.
         $tipo = (string) ($mensaje['type'] ?? 'desconocido');
-        $archivo = in_array($tipo, [WhatsappMensaje::TIPO_IMAGEN, WhatsappMensaje::TIPO_DOCUMENTO], true) && is_array($mensaje[$tipo] ?? null)
+        $archivo = in_array($tipo, [WhatsappMensaje::TIPO_IMAGEN, WhatsappMensaje::TIPO_DOCUMENTO, WhatsappMensaje::TIPO_AUDIO], true) && is_array($mensaje[$tipo] ?? null)
             ? $mensaje[$tipo]
             : null;
 
@@ -127,6 +128,7 @@ class ReceptorWebhook
             'texto' => $mensaje['text']['body'] ?? $archivo['caption'] ?? (is_array($boton) ? ($boton['title'] ?? null) : null),
             'archivo_nombre' => is_string($archivo['filename'] ?? null) ? mb_substr($archivo['filename'], 0, 255) : null,
             'archivo_mime' => is_string($archivo['mime_type'] ?? null) ? mb_substr($archivo['mime_type'], 0, 120) : null,
+            'archivo_id_meta' => is_string($archivo['id'] ?? null) ? mb_substr($archivo['id'], 0, 100) : null,
             'latitud' => is_array($ubicacion) && is_numeric($ubicacion['latitude'] ?? null) ? (float) $ubicacion['latitude'] : null,
             'longitud' => is_array($ubicacion) && is_numeric($ubicacion['longitude'] ?? null) ? (float) $ubicacion['longitude'] : null,
             'boton' => is_array($boton) && is_string($boton['id'] ?? null) ? $boton['id'] : null,

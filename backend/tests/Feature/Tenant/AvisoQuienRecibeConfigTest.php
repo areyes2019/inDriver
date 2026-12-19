@@ -76,3 +76,27 @@ it('llega apagado y solo el AdminCliente lo prende', function () {
     expect(ConfiguracionTenant::avisarQuienRecibe())->toBeTrue()
         ->and(Auditoria::where('descripcion', 'Se prendió el aviso por WhatsApp a quien recibe')->exists())->toBeTrue();
 });
+
+it('el interruptor de los audios llega apagado y solo el AdminCliente lo prende (031 v1.10, RN-149)', function () {
+    $this->actingAs($this->admin, 'usuario')
+        ->getJson('/api/v1/t/cafe-luna/configuracion')
+        ->assertOk()
+        ->assertJsonPath('audios_whatsapp', 'No');
+
+    $this->actingAs($this->despachador, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/audios-whatsapp', ['audios_whatsapp' => 'Si'])
+        ->assertForbidden();
+
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/audios-whatsapp', ['audios_whatsapp' => 'Quizá'])
+        ->assertUnprocessable();
+
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/audios-whatsapp', ['audios_whatsapp' => 'Si'])
+        ->assertOk()
+        ->assertJsonPath('audios_whatsapp', 'Si');
+
+    tenancy()->initialize($this->tenant);
+    expect(ConfiguracionTenant::audiosWhatsapp())->toBeTrue()
+        ->and(Auditoria::where('descripcion', 'Se prendió pasar a texto los audios de WhatsApp')->exists())->toBeTrue();
+});

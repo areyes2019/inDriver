@@ -104,6 +104,17 @@ class ConfiguracionTenant extends Model
 
     public const AVISO_NUMERO_NUEVO_HASTA = 'aviso_numero_nuevo_hasta';
 
+    /**
+     * Pasar a texto los audios del cliente por WhatsApp (spec tenant/031 v1.10, D33 y RN-149): `No`
+     * o `Si`. Sin fijar, `No`. Lo cambia el administrador de la flotilla.
+     */
+    public const AUDIOS_WHATSAPP = 'audios_whatsapp';
+
+    public static function audiosWhatsapp(): bool
+    {
+        return static::obtener(self::AUDIOS_WHATSAPP, 'No') === 'Si';
+    }
+
     public static function avisarQuienRecibe(): bool
     {
         return static::obtener(self::AVISAR_QUIEN_RECIBE, 'No') === 'Si';

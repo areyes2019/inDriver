@@ -64,6 +64,15 @@ return [
         'modelo_whatsapp' => env('WHATSAPP_IA_MODELO', 'claude-haiku-5-5'),
     ],
 
+    // spec tenant/031 v1.10, D33: Gemini solo pasa a texto los audios del cliente; la conversación
+    // la sigue llevando la IA de arriba. Va en el proyecto de Google Cloud que ya paga Maps y Places.
+    'gemini' => [
+        'api_key' => env('GEMINI_API_KEY'),
+        'modelo_audio' => env('GEMINI_MODELO_AUDIO', 'gemini-3.5-flash-lite'),
+        // RN-145: si tarda más, cuenta como fallo y se pasa a una persona.
+        'timeout' => (int) env('GEMINI_TIMEOUT', 20),
+    ],
+
     'fcm' => [
         'project_id' => env('FIREBASE_PROJECT_ID'),
         'credentials_path' => env('FIREBASE_CREDENTIALS_PATH'),

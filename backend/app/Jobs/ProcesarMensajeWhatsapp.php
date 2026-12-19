@@ -8,6 +8,7 @@ use App\Models\Tenant as TenantModel;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\WhatsappNumero;
 use App\Services\ModificacionRuta\ModificacionRutaService;
+use App\Services\Whatsapp\AudiosWhatsapp;
 use App\Services\Whatsapp\ConversacionWhatsappService;
 use App\Services\Whatsapp\RespuestaBot;
 use App\Services\Whatsapp\WhatsappClient;
@@ -36,8 +37,12 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
 
     public int $tries = 3;
 
-    /** La IA (hasta ~30 s con su reintento), dos geocodificaciones y la ruta caben aquí. */
-    public int $timeout = 90;
+    /**
+     * La IA (hasta ~30 s con su reintento), dos geocodificaciones, la ruta y, desde la spec 031 v1.10
+     * (D33), un audio que Gemini pasa a texto (hasta 20 s) caben aquí. Va junto con `--timeout` del
+     * worker en `routes/console.php`, y `retry_after` de la cola es mayor.
+     */
+    public int $timeout = 120;
 
     /** @var array<int, int> */
     public array $backoff = [10, 30];
@@ -121,6 +126,10 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
         if (! $mensaje->conversacion->botPausado()) {
             $cliente->mostrarEscribiendo($numero, $mensaje->wamid);
         }
+
+        // spec tenant/031 v1.10, D33: los audios se pasan a texto antes de que el bot lea la
+        // conversación; también con una persona atendiendo, para que lo lea en el Panel (RN-147).
+        app(AudiosWhatsapp::class)->preparar($this->pendientes($mensaje), $numero);
 
         $respuesta = $conversacion->atender($mensaje->conversacion, $this->pendientes($mensaje), $this->tenant->telefono);
 

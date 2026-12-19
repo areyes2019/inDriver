@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
-| Versión | 1.9 |
-| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80); 1.7 del 2026-12-17: D30, aviso por WhatsApp a quien recibe (RN-81 a RN-89); 1.8 del 2026-12-17: D31, bandeja nueva "WhatsApp IA" con pestañas, no leídos y archivos (spec 047, RN-90 a RN-99); 1.9 del 2026-12-18: D32, inicio con saludo que rota y botones Enviar/Recibir, preguntas de una en una sin lista, mensajes después de confirmar pegados al envío (RN-100 a RN-112) enlaces de Google Maps como dirección (RN-113 a RN-116) direcciones con calles de cruce y referencias (RN-117 a RN-122) indicaciones y notas que llegan al repartidor (RN-123 a RN-128) negocios por su nombre (RN-129 a RN-133) y tono: tutear siempre, reacción que no promete ni usa nombres, un aviso por mensaje (RN-134 a RN-136); pausa del bot sin dejar mensajes sin respuesta, aviso cuando no hay repartidores y aviso temporal del número nuevo de Moto Panda en moto-celaya (RN-137 a RN-140) |
+| Versión | 1.10 |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80); 1.7 del 2026-12-17: D30, aviso por WhatsApp a quien recibe (RN-81 a RN-89); 1.8 del 2026-12-17: D31, bandeja nueva "WhatsApp IA" con pestañas, no leídos y archivos (spec 047, RN-90 a RN-99); 1.9 del 2026-12-18: D32, inicio con saludo que rota y botones Enviar/Recibir, preguntas de una en una sin lista, mensajes después de confirmar pegados al envío (RN-100 a RN-112) enlaces de Google Maps como dirección (RN-113 a RN-116) direcciones con calles de cruce y referencias (RN-117 a RN-122) indicaciones y notas que llegan al repartidor (RN-123 a RN-128) negocios por su nombre (RN-129 a RN-133) y tono: tutear siempre, reacción que no promete ni usa nombres, un aviso por mensaje (RN-134 a RN-136); pausa del bot sin dejar mensajes sin respuesta, aviso cuando no hay repartidores y aviso temporal del número nuevo de Moto Panda en moto-celaya (RN-137 a RN-140); 1.10 del 2026-12-19: D33, los audios del cliente se pasan a texto con Gemini y, si no se puede, los atiende una persona (RN-141 a RN-150) |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -37,10 +37,11 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 - Bandeja de conversaciones en el Panel, con respuesta básica del despachador.
 - *Versión 1.4 (D27):* códigos de promoción de envío gratis (RN-72 a RN-76; detalle en spec 044).
 - *Versión 1.9 (D32):* el cliente elige si quiere **enviar** o **recibir** algo, el bot pregunta de una en una, y lo que escribe después de confirmar se pega a su envío (RN-100 a RN-112).
+- *Versión 1.10 (D33):* notas de voz y audios de hasta 2 minutos, pasados a texto (RN-141 a RN-150).
 
 **No incluye:**
 
-- Notas de voz.
+- Notas de voz. *Versión 1.10:* ya se incluyen (D33), con el interruptor de la flotilla prendido.
 - Pedidos agendados por WhatsApp. *Versión 1.3:* ya se incluyen los de hoy y mañana (D26); siguen fuera los de más de 24 horas, porque sus avisos necesitarían plantillas.
 - Una app aparte para despachadores.
 - Cambios en `gps-service/` o en el motor de ofertas.
@@ -82,6 +83,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D30 | Aviso a quien recibe (2026-12-17, versión 1.7): cuando el envío pasa a "en camino", la flotilla le escribe a quien recibe con una plantilla de utilidad de Meta: quién le manda el paquete, el repartidor y el folio, y cómo darse de baja. Vale para envíos del Panel, de WhatsApp y de la app. Solo con el interruptor de la flotilla encendido, que llega apagado. Se aparta de la spec 043 (D-07), que había elegido no escribirle a nadie que no le escribió: ahora la flotilla lo decide, sabiendo que Meta cobra cada aviso y que quien recibe no dio permiso (por eso siempre puede escribir BAJA). Se eligió "en camino" sobre "repartidor asignado" porque antes de que el repartidor traiga el paquete no hay nada que esperar |
 | D31 | Bandeja nueva (2026-12-17, versión 1.8, spec 047): la bandeja pasa a un panel "WhatsApp IA" que se abre desde el ícono de WhatsApp de la barra superior, en cualquier pantalla, con minimizar y agrandar, pestañas Activos / En espera / Cerradas y mensajes no leídos por conversación. Desde ahí se mandan imágenes y documentos (clip, pegar con Ctrl+V y arrastrar), y las imágenes que manda el cliente se ven. La pantalla "Conversaciones" se borra. Enter envía y el cursor regresa al campo, como en WhatsApp Web |
 | D32 | Inicio en dos sentidos (2026-12-18, versión 1.9). Sale del análisis del primer pedido real (moto-panda, PED-000047): el bot le volvió a pedir la lista de datos después de confirmar, le contestó "¿Qué vamos a enviar?" a un "Gracias" después de la entrega, y no tenía a dónde llevar "que me marque". Se acordó: (1) al entrar, solo un saludo amigable, con 3 versiones que rotan por visita para que no suene a máquina; (2) después, "¿Qué necesitas hoy?" con los botones **Enviar algo** y **Recibir algo**; (3) luego, de una en una, nombre, teléfono y dirección de **quien recibe** (enviar) o de **quien entrega** (recibir), y al final quién paga y si se cobra algo, como hoy. Se elimina la lista de 5 datos (frase `bienvenida`). Lo que el cliente escribe con un envío activo es para ese envío, no un pedido nuevo; un "gracias" después de confirmar o de un aviso es despedida; "llámenme" sí se promete, porque hay personas que llaman. También en 1.9: un enlace de Google Maps responde la dirección que se pregunta (en PED-000047 el cliente mandó `maps.app.goo.gl/…` de la tienda y el bot lo buscó como texto). Y una dirección con "entre calles" y "al lado de" se separa en lo que ubica y lo que orienta al repartidor; el cruce comprueba el punto (en PED-000047 "Av tecnológico #52 entre calle clavel y margarita…" quedó primero en C. Clavel 52 y luego a unos 1.2 km de la tienda del enlace). Las indicaciones de cada punto (dónde es y qué hacer ahí) y las notas después de confirmar llegan al repartidor y al Panel; en PED-000047 "a nombre de Francisco, ya pagado" no llegó a ningún lado. El cliente puede nombrar un negocio (Costco, Soriana, Farmacias Guadalajara, una refaccionaria) en lugar de la dirección; las compras por encargo quedan fuera y pasan a una persona. El bot tutea siempre; la reacción de la IA se escribe antes de que el servidor revise los datos, así que no puede decir que algo quedó anotado ni usar nombres (en PED-000047 dijo "ya la tengo" junto a "no me sale exacta" y llamó "Francisco" al cliente por el nombre de quien recibe). Ese mismo día, en la conversación de prueba del dueño, un despachador contestó "Por el momento no hay repartidores", el bot quedó en pausa 2 horas y dos mensajes del cliente se quedaron sin respuesta aun después de "Volver al bot"; y el cliente de PED-000047 escribió primero al número que ahora es de moto-celaya |
+| D33 | Audios del cliente (2026-12-19, versión 1.10). Los clientes mandaban notas de voz y el bot solo contestaba "solo leo texto"; muchos no volvían a escribir. Decisiones del dueño, una por una: (1) el audio se **pasa a texto** y, si no se puede, lo atiende **una persona**; (2) lo pasa a texto **Gemini**, en el proyecto de Google Cloud que ya paga Maps y Places (se descartaron OpenAI por abrir otra cuenta, Speech-to-Text por caro y Whisper en el servidor por lo chico del droplet); (3) el bot **responde directo**, sin repetir "escuché…": el resumen con precio ya atrapa errores; (4) **límite de 2 minutos**; (5) lo que no se pudo pasar a texto va a una persona, salvo en modo automático, donde se pide otro intento; (6) el audio y su texto se borran a los **90 días**, como las fotos; (7) **interruptor por flotilla, apagado al subir**: se prueba primero en moto-celaya y luego en moto-panda. La IA del bot sigue siendo la de D5: Gemini solo transcribe |
 
 ## 4. Reglas del dinero
 
@@ -423,6 +425,19 @@ Sigue valiendo todo lo de la etapa 7b: la pausa de 2 horas al contestar, "Devolv
 - **RN-139.** **Sin repartidores.** Al empezar una visita (RN-100) y antes del resumen, el bot revisa si hay repartidores disponibles con los mismos criterios con que se ofertan los envíos (en línea, con saldo o comisión válida y sin viaje activo; spec 019 y 020). *(Al programarlo, 2026-12-18: se usa el mismo criterio base que la oferta, `DISPONIBLE` y sin viaje activo.)* Si no hay ninguno, lo dice desde el inicio con frase fija ("Ahorita no tengo motos disponibles 😕. Puedo dejar tu envío programado para más tarde, o tomarlo y salir en cuanto se libere una") y el cliente decide; con "programar" sigue RN-65. Si para el resumen ya no hay, lo avisa antes de confirmar. Los envíos que se toman igual siguen el flujo de siempre (cola y asignación manual).
 - **RN-140.** **Aviso temporal de número nuevo** (por el intercambio de números del 2026-12-18). En moto-celaya, a quien escribe por primera vez el bot le manda antes del saludo: "¿Buscabas a Moto Panda? Ahora estamos en el 461 299 7765 👉 motopanda.mx/whatsapp", y luego sigue la conversación normal de moto-celaya. Se configura por flotilla (interruptor, texto y fecha de fin, propuesta 2027-01-31) y solo sale una vez por teléfono. *(Decisión del dueño del 2026-12-18, al cerrar el lote: el aviso se enciende en **moto-panda**. Como el texto es configurable por flotilla, se ajusta al encenderlo para que tenga sentido en ese número.)*
 
+### Audios (versión 1.10, D33)
+
+- **RN-141.** Un audio del cliente (nota de voz o archivo de audio) se guarda con el id del archivo en Meta y se baja en la cola `whatsapp`, como las fotos (RN-96), para escucharlo en el Panel.
+- **RN-142.** Con el interruptor prendido (RN-149), antes de que el bot conteste, el audio se manda a **Gemini** (`GEMINI_MODELO_AUDIO`, de inicio `gemini-3.5-flash-lite`) para pasarlo a texto palabra por palabra. Solo se transcribe: entender el pedido le sigue tocando a la IA de D5. Mientras tanto el cliente ve "escribiendo…".
+- **RN-143.** El texto que sale del audio se guarda en el mensaje y el bot lo lee como si el cliente lo hubiera escrito: mismas reglas de direcciones, resumen con precio y confirmación (D33-3). No se repite al cliente lo que se entendió.
+- **RN-144.** Un audio de **más de 2 minutos** no se manda a Gemini. La duración sale del propio archivo OGG (Meta no la manda); un audio en otro formato que pese más de 2 MB se trata como largo.
+- **RN-145.** Un audio largo, uno que Gemini no pudo pasar a texto (error, más de 20 segundos o sin clave) o uno sin voz (RN-146) lo atiende **una persona**, como cuando el cliente la pide (RN-59): "No alcancé a escuchar bien tu audio. Va, en un momento te escribe una persona de la flotilla por aquí", más el teléfono si es urgente. En **modo automático** no se promete a nadie (nadie mira el chat) y el bot contesta "No alcancé a escuchar bien tu audio, ¿me lo escribes o me mandas uno más corto?". Si el audio llegó junto con un texto o una ubicación, el bot contesta eso y no pasa a persona. Un texto del audio que la IA no entiende se trata igual que un texto escrito.
+- **RN-146.** Si en el audio no se escucha a nadie hablar, Gemini contesta `SIN_VOZ` y el audio queda como vacío.
+- **RN-147.** En la bandeja del Panel el audio se escucha ahí mismo y debajo va "Dijo: …". Si no se pasó a texto se explica por qué (dura más de 2 minutos, no se escuchó a nadie, no se pudo). La lista de conversaciones lo muestra con 🎤. Con una persona atendiendo (RN-58) el audio también se pasa a texto, para que lo lea, pero el bot no contesta.
+- **RN-148.** El audio y su texto se borran a los 90 días con `whatsapp:purgar-mensajes` (RN-30, RN-98). En el chat queda "(audio borrado)".
+- **RN-149.** **Interruptor por flotilla** "Entender los audios de los clientes" (`audios_whatsapp`, `Si`/`No`, sin fijar `No`), en Configuración → WhatsApp, solo AdminCliente, con auditoría. Apagado, el audio no se manda a Gemini y el bot contesta la frase de siempre ("Por ahora solo leo mensajes de texto y ubicaciones…").
+- **RN-150.** Cada audio guarda cuántos segundos duró (`audio_segundos`), para medir el costo por flotilla. Gemini cobra 32 tokens por segundo de audio; con `gemini-3.5-flash-lite` (0.30 USD por millón de tokens de audio en el plan de pago, consultado el 2026-12-19) un minuto cuesta menos de un milésimo de dólar. En el plan de pago Google no usa los audios para entrenar.
+
 ## 7. Datos de Meta verificados
 
 Consultado el 2026-11-05.
@@ -474,7 +489,7 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 **Cómo quedó la etapa 5** (2026-11-09):
 
 - La IA lee los mensajes de las últimas 2 horas (máximo 12), incluidas las respuestas del bot, para entender respuestas cortas como "a Juan".
-- Solo se atienden mensajes de texto. Una ubicación, una foto o un audio reciben una respuesta fija sin pasar por la IA (RN-32); usar la ubicación compartida como recogida o entrega queda para la etapa 6.
+- Solo se atienden mensajes de texto. Una ubicación, una foto o un audio reciben una respuesta fija sin pasar por la IA (RN-32); usar la ubicación compartida como recogida o entrega queda para la etapa 6. *(1.10: con el interruptor prendido, el audio se pasa a texto; D33, RN-141 a RN-150.)*
 - Las direcciones se ubican con la Geocoding API de Google, con la misma llave de Maps, y solo se aceptan resultados de domicilio (`ROOFTOP` o `RANGE_INTERPOLATED`). La API debe estar habilitada en esa llave.
 - Si el cliente manda varios mensajes antes de que el bot conteste, recibe una sola respuesta con todo (RN-34).
 - Cada respuesta termina avisando que es una prueba y que no se crea el pedido.
@@ -504,6 +519,8 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 | `GeocodificadorService` | Dirección a coordenadas en el servidor |
 | `WhatsappClient` | Envío de mensajes a Meta |
 | Servicio de avisos al cliente | Escucha los eventos actuales del pedido |
+| `AudiosWhatsapp`, `TranscriptorAudio`, `DuracionAudio` *(1.10)* | Dejan listos los audios antes de que conteste el bot: bajan el audio, miden su duración y lo pasan a texto con Gemini (RN-141 a RN-146) |
+| `AudiosWhatsappConfig.vue` *(1.10)* | Interruptor de los audios en Configuración → WhatsApp (RN-149) |
 
 ### A modificar
 
@@ -592,6 +609,14 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 64. *(1.9)* Sin repartidores disponibles, el primer paso del bot lo dice y ofrece programar o tomarlo igual; con repartidores no dice nada.
 65. *(1.9)* Un teléfono nuevo que escribe a moto-celaya recibe una vez el aviso del número de Moto Panda; después de la fecha de fin, o con el interruptor apagado, no sale.
 
+66. *(1.10)* Con el interruptor prendido, una nota de voz de 15 segundos con un pedido se contesta como si se hubiera escrito, y en el Panel se escucha y se lee "Dijo: …".
+67. *(1.10)* Un audio de más de 2 minutos no se manda a Gemini y la conversación pasa a una persona.
+68. *(1.10)* Si Gemini falla o tarda más de 20 segundos, o el audio no tiene voz, la conversación pasa a una persona; en modo automático el bot pide escribirlo o mandar uno más corto y no pausa el bot.
+69. *(1.10)* Con el interruptor apagado, un audio recibe "Por ahora solo leo mensajes de texto y ubicaciones" y no se llama a Gemini.
+70. *(1.10)* A los 90 días el audio y su texto se borran y el chat dice "(audio borrado)".
+71. *(1.10)* Solo el AdminCliente cambia el interruptor, y el cambio queda en la auditoría.
+
 ## 11. Pendientes del usuario
 
 1. Crear la app y el número de prueba en Meta, y la clave de la API de Claude. Se necesitan desde las etapas 4 y 5.
+2. *(1.10)* Sacar la clave de Gemini en Google AI Studio, ligada al proyecto de Google Cloud que ya paga Maps y Places, y ponerla en `GEMINI_API_KEY` del servidor. Sin ella, todo audio pasa a una persona.

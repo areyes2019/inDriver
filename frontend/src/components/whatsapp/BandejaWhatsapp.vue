@@ -57,8 +57,10 @@ interface Mensaje {
   folio: string | null
   estado_envio: string | null
   enviado_en: string
-  /** spec tenant/047, D-47: la imagen o el documento del mensaje. */
+  /** spec tenant/047, D-47: la imagen, el documento o el audio del mensaje. */
   archivo: ArchivoMensaje | null
+  /** spec tenant/031 v1.10, RN-147: qué pasó al pasar el audio a texto. */
+  audio_estado: 'TRANSCRITO' | 'LARGO' | 'VACIO' | 'FALLO' | null
 }
 
 interface ArchivoMensaje {
@@ -233,7 +235,10 @@ function cuando(iso: string): string {
 
 function vistaPrevia(ultimo: UltimoMensaje | null): string {
   if (!ultimo) return ''
-  const texto = ultimo.texto ?? (ultimo.tipo === 'location' ? '📍 Ubicación' : '(sin texto)')
+  const texto =
+    ultimo.tipo === 'audio'
+      ? `🎤 ${ultimo.texto ?? 'Audio'}`
+      : (ultimo.texto ?? (ultimo.tipo === 'location' ? '📍 Ubicación' : '(sin texto)'))
   return ultimo.entrante ? texto : `Tú: ${texto}`
 }
 
@@ -749,8 +754,42 @@ const estadoVentana = computed(() => {
                 }}
                 <span v-if="m.folio"> · {{ m.folio }}</span>
               </p>
+              <!-- spec 031 v1.10, RN-147: el audio se escucha aquí y debajo va lo que dijo -->
+              <template v-if="m.archivo && m.tipo === 'audio'">
+                <audio
+                  v-if="m.archivo.estado === 'listo'"
+                  :src="urlDe(m.archivo)"
+                  controls
+                  preload="none"
+                  class="h-10 w-64 max-w-full"
+                >
+                  Tu navegador no puede reproducir este audio.
+                </audio>
+                <p v-else-if="m.archivo.estado === 'descargando'" class="italic opacity-70">
+                  🎤 Descargando audio…
+                </p>
+                <p v-else-if="m.archivo.estado === 'borrado'" class="italic opacity-70">
+                  (audio borrado)
+                </p>
+                <p v-else class="italic opacity-70">🎤 No se pudo descargar el audio.</p>
+                <p v-if="m.texto" class="mt-1 whitespace-pre-line break-words">
+                  <span class="text-[11px] font-semibold uppercase tracking-wide text-body"
+                    >Dijo:</span
+                  >
+                  {{ m.texto }}
+                </p>
+                <p v-else-if="m.audio_estado === 'LARGO'" class="mt-1 text-xs italic opacity-70">
+                  Dura más de 2 minutos: no se pasó a texto.
+                </p>
+                <p v-else-if="m.audio_estado === 'VACIO'" class="mt-1 text-xs italic opacity-70">
+                  No se escuchó a nadie hablar.
+                </p>
+                <p v-else-if="m.audio_estado === 'FALLO'" class="mt-1 text-xs italic opacity-70">
+                  No se pudo pasar a texto.
+                </p>
+              </template>
               <!-- D-47: imágenes en miniatura que se agrandan; documentos con nombre y descarga -->
-              <template v-if="m.archivo">
+              <template v-else-if="m.archivo">
                 <button
                   v-if="m.archivo.estado === 'listo' && m.tipo === 'image'"
                   type="button"

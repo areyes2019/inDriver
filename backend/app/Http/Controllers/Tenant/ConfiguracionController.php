@@ -196,6 +196,7 @@ class ConfiguracionController extends Controller
             'modo_automatico' => ConfiguracionTenant::obtener(ConfiguracionTenant::MODO_AUTOMATICO, ModoAutomaticoService::NO),
             'app_clientes' => ConfiguracionTenant::obtener(ConfiguracionTenant::APP_CLIENTES, 'No'),
             'avisar_quien_recibe' => ConfiguracionTenant::obtener(ConfiguracionTenant::AVISAR_QUIEN_RECIBE, 'No'),
+            'audios_whatsapp' => ConfiguracionTenant::obtener(ConfiguracionTenant::AUDIOS_WHATSAPP, 'No'),
             // spec tenant/044, D-07: solo se lee; lo cambia Moto Panda.
             'promociones' => ConfiguracionTenant::promocionesHabilitadas(),
             'app_logo_url' => MarcaFlotilla::logoUrl(),
@@ -224,6 +225,29 @@ class ConfiguracionController extends Controller
         ]);
 
         return response()->json(['avisar_quien_recibe' => $data['avisar_quien_recibe']]);
+    }
+
+    /**
+     * Interruptor de los audios del cliente por WhatsApp (spec tenant/031 v1.10, D33 y RN-149).
+     */
+    public function audiosWhatsapp(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'audios_whatsapp' => ['required', Rule::in(['Si', 'No'])],
+        ]);
+
+        ConfiguracionTenant::establecer(ConfiguracionTenant::AUDIOS_WHATSAPP, $data['audios_whatsapp']);
+
+        Auditoria::create([
+            'id_usuario' => $request->user('usuario')->id_usuario,
+            'tabla_afectada' => 'configuraciones_tenant',
+            'accion' => 'EDICION',
+            'descripcion' => $data['audios_whatsapp'] === 'Si'
+                ? 'Se prendió pasar a texto los audios de WhatsApp'
+                : 'Se apagó pasar a texto los audios de WhatsApp',
+        ]);
+
+        return response()->json(['audios_whatsapp' => $data['audios_whatsapp']]);
     }
 
     /**

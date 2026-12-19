@@ -633,6 +633,48 @@ it('con el modo automático, pedir una persona no calla al bot y lo anota en la 
         ->and($entrada->detalle)->toContain('5214613581090');
 });
 
+it('un audio pasado a texto se atiende como si el cliente lo hubiera escrito (031 v1.10, RN-143)', function () {
+    iaDevuelve(['intencion' => 'hablar_con_persona']);
+
+    $respuesta = clienteEscribe($this->conversacion, [
+        'tipo' => WhatsappMensaje::TIPO_AUDIO,
+        'texto' => 'quiero hablar con alguien',
+        'audio_estado' => WhatsappMensaje::AUDIO_TRANSCRITO,
+    ]);
+
+    expect($respuesta->texto)->toStartWith('Claro, ya le aviso a alguien de la flotilla');
+});
+
+it('un audio que no se pudo pasar a texto lo atiende una persona, sin la IA (031 v1.10, RN-145)', function (string $estado) {
+    $this->mock(ExtractorPedidoIA::class)->shouldNotReceive('extraer');
+
+    $respuesta = clienteEscribe($this->conversacion, ['tipo' => WhatsappMensaje::TIPO_AUDIO, 'texto' => null, 'audio_estado' => $estado]);
+
+    expect($respuesta->texto)->toBe('No alcancé a escuchar bien tu audio. Va, en un momento te escribe una persona de la flotilla por aquí. Si es urgente, llama al 4613581090.');
+
+    $conversacion = $this->conversacion->fresh();
+    expect($conversacion->pide_persona_en)->not->toBeNull()
+        ->and($conversacion->botPausado())->toBeTrue();
+})->with([WhatsappMensaje::AUDIO_LARGO, WhatsappMensaje::AUDIO_VACIO, WhatsappMensaje::AUDIO_FALLO]);
+
+it('en modo automático, un audio que no se pudo pasar a texto pide otro intento sin prometer a nadie (031 v1.10, RN-145)', function () {
+    ConfiguracionTenant::establecer(ConfiguracionTenant::MODO_AUTOMATICO, 'Si');
+
+    $respuesta = clienteEscribe($this->conversacion, ['tipo' => WhatsappMensaje::TIPO_AUDIO, 'texto' => null, 'audio_estado' => WhatsappMensaje::AUDIO_FALLO]);
+
+    expect($respuesta->texto)->toBe('No alcancé a escuchar bien tu audio, ¿me lo escribes o me mandas uno más corto?');
+
+    $conversacion = $this->conversacion->fresh();
+    expect($conversacion->pide_persona_en)->toBeNull()
+        ->and($conversacion->botPausado())->toBeFalse();
+});
+
+it('con el interruptor apagado, un audio recibe la frase de siempre (031 v1.10, RN-149)', function () {
+    $respuesta = clienteEscribe($this->conversacion, ['tipo' => WhatsappMensaje::TIPO_AUDIO, 'texto' => null]);
+
+    expect($respuesta->texto)->toBe('Por ahora solo leo mensajes de texto y ubicaciones. ¿Me lo escribes, porfa?');
+});
+
 it('con el bot pausado no contesta, pero BAJA sí', function () {
     $this->conversacion->pausarBot();
     $this->conversacion->save();

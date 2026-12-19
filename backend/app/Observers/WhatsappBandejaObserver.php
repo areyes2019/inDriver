@@ -35,8 +35,9 @@ class WhatsappBandejaObserver
             $this->avisar($modelo->id_conversacion);
         }
 
-        // spec tenant/047, D-47: la imagen del cliente terminó de bajar y ya se puede ver.
-        if ($modelo instanceof WhatsappMensaje && $modelo->wasChanged('archivo_ruta')) {
+        // spec tenant/047, D-47: la imagen del cliente terminó de bajar y ya se puede ver. spec 031
+        // v1.10, RN-147: o el audio ya se pasó a texto (o no se pudo).
+        if ($modelo instanceof WhatsappMensaje && $modelo->wasChanged(['archivo_ruta', 'audio_estado'])) {
             $this->avisar($modelo->id_conversacion);
         }
     }

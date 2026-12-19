@@ -49,11 +49,13 @@ class WhatsappMensajeResource extends JsonResource
             'estado_envio' => $this->estado_envio,
             'enviado_en' => $this->enviado_en,
             'archivo' => $this->archivo(),
+            // spec 031 v1.10, RN-147: TRANSCRITO, LARGO, VACIO, FALLO o nulo (sin intentar).
+            'audio_estado' => $this->audio_estado,
         ];
     }
 
     /**
-     * spec tenant/047, D-47: la imagen o el documento del mensaje. `estado` dice si ya se puede ver
+     * spec tenant/047, D-47: la imagen, el documento o el audio (spec 031 v1.10) del mensaje. `estado` dice si ya se puede ver
      * (`listo`), si todavía baja de Meta (`descargando`, los primeros minutos), si no se pudo
      * (`fallido`) o si ya se borró por los 90 días (`borrado`, RN-98).
      *
@@ -61,7 +63,7 @@ class WhatsappMensajeResource extends JsonResource
      */
     private function archivo(): ?array
     {
-        if (! in_array($this->tipo, [WhatsappMensaje::TIPO_IMAGEN, WhatsappMensaje::TIPO_DOCUMENTO], true)) {
+        if (! in_array($this->tipo, [WhatsappMensaje::TIPO_IMAGEN, WhatsappMensaje::TIPO_DOCUMENTO, WhatsappMensaje::TIPO_AUDIO], true)) {
             return null;
         }
 
