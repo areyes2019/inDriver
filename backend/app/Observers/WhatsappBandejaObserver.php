@@ -31,7 +31,7 @@ class WhatsappBandejaObserver
      */
     public function updated(WhatsappMensaje|WhatsappConversacion $modelo): void
     {
-        if ($modelo instanceof WhatsappConversacion && $modelo->wasChanged(['pide_persona_en', 'bot_pausado_hasta', 'id_ultimo_mensaje_leido'])) {
+        if ($modelo instanceof WhatsappConversacion && $modelo->wasChanged(['pide_persona_en', 'bot_pausado_hasta', 'id_ultimo_mensaje_leido', 'pide_llamada_en'])) {
             $this->avisar($modelo->id_conversacion);
         }
 

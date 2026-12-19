@@ -18,15 +18,26 @@ class FrasesBot
 {
     /** @var array<string, list<string>> */
     private const FRASES = [
-        'bienvenida' => [
-            "Claro que sí, con gusto te mando una moto 🏍️\n\nPásame estos datos:\n• ¿Qué vamos a enviar?\n• ¿Quién recibe? (nombre y teléfono)\n• ¿A dónde se lo llevamos?\n• ¿Dónde lo recogemos?\n• ¿Quién paga el envío, tú o quien recibe?",
-            "¡Con mucho gusto te ayudo con tu envío! 🏍️\n\nNomás dime:\n• Qué vamos a enviar\n• Nombre y teléfono de quien recibe\n• Dirección de entrega\n• Dirección donde recogemos\n• Quién paga el envío",
+        // spec tenant/031 v1.9, RN-102: después del saludo, con los botones Enviar algo / Recibir algo.
+        'que_necesitas' => [
+            '¿Qué necesitas hoy?',
+            'Cuéntame, ¿qué necesitas hoy?',
         ],
-        // RN-35: a un saludo solo se le contesta el saludo y se pregunta en qué se ayuda.
-        'en_que_ayudo' => [
-            '¿Qué vamos a enviar hoy? 🏍️',
-            '¿En qué te ayudo? ¿Mandamos algo hoy?',
-            'Cuéntame, ¿qué te llevamos hoy?',
+        'sentido_otra_vez' => [
+            'Para seguir, dime si quieres enviar algo o que te traigan algo 🙂',
+            '¿Quieres mandar algo o que te traigan algo? Toca una opción, porfa.',
+        ],
+        // RN-139.
+        'sin_motos' => [
+            'Ahorita no tengo motos disponibles 😕. Puedo dejar tu envío programado para más tarde, o tomarlo y salir en cuanto se libere una.',
+            'En este momento no tengo motos libres 😕. Si quieres, te lo programo para más tarde, o lo tomo y sale en cuanto se desocupe una.',
+        ],
+        'sin_motos_resumen' => [
+            'Ojo: ahorita no hay motos libres; si lo confirmas, sale en cuanto se desocupe una.',
+        ],
+        // RN-140: el texto por omisión del aviso del número nuevo.
+        'aviso_numero_nuevo' => [
+            '¿Buscabas a Moto Panda? Ahora estamos en el 461 299 7765 👉 motopanda.mx/whatsapp',
         ],
         // RN-77: cuando el cliente se despide y la IA no dio reacción.
         'despedida' => [
@@ -54,6 +65,52 @@ class FrasesBot
             'Cuéntame, ¿qué vamos a llevar?',
         ],
         'anotado' => ['Muy bien.', 'Perfecto.', '¡Listo!', 'Va.'],
+
+        // RN-105, sentido "Recibir".
+        'que_te_traemos' => [
+            '¿Qué te traemos?',
+            'Cuéntame, ¿qué te vamos a traer?',
+        ],
+        'remitente_nombre' => [
+            '¿Quién te lo entrega? Puede ser una persona o un negocio.',
+            '¿Con quién pasamos por él? Dime el nombre de la persona o del negocio.',
+        ],
+        'remitente_telefono' => [
+            '¿Tienes el teléfono de {nombre}? Si no lo sabes, dime "no sé".',
+            '¿Me pasas el teléfono de {nombre}, por si el repartidor necesita llamarle? Si no lo tienes, no pasa nada.',
+        ],
+        'recogida_recibir' => [
+            '¿Dónde lo recogemos? La dirección de {nombre}, o el nombre del negocio.',
+            '¿Y dónde pasamos por él? Dime la dirección o el nombre del lugar.',
+        ],
+        'entrega_recibir' => [
+            '¿A dónde te lo llevamos? Calle, número y colonia, o compárteme tu ubicación (📎 → Ubicación).',
+            '¿Y a dónde te lo llevamos? Dime calle, número y colonia, o mándame tu ubicación.',
+        ],
+        'entrega_ofrecida' => [
+            '¿Te lo llevamos a {direccion}, como la vez pasada?',
+            '¿Lo entregamos en {direccion}, como la última vez?',
+        ],
+        // RN-124.
+        'indicaciones_recogida' => [
+            '¿Algo que deba saber el repartidor al recoger? Por ejemplo, a nombre de quién está o si ya está pagado.',
+            '¿Hay algo que deba saber el repartidor al pasar por él? Por ejemplo, a nombre de quién está o si ya se pagó.',
+        ],
+        'quien_paga_recibir' => [
+            '¿El envío lo pagas tú al recibir o lo paga {nombre}?',
+            '¿Quién paga el envío, tú o {nombre}?',
+        ],
+        'cobro_producto_recibir' => [
+            '¿El repartidor te cobra algo más aparte del envío? Por ejemplo, el producto si todavía no está pagado.',
+            '¿Hay que cobrarte algo además del envío? Por ejemplo, el producto si no está pagado.',
+        ],
+        'importe_producto_recibir' => [
+            '¿Cuánto te cobra el repartidor por el producto?',
+            '¿De cuánto es el producto que te cobramos?',
+        ],
+        'remitente_con_cobro_recibir' => [
+            'Si {nombre} paga el envío no podemos cobrarte el producto por aquí. ¿Mejor pagas tú el envío junto con el producto?',
+        ],
 
         'destinatario_nombre' => [
             '¿Cómo se llama la persona que recibe el paquete?',
@@ -86,8 +143,38 @@ class FrasesBot
             '¿Pasamos por él a {direccion}, como la última vez?',
         ],
         'direccion_imprecisa' => [
-            'No encontré bien «{texto}» en el mapa. ¿Me la pasas con calle, número y colonia?',
-            'Mmm, «{texto}» no me sale exacta. ¿Me das calle, número y colonia, porfa?',
+            'No encontré bien «{texto}» en el mapa. ¿Me la pasas con calle, número y colonia, o me compartes la ubicación (📎 → Ubicación)?',
+            'Mmm, «{texto}» no me sale exacta. ¿Me das calle, número y colonia, o un enlace de Google Maps?',
+        ],
+        // RN-113 a RN-116.
+        'enlace_ubicado' => [
+            '¡Listo! Ubiqué {nombre} 📍',
+            'Va, ya ubiqué {nombre} 📍',
+        ],
+        'enlace_no_abre' => [
+            'No pude abrir ese enlace 😕. Compárteme la ubicación con el clip (📎 → Ubicación) o escríbeme la dirección.',
+            'Ese enlace no me abrió 😕. ¿Me mandas la ubicación desde WhatsApp (📎 → Ubicación) o me escribes la dirección?',
+        ],
+        // RN-120, RN-130 a RN-132.
+        'elige_opcion' => [
+            "Encontré estas opciones para {punto}:\n{lista}\n¿Cuál es?",
+            "Para {punto} me salen estas opciones:\n{lista}\n¿Cuál es la buena?",
+        ],
+        'confirma_opcion' => [
+            "Para {punto} encontré esto:\n{lista}\n¿Es ahí?",
+        ],
+        'opcion_ninguna' => [
+            'Va. ¿Me pasas la dirección con calle, número y colonia, o me compartes la ubicación (📎 → Ubicación)?',
+        ],
+        'lugar_no_encontrado' => [
+            'No encontré «{texto}» en el mapa. ¿Me pasas la dirección o un enlace de Google Maps?',
+            '«{texto}» no me aparece en el mapa. ¿Me das la dirección o me mandas un enlace de Google Maps?',
+        ],
+        'lugar_cerrado_definitivo' => [
+            'Según Google Maps, {nombre} ya cerró definitivamente. ¿Hay otro lugar?',
+        ],
+        'lugar_cerrado_ahora' => [
+            'Ojo, {nombre} está cerrado ahorita{abre}.',
         ],
         'fuera_de_cobertura' => [
             'Uy, {direccion} queda fuera de la zona donde damos servicio. ¿Tienes otra dirección?',
@@ -174,6 +261,34 @@ class FrasesBot
         ],
         'cliente_inactivo' => [
             'Por ahora no puedo tomarte envíos por aquí. {contacto}',
+        ],
+        // RN-108 a RN-111: con un envío activo.
+        'nota_al_repartidor' => [
+            'Listo, se lo paso al repartidor de tu envío {folio} 👍',
+            'Va, ya le aviso al repartidor de tu envío {folio} 👍',
+        ],
+        'nota_anotada' => [
+            'Listo, lo dejé anotado en tu envío {folio}; el repartidor lo verá en cuanto lo tome 👍',
+        ],
+        'nota_envio_entregado' => [
+            'Tu envío {folio} ya se entregó. Ya le pasé tu mensaje a la flotilla 👍',
+        ],
+        'nuevo_o_sobre_envio' => [
+            '¿Es un envío nuevo o es sobre tu envío {folio}?',
+        ],
+        'llamada' => [
+            'Claro, en un momento te llamamos 📞',
+            'Va, te marcamos en un momento 📞',
+        ],
+        'nota_llamada' => [
+            'El cliente pide que le llamen.',
+        ],
+        'envio_en_curso' => [
+            '¡Hola! Tu envío {folio} sigue en curso. Si necesitas algo de él, dime y se lo paso al repartidor.',
+        ],
+        // RN-133.
+        'compra_encargo' => [
+            'Por ahora no hacemos compras por encargo por aquí, pero ya le aviso a alguien de la flotilla para que te diga si se puede 🙂',
         ],
         'persona' => [
             'Claro, ya le aviso a alguien de la flotilla para que te conteste por aquí.',
@@ -325,16 +440,47 @@ class FrasesBot
         return config('services.whatsapp.frases_al_azar', true) ? Arr::random($versiones) : $versiones[0];
     }
 
+    /**
+     * spec tenant/031 v1.9, RN-101: los 3 saludos de entrada se usan en orden por visita, no al azar,
+     * para que dos visitas seguidas nunca repitan saludo.
+     */
+    private const SALUDOS_DE_VISITA = [
+        '¡Hola{nombre}! {momento} 😊 Qué gusto que nos escribas, aquí {flotilla} para lo que necesites mover.',
+        '¡{momento}{nombre}! 👋 Qué bueno saludarte. Aquí estamos para echarte la mano con tus envíos 🏍️',
+        '¡Hola, hola{nombre}! {momento} 🙌 Gracias por escribirle a {flotilla}, aquí andamos para ayudarte.',
+    ];
+
     /** RN-36: el saludo según la hora de la flotilla. */
     public function saludo(): string
+    {
+        return '¡Hola! '.$this->momentoDelDia().'.';
+    }
+
+    /** "Buenos días", "Buenas tardes" o "Buenas noches", en la hora de la flotilla. */
+    public function momentoDelDia(): string
     {
         $hora = (int) now()->setTimezone(HoraOperacion::zona())->format('G');
 
         return match (true) {
-            $hora >= 5 && $hora < 12 => '¡Hola! Buenos días.',
-            $hora >= 12 && $hora < 19 => '¡Hola! Buenas tardes.',
-            default => '¡Hola! Buenas noches.',
+            $hora >= 5 && $hora < 12 => 'Buenos días',
+            $hora >= 12 && $hora < 19 => 'Buenas tardes',
+            default => 'Buenas noches',
         };
+    }
+
+    /**
+     * RN-101: el saludo de la visita número `$visita` (1, 2, 3, 4…), con el nombre del cliente si
+     * ya está registrado.
+     */
+    public function saludoDeVisita(int $visita, ?string $nombre, string $flotilla): string
+    {
+        $version = self::SALUDOS_DE_VISITA[(max(1, $visita) - 1) % count(self::SALUDOS_DE_VISITA)];
+
+        return strtr($version, [
+            '{nombre}' => $nombre !== null && $nombre !== '' ? ", {$nombre}" : '',
+            '{momento}' => $this->momentoDelDia(),
+            '{flotilla}' => $flotilla !== '' ? $flotilla : 'la flotilla',
+        ]);
     }
 
     public function contacto(?string $telefonoFlotilla): string

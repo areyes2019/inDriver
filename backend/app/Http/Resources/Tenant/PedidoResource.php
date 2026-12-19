@@ -6,6 +6,7 @@ namespace App\Http\Resources\Tenant;
 
 use App\Events\Tenant\ModificacionRutaActualizada;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoNota;
 use App\Support\PromocionDePedido;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -42,6 +43,22 @@ class PedidoResource extends JsonResource
             'direccion_entrega' => $this->direccion_entrega,
             'latitud_entrega' => $this->latitud_entrega,
             'longitud_entrega' => $this->longitud_entrega,
+            // spec tenant/047 por la 031 v1.9: indicaciones de cada punto, quién entrega y notas.
+            'referencias_recogida' => $this->referencias_recogida,
+            'referencias_entrega' => $this->referencias_entrega,
+            'contacto_recogida_nombre' => $this->contacto_recogida_nombre,
+            'contacto_recogida_telefono' => $this->contacto_recogida_telefono,
+            'notas' => $this->whenLoaded('notas', fn () => $this->notas->map(fn ($nota) => [
+                'id_nota' => $nota->id_nota,
+                'texto' => $nota->texto,
+                'origen' => $nota->origen,
+                'visto_en' => $nota->visto_en?->toIso8601String(),
+                'created_at' => $nota->created_at?->toIso8601String(),
+            ])->values()),
+            'notas_sin_ver' => $this->whenLoaded('notas', fn () => $this->notas
+                ->where('origen', PedidoNota::CLIENTE)
+                ->whereNull('visto_en')
+                ->count()),
             'fecha_servicio' => $this->fecha_servicio?->toDateString(),
             'hora_desde' => $this->hora_desde,
             'hora_hasta' => $this->hora_hasta,

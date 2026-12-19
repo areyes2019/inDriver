@@ -94,6 +94,16 @@ class ConfiguracionTenant extends Model
      */
     public const AVISAR_QUIEN_RECIBE = 'avisar_quien_recibe';
 
+    /**
+     * spec tenant/031 v1.9, RN-140: aviso temporal del número nuevo a quien escribe por primera vez
+     * ("Si" o "No"), su texto (vacío: el de `FrasesBot`) y su último día (AAAA-MM-DD, hora de la flotilla).
+     */
+    public const AVISO_NUMERO_NUEVO = 'aviso_numero_nuevo';
+
+    public const AVISO_NUMERO_NUEVO_TEXTO = 'aviso_numero_nuevo_texto';
+
+    public const AVISO_NUMERO_NUEVO_HASTA = 'aviso_numero_nuevo_hasta';
+
     public static function avisarQuienRecibe(): bool
     {
         return static::obtener(self::AVISAR_QUIEN_RECIBE, 'No') === 'Si';

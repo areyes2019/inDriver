@@ -108,6 +108,8 @@ class ReceptorWebhook
         // Un botón de mensaje interactivo llega como `interactive.button_reply`; el de una plantilla,
         // como `button` con su `payload` (spec tenant/046, RN-37). Los dos se guardan igual.
         $boton = $mensaje['interactive']['button_reply']
+            // spec tenant/031 v1.9, RN-130: la opción de una lista llega igual que un botón.
+            ?? $mensaje['interactive']['list_reply']
             ?? (is_array($mensaje['button'] ?? null) ? ['id' => $mensaje['button']['payload'] ?? null, 'title' => $mensaje['button']['text'] ?? null] : null);
 
         // spec tenant/047, D-47 y spec 031, RN-96: la imagen o el documento se baja después, en la cola.

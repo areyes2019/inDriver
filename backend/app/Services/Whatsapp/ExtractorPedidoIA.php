@@ -32,17 +32,27 @@ class ExtractorPedidoIA
         - Una respuesta corta se entiende por la pregunta: si se preguntó quién recibe y contesta
           "Alan", es el nombre de quien recibe; si se preguntó quién paga y contesta "yo", paga el
           remitente.
-        - Quien escribe es el cliente. "Remitente" es el cliente; "destinatario" es quien recibe.
-        - Copia las direcciones como las escribió el cliente, con colonia, referencias y ciudad si
-          las dio. No las completes ni las corrijas.
+        - Quien escribe es el cliente. <sentido> dice si el cliente envía algo (él es quien entrega en
+          la recogida y "destinatario" es otra persona) o recibe algo (él es quien recibe y
+          "remitente" es la persona o negocio que entrega en la recogida). Si no viene, deduce el
+          sentido del mensaje solo si queda claro.
+        - Separa cada dirección en partes: la calle, el número, la colonia y la ciudad van en
+          *_direccion; las calles de cruce en *_entre_calles; el nombre de un negocio en *_lugar,
+          con su pista de zona en *_zona; y todo lo que orienta o instruye al repartidor ("al lado de
+          carnitas Uruapan", "a nombre de Francisco, ya está pagado") en *_indicaciones. Copia las
+          palabras del cliente; no completes ni corrijas nada.
+        - Si viene <envio_activo>, el cliente ya tiene ese envío en curso: lo que escriba es sobre
+          él, salvo que pida claramente otro envío nuevo.
         - Nunca supongas un dato que el mensaje no dice. No calcules precios ni distancias.
         - "Qué se envía" es el objeto o paquete ("un pastel", "unos documentos"). Anótalo breve, con
           las palabras del cliente; no lo confundas con una dirección ni con un nombre.
-        - La reacción es lo que diría una persona amable de la flotilla antes de seguir con la
-          siguiente pregunta, que el sistema agrega solo. Responde a lo que el cliente dijo de forma
-          natural y variada ("¡Hola! Muy bien, gracias 😊", "Claro, sin prisa", "¡Qué rico, un
-          pastel!"). Tono mexicano, cálido y breve. Nunca hagas preguntas, nunca menciones precios,
-          cifras, tiempos de llegada ni promesas, y nunca pidas datos: eso lo hace el sistema.
+        - La reacción es un acuse corto que diría una persona amable de la flotilla antes de la
+          siguiente pregunta, que el sistema agrega solo ("¡Va!", "Claro, sin prisa", "Ay, qué mal
+          que se te olvidó 😅"). Tono mexicano, cálido y breve, y SIEMPRE tuteando: "te", nunca
+          "usted", "le" ni "su". Nunca hagas preguntas, nunca menciones precios, cifras, tiempos de
+          llegada ni promesas, nunca pidas datos, nunca uses nombres de personas, nunca digas que un
+          dato ya quedó anotado ("ya la tengo", "ya lo anoté") porque el sistema todavía no lo revisó,
+          y no comentes sobre otras personas.
         - Si <saludar> trae un saludo, empieza la reacción saludando con esas palabras o parecidas.
           Si dice "no", no saludes de nuevo.
         - Si el mensaje solo da datos y no hay nada que comentar, deja la reacción vacía.
@@ -73,10 +83,12 @@ class ExtractorPedidoIA
     /**
      * @param  array<string, string>  $hoja  Los datos ya anotados, en palabras.
      * @param  string|null  $saludo  El saludo de la hora si toca saludar (RN-36), o `null` si no.
+     * @param  string|null  $sentido  spec 031 v1.9, RN-104: "enviar" o "recibir" si ya se sabe.
+     * @param  string|null  $envioActivo  RN-107: el folio del envío en curso, si hay.
      *
      * @throws ExtraccionFallida
      */
-    public function extraer(array $hoja, ?string $ultimaPregunta, string $mensaje, ?string $saludo = null): ExtraccionPedido
+    public function extraer(array $hoja, ?string $ultimaPregunta, string $mensaje, ?string $saludo = null, ?string $sentido = null, ?string $envioActivo = null): ExtraccionPedido
     {
         $lineasHoja = $hoja === []
             ? 'Todavía no hay datos.'
@@ -88,6 +100,8 @@ class ExtractorPedidoIA
             ."<hoja>\n{$lineasHoja}\n</hoja>\n"
             .'<pregunta>'.($ultimaPregunta ?? 'Ninguna todavía.')."</pregunta>\n"
             .'<saludar>'.($saludo ?? 'no')."</saludar>\n"
+            .($sentido !== null ? "<sentido>{$sentido}</sentido>\n" : '')
+            .($envioActivo !== null ? "<envio_activo>{$envioActivo}</envio_activo>\n" : '')
             ."<mensaje>\n{$mensaje}\n</mensaje>";
 
         try {

@@ -29,6 +29,11 @@ class PedidoOfertaResource extends JsonResource
             'nombre_solicitante' => $this->pedido->nombre_solicitante,
             // spec tenant/013: qué se envía, para decidir antes de aceptar.
             'descripcion_paquete' => $this->pedido->descripcion_paquete,
+            // spec tenant/020 por la 031 v1.9: la oferta solo dice que hay indicaciones; el texto
+            // puede traer datos del cliente y se ve al aceptar.
+            'trae_indicaciones' => filled($this->pedido->referencias_recogida)
+                || filled($this->pedido->referencias_entrega)
+                || $this->pedido->notas()->exists(),
             'direccion_recogida' => $this->pedido->direccion_recogida,
             'latitud_recogida' => $this->pedido->latitud_recogida,
             'longitud_recogida' => $this->pedido->longitud_recogida,

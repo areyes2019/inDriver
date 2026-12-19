@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Tenant\WhatsappConversacionResource;
 use App\Http\Resources\Tenant\WhatsappMensajeResource;
+use App\Jobs\ProcesarMensajeWhatsapp;
 use App\Models\Tenant\WhatsappAviso;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
@@ -228,6 +229,8 @@ class WhatsappBandejaController extends Controller
         }
 
         $conversacion->pide_persona_en = null;
+        // spec 031 v1.9, RN-111: quien atiende la conversación también atiende la llamada pedida.
+        $conversacion->pide_llamada_en = null;
         $conversacion->pausarBot();
         $conversacion->save();
 
@@ -272,10 +275,27 @@ class WhatsappBandejaController extends Controller
             : Storage::disk('local')->response($mensaje->archivo_ruta, $nombre, $cabeceras);
     }
 
-    /** RN-58: el bot vuelve a contestar sin esperar a que pasen las dos horas. */
+    /**
+     * RN-58: el bot vuelve a contestar sin esperar a que pasen las dos horas. spec 031 v1.9, RN-137:
+     * contesta enseguida lo que el cliente mandó durante la pausa y nadie respondió.
+     */
     public function devolverAlBot(WhatsappConversacion $conversacion): JsonResponse
     {
-        $conversacion->update(['bot_pausado_hasta' => null, 'pide_persona_en' => null]);
+        $conversacion->update(['bot_pausado_hasta' => null, 'pide_persona_en' => null, 'pide_llamada_en' => null]);
+
+        $ultimaRespuesta = (int) $conversacion->mensajes()
+            ->where('direccion', WhatsappMensaje::SALIENTE)
+            ->where('tipo', '!=', WhatsappMensaje::TIPO_AVISO)
+            ->max('id_mensaje');
+        $pendiente = (int) $conversacion->mensajes()
+            ->where('direccion', WhatsappMensaje::ENTRANTE)
+            ->where('id_mensaje', '>', $ultimaRespuesta)
+            ->max('id_mensaje');
+        $numero = WhatsappNumero::where('id_tenant', tenant()?->getTenantKey())->where('estado', 'Activo')->oldest('id_numero')->first();
+
+        if ($pendiente > 0 && $numero !== null && tenant() !== null) {
+            ProcesarMensajeWhatsapp::dispatch(tenant(), $numero->id_numero, $pendiente, true);
+        }
 
         return response()->json((new WhatsappConversacionResource($conversacion->load('cliente')))->resolve());
     }

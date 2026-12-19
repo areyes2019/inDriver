@@ -1245,3 +1245,17 @@ Cualquier otra combinación responde `422`.
 15. *(NE-12)* Las búsquedas de recogida y entrega (y las de Modificar ruta) van con token de sesión;
     la sesión se cierra al elegir y tras 3 minutos sin teclear. Las sugerencias son las mismas que
     antes. En unos días baja en Google Cloud el número de consultas de autocompletado del Panel.
+
+## Cambios por la spec 031 versión 1.9 (indicaciones y notas, 2026-12-18)
+
+Sale del primer pedido real por WhatsApp (PED-000047): las indicaciones del cliente no llegaron al repartidor. Detalle en spec 031, RN-123 a RN-128.
+
+- **RN-IN-01.** `pedidos.referencias_recogida` y `pedidos.referencias_entrega` suben de 255 a 500 caracteres y en pantalla se llaman "Indicaciones": dónde es y qué hacer en ese punto. Los llenan el bot de WhatsApp, la app de clientes y el Panel.
+- **RN-IN-02.** La ventana "Nuevo envío" agrega un campo opcional "Indicaciones" debajo de cada dirección (500 caracteres).
+- **RN-IN-03.** Tabla nueva `pedido_notas`: `id_nota`, `id_pedido`, `texto` (500), `origen` (`CLIENTE` o `DESPACHADOR`), `id_usuario` (nulo si es del cliente), fechas. Las notas se agregan después de crear el pedido y no se editan ni se borran; se purgan con el pedido.
+- **RN-IN-04.** `contacto_recogida_nombre` y `contacto_recogida_telefono` (ya existen) los llena también el bot en "Recibir" (spec 031, RN-105) y se muestran al repartidor y en la ficha del viaje.
+
+### Criterios de aceptación
+
+1. Un envío del Panel con indicaciones de 500 caracteres se guarda completo; uno de 501 se rechaza con mensaje.
+2. Una nota agregada a un pedido aparece con su hora y su origen, y las anteriores no cambian.

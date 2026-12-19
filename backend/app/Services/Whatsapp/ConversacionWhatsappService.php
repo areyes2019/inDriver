@@ -6,8 +6,10 @@ namespace App\Services\Whatsapp;
 
 use App\Models\Tenant\AutomaticoBitacora;
 use App\Models\Tenant\Cliente;
+use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\DireccionCliente;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoNota;
 use App\Models\Tenant\Promocion;
 use App\Models\Tenant\WhatsappBajaReceptor;
 use App\Models\Tenant\WhatsappConversacion;
@@ -19,7 +21,9 @@ use App\Services\CotizacionPedidoService;
 use App\Services\CreacionPedidoService;
 use App\Services\GeocodificadorService;
 use App\Services\ModoAutomaticoService;
+use App\Services\OfertaPedidoService;
 use App\Services\PedidoEstadoService;
+use App\Services\PedidoNotaService;
 use App\Services\Promociones\ActivacionPromocion;
 use App\Services\Promociones\PromocionNoDisponible;
 use App\Services\Promociones\PromocionService;
@@ -29,6 +33,7 @@ use App\Support\HoraOperacion;
 use App\Support\HorarioAtencion;
 use App\Support\TelefonoMexicano;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -48,6 +53,24 @@ class ConversacionWhatsappService
 
     public const BOTON_CANCELAR = 'cancelar';
 
+    /** spec tenant/031 v1.9, RN-102. */
+    public const BOTON_ENVIAR = 'sentido_enviar';
+
+    public const BOTON_RECIBIR = 'sentido_recibir';
+
+    /** RN-110: con un envío activo, el cliente dice si lo que escribió es un envío nuevo o sobre ese. */
+    public const BOTON_NUEVO = 'envio_nuevo';
+
+    public const BOTON_SOBRE_ENVIO = 'sobre_envio';
+
+    /** RN-120 y RN-130: "opcion_1", "opcion_2"…; "opcion_no" si ninguna es. */
+    public const PREFIJO_OPCION = 'opcion_';
+
+    public const BOTON_OPCION_NO = 'opcion_no';
+
+    /** RN-107: un envío entregado sigue activo este tiempo, para pegarle lo que escriba el cliente. */
+    private const HORAS_ENVIO_ACTIVO = 2;
+
     /** Sin mensajes del bot en este tiempo, la conversación empieza con saludo (RN-36). */
     private const HORAS_PARA_SALUDAR = 12;
 
@@ -64,7 +87,7 @@ class ConversacionWhatsappService
     private const HORAS_MAXIMAS_PROGRAMADO = 24;
 
     /** Pasos en los que una ubicación compartida responde la pregunta (RN-41). */
-    private const PASOS_DE_DIRECCION = ['entrega', 'recogida', 'recogida_ofrecida'];
+    private const PASOS_DE_DIRECCION = ['entrega', 'recogida', 'recogida_ofrecida', 'entrega_ofrecida'];
 
     private ?string $telefonoFlotilla = null;
 
@@ -80,6 +103,17 @@ class ConversacionWhatsappService
     /** spec tenant/044, RN-13: la respuesta al código va antes de lo que siga contestando el bot. */
     private ?string $avisoDePromocion = null;
 
+    /**
+     * spec 031 v1.9, RN-115 y RN-132: lo que el bot dice del punto que acaba de ubicar ("Ubiqué
+     * Sayer…", "Ojo, está cerrado ahorita"), antes de la siguiente pregunta.
+     *
+     * @var list<string>
+     */
+    private array $notasDeUbicacion = [];
+
+    /** Lo que escribió el cliente en este turno, sin el enlace de Maps (RN-113). */
+    private string $ultimoTextoDelCliente = '';
+
     public function __construct(
         private readonly ExtractorPedidoIA $extractor,
         private readonly GeocodificadorService $geocodificador,
@@ -91,6 +125,10 @@ class ConversacionWhatsappService
         private readonly PreguntasFrecuentes $preguntas,
         private readonly PromocionService $promociones,
         private readonly TarifaService $tarifas,
+        private readonly EnlaceMapas $enlaces,
+        private readonly UbicadorDirecciones $ubicador,
+        private readonly OfertaPedidoService $ofertas,
+        private readonly PedidoNotaService $notas,
     ) {}
 
     /**
@@ -112,6 +150,7 @@ class ConversacionWhatsappService
 
         $this->enlaceDeLaRespuesta = null;
         $this->avisoDePromocion = null;
+        $this->notasDeUbicacion = [];
         $respuesta = $this->responder($conversacion, $pendientes, $telefonoFlotilla);
 
         if ($respuesta === null) {
@@ -120,14 +159,14 @@ class ConversacionWhatsappService
 
         if ($this->avisoDePromocion !== null && ! str_starts_with($respuesta->texto, $this->avisoDePromocion)) {
             $separador = $respuesta->botones === [] ? ' ' : "\n\n";
-            $respuesta = new RespuestaBot(mb_substr($this->avisoDePromocion.$separador.$respuesta->texto, 0, 1024), $respuesta->botones, $respuesta->enlace);
+            $respuesta = new RespuestaBot(mb_substr($this->avisoDePromocion.$separador.$respuesta->texto, 0, 1024), $respuesta->botones, $respuesta->enlace, $respuesta->previos);
         }
 
         $respuesta = $this->sinRepetir($respuesta);
 
         // RN-20: con un solo enlace, va también como botón. Los botones de respuesta mandan.
         return $this->enlaceDeLaRespuesta !== null && $respuesta->botones === []
-            ? new RespuestaBot($respuesta->texto, [], $this->enlaceDeLaRespuesta)
+            ? new RespuestaBot($respuesta->texto, [], $this->enlaceDeLaRespuesta, $respuesta->previos)
             : $respuesta;
     }
 
@@ -167,6 +206,15 @@ class ConversacionWhatsappService
         $solicitud = $this->solicitudVigente($conversacion);
         $boton = $pendientes->last(fn (WhatsappMensaje $m) => $m->boton !== null);
 
+        // RN-110: si el cliente escribe en lugar de tocar "nuevo" o "sobre el envío", se olvida la pregunta.
+        if ($boton === null && $solicitud?->paso === 'nuevo_o_nota') {
+            $solicitud->update(['estado' => WhatsappSolicitud::DESCARTADA]);
+            $solicitud = null;
+        }
+
+        // RN-107: sin pedido a medias, lo que escriba puede ser sobre su envío en curso.
+        $activo = $solicitud === null ? $this->envioActivo($conversacion) : null;
+
         // RN-32: un botón no pasa por la IA.
         if ($boton !== null) {
             return $this->atenderBoton($boton->boton, $solicitud, $conversacion, $cliente);
@@ -190,7 +238,10 @@ class ConversacionWhatsappService
 
             if ($promocion !== null) {
                 // spec tenant/044 v1.1, RN-11a: el saludo de la hora va antes del aviso del código.
-                $saludoDelCodigo = $this->tocaSaludar($conversacion);
+                // spec 031 v1.9, RN-101: si el mensaje trae más que el código, en una visita nueva ya
+                // saluda la bienvenida; con el código solo, el saludo de la hora sigue yendo aquí.
+                $traeMas = $ubicacion !== null || $this->normalizarRestante($this->promociones->quitarDelTexto($texto, $promocion)) !== '';
+                $saludoDelCodigo = $solicitud === null && $activo === null && $traeMas ? false : $this->tocaSaludar($conversacion);
                 $this->avisoDePromocion = $this->conSaludo($conversacion, $this->fraseDeActivacion(
                     $this->promociones->activar($promocion, $this->telefonoDe($conversacion), $cliente?->id_cliente),
                 ), $saludoDelCodigo);
@@ -202,17 +253,79 @@ class ConversacionWhatsappService
             }
         }
 
-        if ($ubicacion === null && $texto === '') {
+        // spec 031 v1.9, RN-113: un enlace de Google Maps se resuelve antes de la IA y no le llega.
+        $enlace = $texto !== '' ? $this->enlaces->buscarEnTexto($texto) : null;
+        $puntoDelEnlace = null;
+
+        if ($enlace !== null) {
+            $texto = $this->enlaces->quitarDelTexto($texto, $enlace);
+            $puntoDelEnlace = $this->enlaces->resolver($enlace);
+        }
+
+        if ($ubicacion === null && $texto === '' && $enlace === null) {
             return $this->texto('solo_texto');
         }
 
-        $saludoDeHora = ! $saludoDelCodigo && $this->tocaSaludar($conversacion) ? $this->frases->saludo() : null;
+        $this->ultimoTextoDelCliente = $texto;
+
+        $nuevaVisita = $solicitud === null && $activo === null;
+        $saludoDeHora = ! $nuevaVisita && ! $saludoDelCodigo && $this->tocaSaludar($conversacion) ? $this->frases->saludo() : null;
         $saludo = $saludoDeHora !== null ? $saludoDeHora.' ' : '';
         $reaccion = '';
         $intencion = null;
         $extraccion = null;
-        $esNueva = $solicitud === null;
-        $solicitud ??= new WhatsappSolicitud(['id_conversacion' => $conversacion->id_conversacion, 'estado' => WhatsappSolicitud::ABIERTA]);
+
+        if ($texto !== '') {
+            try {
+                $extraccion = $this->extractor->extraer(
+                    $this->hoja($solicitud ?? new WhatsappSolicitud),
+                    $this->ultimoDelBot,
+                    $texto,
+                    $saludoDeHora,
+                    $solicitud?->sentido !== null ? mb_strtolower((string) $solicitud->sentido) : null,
+                    $activo?->numero_pedido,
+                );
+            } catch (ExtraccionFallida) {
+                // RN-24: nunca silencio.
+                return new RespuestaBot($saludo.$this->frases->decir('ia_fallo'));
+            }
+
+            $intencion = $extraccion->intencion;
+            // spec 031 v1.9, RN-135: además del filtro de RN-61, sin nombres del pedido ni del mensaje.
+            $reaccion = $this->reaccionPermitida($extraccion->reaccion, $solicitud, $cliente);
+
+            switch ($intencion) {
+                case ExtraccionPedido::INTENCION_PERSONA:
+                    return $this->pedirPersona($conversacion);
+                case ExtraccionPedido::INTENCION_COMPRA:
+                    // RN-133: las compras por encargo las decide una persona.
+                    return $this->pedirPersona($conversacion, 'compra_encargo');
+                case ExtraccionPedido::INTENCION_LLAMADA:
+                    return $this->pedirLlamada($conversacion, $activo ?? $this->envioActivo($conversacion));
+            }
+        }
+
+        if ($activo !== null) {
+            return $this->sobreEnvioActivo($conversacion, $activo, $extraccion, $texto, $ubicacion, $puntoDelEnlace, $cliente);
+        }
+
+        if ($nuevaVisita) {
+            return $this->empezarVisita($conversacion, $cliente, $extraccion, $ubicacion, $enlace, $puntoDelEnlace, $reaccion);
+        }
+
+        // D23 y RN-36: la reacción de la IA ya trae el saludo cuando tocaba, así que lo reemplaza.
+        if ($reaccion !== '') {
+            $saludo = $reaccion.' ';
+        }
+
+        if ($intencion === ExtraccionPedido::INTENCION_CANCELAR) {
+            return $this->cancelar($solicitud);
+        }
+
+        if ($intencion === ExtraccionPedido::INTENCION_CONFIRMAR && $solicitud->estado === WhatsappSolicitud::CONFIRMANDO) {
+            return $this->confirmar($solicitud, $conversacion, $cliente);
+        }
+
         $avisos = [];
         $cambio = false;
 
@@ -220,34 +333,11 @@ class ConversacionWhatsappService
             $cambio = $this->aplicarUbicacion($solicitud, $ubicacion->latitud, $ubicacion->longitud, $avisos);
         }
 
-        if ($texto !== '') {
-            try {
-                $extraccion = $this->extractor->extraer($this->hoja($solicitud), $this->ultimoDelBot, $texto, $saludoDeHora);
-            } catch (ExtraccionFallida) {
-                // RN-24: nunca silencio.
-                return new RespuestaBot($saludo.$this->frases->decir('ia_fallo'));
-            }
+        if ($enlace !== null) {
+            $cambio = $this->aplicarEnlace($solicitud, $puntoDelEnlace, $extraccion, $avisos) || $cambio;
+        }
 
-            // D23 y RN-36: la reacción de la IA ya trae el saludo cuando tocaba, así que lo reemplaza.
-            $reaccion = $extraccion->reaccion;
-            $intencion = $extraccion->intencion;
-
-            if ($reaccion !== '') {
-                $saludo = $reaccion.' ';
-            }
-
-            switch ($extraccion->intencion) {
-                case ExtraccionPedido::INTENCION_PERSONA:
-                    return $this->pedirPersona($conversacion);
-                case ExtraccionPedido::INTENCION_CANCELAR:
-                    return $this->cancelar($esNueva ? null : $solicitud);
-                case ExtraccionPedido::INTENCION_CONFIRMAR:
-                    if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO) {
-                        return $this->confirmar($solicitud, $conversacion, $cliente);
-                    }
-                    break;
-            }
-
+        if ($extraccion !== null) {
             $cambio = $this->aplicar($solicitud, $extraccion, $texto, $conversacion, $cliente, $avisos) || $cambio;
             $cliente = $this->clienteDe($conversacion);
         }
@@ -256,19 +346,25 @@ class ConversacionWhatsappService
         $duda = $extraccion !== null ? $this->contestarDuda($extraccion, $solicitud) : '';
 
         if ($intencion === ExtraccionPedido::INTENCION_DESPEDIDA) {
-            $despedida = $this->despedirse($solicitud, $esNueva, $cambio, $avisos, $saludo, $reaccion, $duda, $conversacion, $cliente);
+            $despedida = $this->despedirse($solicitud, false, $cambio, $avisos, $saludo, $reaccion, $duda, $conversacion, $cliente);
 
             if ($despedida !== null) {
                 return $despedida;
             }
         }
 
-        if ($duda !== '') {
-            // RN-04: sin pedido a medias, se pregunta en qué se ayuda. La hoja no se guarda.
-            if ($esNueva && ! $cambio && $avisos === []) {
-                return new RespuestaBot($saludo.$duda.' '.$this->frases->decir('en_que_ayudo', [], $this->recientesDelBot));
-            }
+        // RN-102 y RN-104: sin sentido no hay preguntas de datos.
+        if ($solicitud->sentido === null) {
+            $solicitud->paso = 'sentido';
+            $solicitud->save();
 
+            return new RespuestaBot(
+                trim(($duda !== '' ? $duda.' ' : '').$this->frases->decir($duda !== '' ? 'que_necesitas' : 'sentido_otra_vez', [], $this->recientesDelBot)),
+                $this->botonesSentido(),
+            );
+        }
+
+        if ($duda !== '') {
             // RN-08: con el resumen en pantalla se contesta y se recuerdan los botones.
             if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO && ! $cambio && $avisos === []) {
                 return new RespuestaBot($saludo.$duda.' '.$this->frases->decir('pulsa_boton', [], $this->recientesDelBot));
@@ -277,26 +373,259 @@ class ConversacionWhatsappService
             $saludo .= $duda.' ';
         }
 
-        // RN-35: a un saludo sin datos se le contesta el saludo, sin la lista. La hoja no se guarda,
-        // para que el siguiente "quiero mandar algo" sí reciba la lista.
-        if ($esNueva && ! $cambio && $avisos === [] && $intencion === ExtraccionPedido::INTENCION_SALUDO) {
-            return new RespuestaBot($saludo.$this->frases->decir('en_que_ayudo', [], $this->recientesDelBot));
-        }
-
-        // RN-35: un primer mensaje sin datos recibe la lista corta de lo que hace falta.
-        if ($esNueva && ! $cambio && $avisos === []) {
-            $solicitud->paso = 'bienvenida';
-            $solicitud->save();
-
-            return new RespuestaBot($saludo.$this->frases->decir('bienvenida'));
-        }
-
         // Un "gracias" frente al resumen no cambia nada: se recuerdan los botones.
         if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO && ! $cambio && $avisos === []) {
             return new RespuestaBot(($reaccion !== '' ? $reaccion.' ' : '').$this->frases->decir('pulsa_boton', [], $this->recientesDelBot));
         }
 
         return $this->avanzar($solicitud, $conversacion, $cliente, $saludo, $cambio, $avisos, $reaccion !== '' || $duda !== '', $duda);
+    }
+
+    /**
+     * spec 031 v1.9, RN-100 a RN-103: el primer mensaje de una visita es solo el saludo (que rota);
+     * el segundo pregunta qué necesita con los botones Enviar / Recibir, salvo que el mensaje ya lo
+     * diga. Antes del saludo, el aviso del número nuevo (RN-140); con el segundo, el aviso de que no
+     * hay motos (RN-139).
+     */
+    private function empezarVisita(WhatsappConversacion $conversacion, ?Cliente $cliente, ?ExtraccionPedido $extraccion, ?WhatsappMensaje $ubicacion, ?string $enlace, ?array $puntoDelEnlace, string $reaccion = ''): RespuestaBot
+    {
+        $aviso = $this->avisoNumeroNuevo($conversacion);
+        $intencion = $extraccion?->intencion;
+
+        // RN-77: quien solo se despide recibe la despedida (o la respuesta a su duda), sin saludo ni botones.
+        if ($intencion === ExtraccionPedido::INTENCION_DESPEDIDA && ! $extraccion->traeDatos()) {
+            $duda = $this->contestarDuda($extraccion, new WhatsappSolicitud);
+            $texto = $duda !== '' ? $duda : ($reaccion !== '' ? $reaccion : $this->frases->decir('despedida', [], $this->recientesDelBot));
+
+            return (new RespuestaBot($texto))->conPrevios(array_values(array_filter([$aviso])));
+        }
+
+        $conversacion->increment('visitas');
+        $previos = array_values(array_filter([
+            $aviso,
+            $this->frases->saludoDeVisita((int) $conversacion->visitas, $this->primerNombre($cliente), (string) (tenant()?->nombre_comercial ?? '')),
+        ]));
+
+        $solicitud = new WhatsappSolicitud(['id_conversacion' => $conversacion->id_conversacion, 'estado' => WhatsappSolicitud::ABIERTA]);
+        $avisos = [];
+        $cambio = false;
+
+        if ($ubicacion !== null) {
+            $cambio = $this->aplicarUbicacion($solicitud, $ubicacion->latitud, $ubicacion->longitud, $avisos);
+        }
+
+        if ($enlace !== null) {
+            $cambio = $this->aplicarEnlace($solicitud, $puntoDelEnlace, $extraccion, $avisos) || $cambio;
+        }
+
+        if ($extraccion !== null) {
+            $cambio = $this->aplicar($solicitud, $extraccion, '', $conversacion, $cliente, $avisos) || $cambio;
+            $cliente = $this->clienteDe($conversacion);
+        }
+
+        $duda = $extraccion !== null ? $this->contestarDuda($extraccion, $solicitud) : '';
+
+        // RN-77: una despedida con datos los anota sin preguntar lo que falta.
+        if ($intencion === ExtraccionPedido::INTENCION_DESPEDIDA) {
+            $despedida = $this->despedirse($solicitud, true, $cambio, $avisos, $reaccion, $reaccion, $duda, $conversacion, $cliente);
+
+            if ($despedida !== null) {
+                return $despedida->conPrevios($previos);
+            }
+        }
+
+        $sinMotos = $this->ofertas->hayConductoresDisponibles() ? '' : $this->frases->decir('sin_motos');
+        $antes = trim(implode(' ', array_filter([$duda, $sinMotos])));
+
+        // RN-103: si el mensaje ya dijo si envía o recibe, no hacen falta los botones.
+        if ($solicitud->sentido !== null) {
+            return $this->avanzar($solicitud, $conversacion, $cliente, $antes !== '' ? $antes.' ' : '', $cambio, $avisos, $antes !== '', $duda)->conPrevios($previos);
+        }
+
+        $solicitud->paso = 'sentido';
+        $solicitud->save();
+
+        return new RespuestaBot(
+            trim(($antes !== '' ? $antes.' ' : '').$this->frases->decir('que_necesitas', [], $this->recientesDelBot)),
+            $this->botonesSentido(),
+            null,
+            $previos,
+        );
+    }
+
+    /**
+     * spec 031 v1.9, RN-107 a RN-110: con un envío activo, lo que escribe el cliente es para ese envío.
+     */
+    private function sobreEnvioActivo(WhatsappConversacion $conversacion, Pedido $activo, ?ExtraccionPedido $extraccion, string $texto, ?WhatsappMensaje $ubicacion, ?array $puntoDelEnlace, ?Cliente $cliente): RespuestaBot
+    {
+        $intencion = $extraccion?->intencion;
+        $terminado = in_array($activo->estado, PedidoEstadoService::ESTADOS_FINALES, true);
+
+        // RN-109: un "gracias", "ok" o 👍 después de confirmar o de un aviso es despedida.
+        if ($intencion === ExtraccionPedido::INTENCION_DESPEDIDA
+            || ($intencion === ExtraccionPedido::INTENCION_SALUDO && ! $this->esSaludo($texto))) {
+            return $this->texto('despedida');
+        }
+
+        // Un "hola" con el envío ya entregado empieza otra visita; con el envío en curso, se le recuerda.
+        if ($intencion === ExtraccionPedido::INTENCION_SALUDO) {
+            if ($terminado) {
+                return $this->empezarVisita($conversacion, $cliente, $extraccion, null, null, null);
+            }
+
+            return $this->texto('envio_en_curso', ['folio' => (string) $activo->numero_pedido]);
+        }
+
+        if ($extraccion !== null) {
+            $duda = $this->contestarDuda($extraccion, new WhatsappSolicitud(['id_conversacion' => $conversacion->id_conversacion]));
+
+            if ($duda !== '') {
+                return new RespuestaBot($duda);
+            }
+        }
+
+        // RN-110: si pide otro envío, se pregunta si es nuevo o sobre el que va en curso.
+        if ($intencion === ExtraccionPedido::INTENCION_PEDIDO) {
+            WhatsappSolicitud::create([
+                'id_conversacion' => $conversacion->id_conversacion,
+                'estado' => WhatsappSolicitud::ABIERTA,
+                'paso' => 'nuevo_o_nota',
+                'opciones' => ['nota' => mb_substr($texto, 0, PedidoNota::MAX_TEXTO)],
+            ]);
+
+            return new RespuestaBot(
+                $this->frases->decir('nuevo_o_sobre_envio', ['folio' => (string) $activo->numero_pedido]),
+                [self::BOTON_NUEVO => 'Envío nuevo', self::BOTON_SOBRE_ENVIO => 'Es sobre el envío'],
+            );
+        }
+
+        $punto = $ubicacion !== null
+            ? ['lat' => (float) $ubicacion->latitud, 'lng' => (float) $ubicacion->longitud]
+            : ($puntoDelEnlace !== null ? ['lat' => $puntoDelEnlace['lat'], 'lng' => $puntoDelEnlace['lng']] : null);
+        $nota = trim(implode(' ', array_filter([
+            $texto,
+            $punto !== null ? "Ubicación: https://www.google.com/maps?q={$punto['lat']},{$punto['lng']}" : null,
+        ])));
+
+        return $this->anotarEnEnvio($activo, $nota);
+    }
+
+    /** RN-108: la nota se guarda en el pedido y el bot dice a quién le llega. */
+    private function anotarEnEnvio(Pedido $pedido, string $nota): RespuestaBot
+    {
+        if ($nota !== '') {
+            $this->notas->agregar($pedido, $nota, PedidoNota::CLIENTE);
+        }
+
+        $folio = ['folio' => (string) $pedido->numero_pedido];
+
+        return match (true) {
+            in_array($pedido->estado, PedidoEstadoService::ESTADOS_FINALES, true) => $this->texto('nota_envio_entregado', $folio),
+            $pedido->id_conductor !== null => $this->texto('nota_al_repartidor', $folio),
+            default => $this->texto('nota_anotada', $folio),
+        };
+    }
+
+    /**
+     * RN-111: "llámenme" sí se promete, porque hay personas que llaman. Queda marcado en la bandeja y,
+     * con un envío, como nota. El bot no se pausa.
+     */
+    private function pedirLlamada(WhatsappConversacion $conversacion, ?Pedido $pedido): RespuestaBot
+    {
+        $conversacion->update(['pide_llamada_en' => now()]);
+
+        if ($pedido !== null && ! in_array($pedido->estado, PedidoEstadoService::ESTADOS_FINALES, true)) {
+            $this->notas->agregar($pedido, $this->frases->decir('nota_llamada'), PedidoNota::CLIENTE);
+        }
+
+        return $this->texto('llamada');
+    }
+
+    /**
+     * RN-107: el envío más reciente de la conversación que no ha terminado, o que se entregó hace
+     * menos de 2 horas.
+     */
+    private function envioActivo(WhatsappConversacion $conversacion): ?Pedido
+    {
+        return Pedido::whereIn('id_pedido', WhatsappSolicitud::where('id_conversacion', $conversacion->id_conversacion)
+            ->whereNotNull('id_pedido')
+            ->pluck('id_pedido'))
+            ->where(fn ($q) => $q->whereNotIn('estado', PedidoEstadoService::ESTADOS_FINALES)
+                ->orWhere(fn ($q2) => $q2->where('estado', 'ENTREGADO')->where('updated_at', '>=', now()->subHours(self::HORAS_ENVIO_ACTIVO))))
+            ->latest('id_pedido')
+            ->first();
+    }
+
+    /**
+     * RN-140: el aviso del número nuevo, una vez por teléfono, mientras la flotilla lo tenga prendido
+     * y no haya pasado la fecha de fin. Solo a quien escribe por primera vez.
+     */
+    private function avisoNumeroNuevo(WhatsappConversacion $conversacion): ?string
+    {
+        if (ConfiguracionTenant::obtener(ConfiguracionTenant::AVISO_NUMERO_NUEVO, 'No') !== 'Si' || $conversacion->aviso_numero_en !== null) {
+            return null;
+        }
+
+        $hasta = ConfiguracionTenant::obtener(ConfiguracionTenant::AVISO_NUMERO_NUEVO_HASTA);
+
+        if ($hasta !== null && $hasta !== '' && now()->setTimezone(HoraOperacion::zona())->toDateString() > $hasta) {
+            return null;
+        }
+
+        // Solo la primera vez que escribe: una conversación con mensajes del bot ya conoce el número.
+        $yaLeEscribimos = $conversacion->mensajes()->where('direccion', WhatsappMensaje::SALIENTE)->exists();
+        $conversacion->update(['aviso_numero_en' => now()]);
+
+        if ($yaLeEscribimos) {
+            return null;
+        }
+
+        $texto = ConfiguracionTenant::obtener(ConfiguracionTenant::AVISO_NUMERO_NUEVO_TEXTO);
+
+        return $texto !== null && trim($texto) !== '' ? trim($texto) : $this->frases->decir('aviso_numero_nuevo');
+    }
+
+    /** @return array<string, string> */
+    private function botonesSentido(): array
+    {
+        return [self::BOTON_ENVIAR => '📦 Enviar algo', self::BOTON_RECIBIR => '🛵 Recibir algo'];
+    }
+
+    private function primerNombre(?Cliente $cliente): ?string
+    {
+        $nombre = trim((string) $cliente?->nombre);
+
+        return $nombre === '' ? null : explode(' ', $nombre)[0];
+    }
+
+    /** "Hola", "buenas tardes": un saludo de verdad, no un "ok" ni un "gracias". */
+    private function esSaludo(string $texto): bool
+    {
+        return preg_match('/^\s*(hola|buen[oa]s|qu[eé] tal|holi)/iu', $texto) === 1;
+    }
+
+    /**
+     * spec 031 v1.9, RN-135: la reacción no sale si nombra a alguien. Al cliente solo lo nombra el
+     * servidor, con el nombre de su registro. Una palabra con mayúscula a media oración suele ser un
+     * nombre; también se buscan los nombres que ya están en el pedido.
+     */
+    private function reaccionPermitida(string $reaccion, ?WhatsappSolicitud $solicitud, ?Cliente $cliente): string
+    {
+        if ($reaccion === '' || preg_match('/[^.!?¡¿\s]\s+\p{Lu}\p{Ll}+/u', $reaccion) === 1) {
+            return '';
+        }
+
+        $conocidos = array_filter([$solicitud?->destinatario_nombre, $solicitud?->contacto_recogida_nombre, $cliente?->nombre]);
+
+        foreach ($conocidos as $nombre) {
+            foreach (preg_split('/\s+/u', (string) $nombre) ?: [] as $palabra) {
+                if (mb_strlen($palabra) >= 3 && preg_match('/\b'.preg_quote($palabra, '/').'\b/iu', $reaccion) === 1) {
+                    return '';
+                }
+            }
+        }
+
+        return $reaccion;
     }
 
     /**
@@ -338,9 +667,10 @@ class ConversacionWhatsappService
 
     /**
      * RN-59: la conversación queda marcada en la bandeja y el bot se calla, pero el cliente se
-     * lleva el teléfono de la flotilla por si nadie la ve a tiempo.
+     * lleva el teléfono de la flotilla por si nadie la ve a tiempo. `$frase` cambia lo que dice
+     * (spec 031 v1.9, RN-133: una compra por encargo).
      */
-    private function pedirPersona(WhatsappConversacion $conversacion): RespuestaBot
+    private function pedirPersona(WhatsappConversacion $conversacion, string $frase = 'persona'): RespuestaBot
     {
         if ($this->modoAutomatico->activo()) {
             return $this->pedirPersonaEnAutomatico($conversacion);
@@ -354,7 +684,7 @@ class ConversacionWhatsappService
             ? $this->frases->decir('persona_urgente', ['telefono' => $this->telefonoFlotilla])
             : '';
 
-        return new RespuestaBot($this->frases->decir('persona').$urgente);
+        return new RespuestaBot($this->frases->decir($frase).$urgente);
     }
 
     /**
@@ -386,24 +716,56 @@ class ConversacionWhatsappService
      */
     private function avanzar(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente, string $saludo, bool $cambio, array $avisos, bool $conReaccion = false, string $duda = ''): RespuestaBot
     {
+        // spec 031 v1.9, RN-135: con un aviso de dato no encontrado, la reacción de la IA no sale.
+        if ($avisos !== [] && $conReaccion && $duda === '') {
+            $saludo = '';
+        }
+
+        // RN-136: un aviso por mensaje, el primero según el orden de las preguntas.
+        $avisos = $this->primerAviso($solicitud, $avisos);
+        $notas = $this->notasDeUbicacion;
+
+        // RN-120 y RN-130: las opciones que esperan respuesta van antes que cualquier otra pregunta.
+        if ($solicitud->opciones !== null && isset($solicitud->opciones['lista'])) {
+            $solicitud->paso = 'opciones';
+            $solicitud->estado = WhatsappSolicitud::ABIERTA;
+            $solicitud->save();
+
+            return new RespuestaBot(
+                trim($saludo.implode(' ', $notas).' '.$this->textoDeOpciones($solicitud)),
+                $this->botonesDeOpciones($solicitud),
+            );
+        }
+
         $siguiente = $this->siguientePaso($solicitud, $conversacion, $cliente);
 
         if ($siguiente !== null) {
             [$paso, $clave, $variables] = $siguiente;
             $solicitud->paso = $paso;
             $solicitud->estado = WhatsappSolicitud::ABIERTA;
+
+            // RN-124: la pregunta de indicaciones al recoger se hace una sola vez.
+            if ($paso === 'indicaciones_recogida') {
+                $solicitud->indicaciones_preguntadas = true;
+            }
+
             $solicitud->save();
 
             $partes = array_filter([
                 trim($saludo),
                 // Con la reacción de la IA, el "Perfecto." sobra.
-                $avisos === [] && $cambio && ! $conReaccion ? $this->frases->decir('anotado') : null,
+                $avisos === [] && $notas === [] && $cambio && ! $conReaccion ? $this->frases->decir('anotado') : null,
+                ...$notas,
                 ...array_values($avisos),
             ]);
 
-            // Un aviso ya pregunta por su dato; la pregunta solo se agrega si es de otro.
-            if (! array_key_exists($this->datoDelPaso($paso), $avisos)) {
+            // Un aviso ya pregunta por su dato; la pregunta solo se agrega si no hay aviso (RN-136).
+            if ($avisos === []) {
                 $partes[] = $this->frases->decir($clave, $variables, $this->recientesDelBot);
+            }
+
+            if ($conReaccion && $duda === '' && trim($saludo) !== '' && $this->repiteFrase($saludo, implode(' ', array_slice($partes, 1)))) {
+                array_shift($partes);
             }
 
             return new RespuestaBot(implode(' ', $partes));
@@ -424,6 +786,16 @@ class ConversacionWhatsappService
 
         $resumen = $this->resumen($solicitud, $cliente?->avisos_whatsapp !== false, $promocion, $this->telefonoDe($conversacion));
 
+        // spec 031 v1.9, RN-139: si para el resumen ya no hay motos, se avisa antes de confirmar.
+        $antes = array_filter([
+            ...$notas,
+            ! $solicitud->programada() && ! $this->ofertas->hayConductoresDisponibles() ? $this->frases->decir('sin_motos_resumen') : null,
+        ]);
+
+        if ($antes !== []) {
+            $resumen = implode(' ', $antes)."\n\n".$resumen;
+        }
+
         // spec tenant/042: la duda va antes del resumen solo si cabe entera; el resumen no se corta por ella.
         if ($duda !== '' && mb_strlen($duda."\n\n".$resumen) <= 1024) {
             $resumen = $duda."\n\n".$resumen;
@@ -433,6 +805,108 @@ class ConversacionWhatsappService
             mb_substr($resumen, 0, 1024),
             [self::BOTON_CONFIRMAR => 'Confirmar', self::BOTON_CORREGIR => 'Corregir', self::BOTON_CANCELAR => 'Cancelar'],
         );
+    }
+
+    /**
+     * RN-136: de los avisos de este mensaje, solo el del dato que se pregunta primero.
+     *
+     * @param  array<string, string>  $avisos
+     * @return array<string, string>
+     */
+    private function primerAviso(WhatsappSolicitud $solicitud, array $avisos): array
+    {
+        if (count($avisos) <= 1) {
+            return $avisos;
+        }
+
+        $orden = $solicitud->recibe()
+            ? ['hora', 'contacto_recogida_telefono', 'recogida', 'entrega', 'destinatario_telefono', 'cliente_telefono']
+            : ['hora', 'destinatario_telefono', 'entrega', 'recogida', 'contacto_recogida_telefono', 'cliente_telefono'];
+
+        foreach ($orden as $dato) {
+            if (isset($avisos[$dato])) {
+                return [$dato => $avisos[$dato]];
+            }
+        }
+
+        return array_slice($avisos, 0, 1, true);
+    }
+
+    /**
+     * RN-135: la reacción no repite las palabras clave de la frase fija que le sigue ("con gusto…
+     * con gusto"); si las repite, sale solo la frase fija.
+     */
+    private function repiteFrase(string $reaccion, string $resto): bool
+    {
+        $reaccion = mb_strtolower($reaccion);
+        $resto = mb_strtolower($resto);
+
+        foreach (['con gusto', 'perfecto', 'listo', 'claro que sí', 'gracias'] as $frase) {
+            if (str_contains($reaccion, $frase) && str_contains($resto, $frase)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** RN-120 y RN-130: las opciones encontradas, numeradas, para que el cliente elija. */
+    private function textoDeOpciones(WhatsappSolicitud $solicitud): string
+    {
+        $lista = $solicitud->opciones['lista'];
+        $punto = ($solicitud->opciones['punto'] ?? 'entrega') === 'recogida' ? 'la recogida' : 'la entrega';
+        $lineas = array_map(
+            fn (array $opcion, int $i) => count($lista) === 1 ? "📍 {$opcion['direccion']}" : ($i + 1).") {$opcion['direccion']}",
+            $lista,
+            array_keys($lista),
+        );
+
+        return $this->frases->decir(count($lista) === 1 ? 'confirma_opcion' : 'elige_opcion', [
+            'punto' => $punto,
+            'lista' => implode("\n", $lineas),
+        ], $this->recientesDelBot);
+    }
+
+    /** @return array<string, string> */
+    private function botonesDeOpciones(WhatsappSolicitud $solicitud): array
+    {
+        $lista = $solicitud->opciones['lista'];
+
+        if (count($lista) === 1) {
+            return [self::PREFIJO_OPCION.'1' => 'Sí, ahí es', self::BOTON_OPCION_NO => 'No, es otro'];
+        }
+
+        $botones = [];
+
+        foreach ($lista as $i => $opcion) {
+            $botones[self::PREFIJO_OPCION.($i + 1)] = ($i + 1).') '.mb_substr((string) $opcion['nombre'], 0, 17);
+        }
+
+        return $botones;
+    }
+
+    /**
+     * RN-120 y RN-130: el cliente eligió una opción (por botón o escribiendo su número). `0`: ninguna.
+     *
+     * @param  array<string, string>  $avisos
+     */
+    private function elegirOpcion(WhatsappSolicitud $solicitud, int $numero, array &$avisos): bool
+    {
+        $opciones = $solicitud->opciones;
+        $punto = ($opciones['punto'] ?? 'entrega') === 'recogida' ? 'recogida' : 'entrega';
+        $elegida = $opciones['lista'][$numero - 1] ?? null;
+        $solicitud->opciones = null;
+
+        if ($elegida === null) {
+            $avisos[$punto] = $this->frases->decir('opcion_ninguna');
+
+            return false;
+        }
+
+        $solicitud->{"{$punto}_texto"} = mb_substr((string) $elegida['direccion'], 0, 255);
+        $this->limpiarPunto($solicitud, $punto);
+
+        return $this->anotarPunto($solicitud, $punto, (float) $elegida['lat'], (float) $elegida['lng'], (string) $elegida['direccion'], $avisos);
     }
 
     /**
@@ -455,70 +929,65 @@ class ConversacionWhatsappService
     /** El dato que pregunta cada paso, para saber si un aviso ya lo cubre. */
     private function datoDelPaso(string $paso): string
     {
-        return $paso === 'recogida_ofrecida' ? 'recogida' : $paso;
+        return match ($paso) {
+            'recogida_ofrecida' => 'recogida',
+            'entrega_ofrecida' => 'entrega',
+            default => $paso,
+        };
     }
 
     /**
-     * RN-35. Devuelve [paso, frase, variables], o `null` si la hoja está completa.
+     * RN-35, ordenado en la versión 1.9 por sentido (RN-105). Devuelve [paso, frase, variables], o
+     * `null` si la hoja está completa.
      *
      * @return array{0: string, 1: string, 2: array<string, string>}|null
      */
     private function siguientePaso(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): ?array
     {
-        $nombre = ['nombre' => $solicitud->destinatario_nombre ?? 'quien recibe'];
-
         // RN-66 y RN-67: una hora vaga o que no se puede se resuelve antes de seguir.
         if ($solicitud->pide_hora) {
             return ['hora', 'hora_exacta', []];
         }
 
+        $recibe = $solicitud->recibe();
+
         // RN-64: qué se envía va primero y es obligatorio.
         if ($solicitud->descripcion_paquete === null) {
-            return ['descripcion_paquete', 'que_envia', []];
+            return ['descripcion_paquete', $recibe ? 'que_te_traemos' : 'que_envia', []];
         }
 
-        if ($solicitud->destinatario_nombre === null) {
-            return ['destinatario_nombre', 'destinatario_nombre', []];
+        $pasos = $recibe
+            ? $this->pasosParaRecibir($solicitud, $cliente)
+            : $this->pasosParaEnviar($solicitud, $cliente);
+
+        if ($pasos !== null) {
+            return $pasos;
         }
 
-        if (! $solicitud->tieneEntrega()) {
-            return ['entrega', 'entrega', $nombre];
-        }
+        // En "Recibir" quien paga se pregunta frente a quien entrega; en "Enviar", frente a quien recibe.
+        $nombre = $recibe
+            ? ['nombre' => $solicitud->contacto_recogida_nombre ?: 'quien te lo entrega']
+            : ['nombre' => $solicitud->destinatario_nombre ?? 'quien recibe'];
+        $sufijo = $recibe ? '_recibir' : '';
 
-        if ($solicitud->destinatario_telefono === null) {
-            return ['destinatario_telefono', 'destinatario_telefono', $nombre];
-        }
-
-        if (! $solicitud->tieneRecogida()) {
-            $guardada = $solicitud->id_direccion_ofrecida === null ? $this->direccionGuardada($cliente) : null;
-
-            if ($guardada !== null) {
-                $solicitud->id_direccion_ofrecida = $guardada->id_direccion;
-
-                return ['recogida_ofrecida', 'recogida_ofrecida', ['direccion' => $guardada->calle]];
-            }
-
-            return ['recogida', 'recogida', []];
-        }
-
-        // RN-06: quien envía paga y se cobra un producto no se admite en esta versión.
+        // RN-06: quien entrega paga y se cobra un producto no se admite en esta versión.
         if ($solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE && $solicitud->cobro_producto === ExtraccionPedido::SI) {
             $solicitud->quien_paga = null;
 
-            return ['quien_paga', 'remitente_con_cobro', $nombre];
+            return ['quien_paga', 'remitente_con_cobro'.$sufijo, $nombre];
         }
 
         if ($solicitud->quien_paga === null) {
-            return ['quien_paga', 'quien_paga', $nombre];
+            return ['quien_paga', 'quien_paga'.$sufijo, $nombre];
         }
 
         // RN-37: siempre se pregunta.
         if ($solicitud->cobro_producto === null) {
-            return ['cobro_producto', 'cobro_producto', $nombre];
+            return ['cobro_producto', 'cobro_producto'.$sufijo, $nombre];
         }
 
         if ($solicitud->cobro_producto === ExtraccionPedido::SI && ($solicitud->importe_producto ?? 0) <= 0) {
-            return ['importe_producto', 'importe_producto', $nombre];
+            return ['importe_producto', 'importe_producto'.$sufijo, $nombre];
         }
 
         // RN-13 y RN-39: el cliente nuevo se registra antes del resumen.
@@ -534,6 +1003,88 @@ class ConversacionWhatsappService
     }
 
     /**
+     * RN-105, "Enviar": nombre, teléfono y dirección de quien recibe; luego dónde se recoge.
+     *
+     * @return array{0: string, 1: string, 2: array<string, string>}|null
+     */
+    private function pasosParaEnviar(WhatsappSolicitud $solicitud, ?Cliente $cliente): ?array
+    {
+        $nombre = ['nombre' => $solicitud->destinatario_nombre ?? 'quien recibe'];
+
+        if ($solicitud->destinatario_nombre === null) {
+            return ['destinatario_nombre', 'destinatario_nombre', []];
+        }
+
+        if ($solicitud->destinatario_telefono === null) {
+            return ['destinatario_telefono', 'destinatario_telefono', $nombre];
+        }
+
+        if (! $solicitud->tieneEntrega()) {
+            return ['entrega', 'entrega', $nombre];
+        }
+
+        if (! $solicitud->tieneRecogida()) {
+            return $this->ofrecerGuardada($solicitud, $cliente, 'recogida') ?? ['recogida', 'recogida', []];
+        }
+
+        return null;
+    }
+
+    /**
+     * RN-105, "Recibir": nombre, teléfono y dirección de quien entrega; a dónde se lo llevamos; y
+     * una vez, qué debe saber el repartidor al recoger (RN-124). Quien recibe es el cliente.
+     *
+     * @return array{0: string, 1: string, 2: array<string, string>}|null
+     */
+    private function pasosParaRecibir(WhatsappSolicitud $solicitud, ?Cliente $cliente): ?array
+    {
+        $nombre = ['nombre' => $solicitud->contacto_recogida_nombre ?: 'quien te lo entrega'];
+
+        if ($solicitud->contacto_recogida_nombre === null) {
+            return ['contacto_recogida_nombre', 'remitente_nombre', []];
+        }
+
+        // Vacío: el cliente no lo sabe y se sigue sin él.
+        if ($solicitud->contacto_recogida_telefono === null) {
+            return ['contacto_recogida_telefono', 'remitente_telefono', $nombre];
+        }
+
+        if (! $solicitud->tieneRecogida()) {
+            return ['recogida', 'recogida_recibir', $nombre];
+        }
+
+        if (! $solicitud->tieneEntrega()) {
+            return $this->ofrecerGuardada($solicitud, $cliente, 'entrega') ?? ['entrega', 'entrega_recibir', []];
+        }
+
+        if (! $solicitud->indicaciones_preguntadas && ($solicitud->recogida_referencias ?? '') === '') {
+            return ['indicaciones_recogida', 'indicaciones_recogida', []];
+        }
+
+        return null;
+    }
+
+    /**
+     * RN-40: la dirección guardada más reciente del cliente, ofrecida una vez para el punto que es
+     * suyo (la recogida al enviar, la entrega al recibir).
+     *
+     * @param  'entrega'|'recogida'  $punto
+     * @return array{0: string, 1: string, 2: array<string, string>}|null
+     */
+    private function ofrecerGuardada(WhatsappSolicitud $solicitud, ?Cliente $cliente, string $punto): ?array
+    {
+        $guardada = $solicitud->id_direccion_ofrecida === null ? $this->direccionGuardada($cliente) : null;
+
+        if ($guardada === null) {
+            return null;
+        }
+
+        $solicitud->id_direccion_ofrecida = $guardada->id_direccion;
+
+        return ["{$punto}_ofrecida", "{$punto}_ofrecida", ['direccion' => $guardada->calle]];
+    }
+
+    /**
      * Anota en la hoja lo que trae el mensaje. Devuelve si cambió algo.
      *
      * @param  array<string, string>  $avisos  dato => aviso
@@ -541,6 +1092,13 @@ class ConversacionWhatsappService
     private function aplicar(WhatsappSolicitud $solicitud, ExtraccionPedido $e, string $textoOriginal, WhatsappConversacion $conversacion, ?Cliente $cliente, array &$avisos): bool
     {
         $cambio = false;
+
+        // spec 031 v1.9, RN-103 y RN-104: el sentido se anota una vez, cuando el mensaje lo deja claro.
+        if ($solicitud->sentido === null && $e->sentido !== ExtraccionPedido::NO_DICHO
+            && ($e->intencion === ExtraccionPedido::INTENCION_PEDIDO || $e->traeDatos())) {
+            $solicitud->sentido = $e->sentido === ExtraccionPedido::SENTIDO_RECIBIR ? WhatsappSolicitud::RECIBIR : WhatsappSolicitud::ENVIAR;
+            $cambio = true;
+        }
 
         if ($e->descripcionPaquete !== '') {
             $solicitud->descripcion_paquete = $e->descripcionPaquete;
@@ -552,14 +1110,34 @@ class ConversacionWhatsappService
             $cambio = true;
         }
 
-        if ($e->entregaDireccion !== '') {
-            $cambio = $this->ubicar($solicitud, 'entrega', $e->entregaDireccion, $avisos) || $cambio;
+        if ($e->remitenteNombre !== '') {
+            $solicitud->contacto_recogida_nombre = mb_substr($e->remitenteNombre, 0, 255);
+            $cambio = true;
         }
 
-        if ($e->recogidaDireccion !== '') {
-            $cambio = $this->ubicar($solicitud, 'recogida', $e->recogidaDireccion, $avisos) || $cambio;
-        } elseif ($e->aceptaDireccionOfrecida === ExtraccionPedido::SI && $solicitud->paso === 'recogida_ofrecida') {
-            $cambio = $this->usarDireccionOfrecida($solicitud, $cliente, $avisos) || $cambio;
+        // RN-120 y RN-130: "la 2", "la primera" responde las opciones que se ofrecieron.
+        if ($solicitud->opciones !== null && isset($solicitud->opciones['lista']) && $e->opcionElegida > 0) {
+            $cambio = $this->elegirOpcion($solicitud, $e->opcionElegida, $avisos) || $cambio;
+        }
+
+        $cambio = $this->aplicarPunto($solicitud, 'entrega', $e->entregaDireccion, $e->entregaEntreCalles, $e->entregaLugar, $e->entregaZona, $avisos) || $cambio;
+        $cambio = $this->aplicarPunto($solicitud, 'recogida', $e->recogidaDireccion, $e->recogidaEntreCalles, $e->recogidaLugar, $e->recogidaZona, $avisos) || $cambio;
+
+        foreach (['recogida', 'entrega'] as $punto) {
+            if (in_array($solicitud->paso, ["{$punto}_ofrecida"], true) && $e->aceptaDireccionOfrecida === ExtraccionPedido::SI
+                && $e->{"{$punto}Direccion"} === '' && $e->{"{$punto}Lugar"} === '') {
+                $cambio = $this->usarDireccionOfrecida($solicitud, $cliente, $punto, $avisos) || $cambio;
+            }
+        }
+
+        // RN-121 y RN-123: las calles de cruce y las indicaciones de cada punto, para el repartidor.
+        $cambio = $this->anotarIndicaciones($solicitud, 'recogida', $e->recogidaEntreCalles, $e->recogidaIndicaciones) || $cambio;
+        $cambio = $this->anotarIndicaciones($solicitud, 'entrega', $e->entregaEntreCalles, $e->entregaIndicaciones) || $cambio;
+
+        // RN-124: si la IA no separó la respuesta a "¿algo que deba saber el repartidor?", es toda la respuesta.
+        if ($solicitud->paso === 'indicaciones_recogida' && $e->recogidaIndicaciones === '' && ! $e->traeDatos()
+            && $textoOriginal !== '' && ! $this->esNegativa($textoOriginal)) {
+            $cambio = $this->anotarIndicaciones($solicitud, 'recogida', '', $textoOriginal) || $cambio;
         }
 
         // Al preguntar el teléfono del propio cliente, los dígitos del mensaje son suyos y no de
@@ -573,14 +1151,35 @@ class ConversacionWhatsappService
                 $solicitud->cliente_telefono = $telefono;
                 $cambio = true;
             }
-        } elseif ($e->destinatarioTelefono !== '') {
-            $telefono = $this->telefonoMexicano($e->destinatarioTelefono);
+        } elseif ($solicitud->paso === 'contacto_recogida_telefono' && $e->remitenteTelefono === '' && $e->destinatarioTelefono === ''
+            && $textoOriginal !== '' && preg_match('/\d/', $textoOriginal) !== 1) {
+            // RN-105: "no sé" sigue sin el teléfono de quien entrega.
+            $solicitud->contacto_recogida_telefono = '';
+            $cambio = true;
+        } else {
+            $telefonoRemitente = $e->remitenteTelefono !== '' ? $e->remitenteTelefono
+                : ($solicitud->paso === 'contacto_recogida_telefono' ? $e->destinatarioTelefono : '');
 
-            if ($telefono === null) {
-                $avisos['destinatario_telefono'] = $this->frases->decir('telefono_invalido');
-            } else {
-                $solicitud->destinatario_telefono = $telefono;
-                $cambio = true;
+            if ($telefonoRemitente !== '') {
+                $telefono = $this->telefonoMexicano($telefonoRemitente);
+
+                if ($telefono === null) {
+                    $avisos['contacto_recogida_telefono'] = $this->frases->decir('telefono_invalido');
+                } else {
+                    $solicitud->contacto_recogida_telefono = $telefono;
+                    $cambio = true;
+                }
+            }
+
+            if ($e->destinatarioTelefono !== '' && $solicitud->paso !== 'contacto_recogida_telefono') {
+                $telefono = $this->telefonoMexicano($e->destinatarioTelefono);
+
+                if ($telefono === null) {
+                    $avisos['destinatario_telefono'] = $this->frases->decir('telefono_invalido');
+                } else {
+                    $solicitud->destinatario_telefono = $telefono;
+                    $cambio = true;
+                }
             }
         }
 
@@ -607,6 +1206,37 @@ class ConversacionWhatsappService
         }
 
         return $cambio;
+    }
+
+    /** "no", "nada", "ninguna", "así está bien": no hay nada que agregar. */
+    private function esNegativa(string $texto): bool
+    {
+        return preg_match('/^\s*(no|nop|nada|ningun[ao]?|n[oó] gracias|as[ií] est[aá] bien|es todo|todo bien)\b[\s.!,]*$/iu', $texto) === 1;
+    }
+
+    /**
+     * RN-121 y RN-123: suma las calles de cruce ("Entre …") y las indicaciones a las del punto, sin
+     * repetir, hasta 500 caracteres.
+     *
+     * @param  'entrega'|'recogida'  $punto
+     */
+    private function anotarIndicaciones(WhatsappSolicitud $solicitud, string $punto, string $entreCalles, string $indicaciones): bool
+    {
+        $nuevas = array_filter([
+            $entreCalles !== '' ? 'Entre '.preg_replace('/^\s*entre\s+/iu', '', $entreCalles) : null,
+            trim($indicaciones) !== '' ? trim($indicaciones) : null,
+        ]);
+        $campo = "{$punto}_referencias";
+        $actuales = (string) $solicitud->{$campo};
+        $agregar = array_filter($nuevas, fn (string $nueva) => mb_stripos($actuales, $nueva) === false);
+
+        if ($agregar === []) {
+            return false;
+        }
+
+        $solicitud->{$campo} = mb_substr(implode('; ', array_filter([$actuales, ...$agregar])), 0, ExtraccionPedido::MAX_INDICACIONES);
+
+        return true;
     }
 
     /**
@@ -696,29 +1326,77 @@ class ConversacionWhatsappService
     }
 
     /**
-     * RN-16 y RN-17: la dirección se anota solo si Google la ubica con precisión y cae en la cobertura.
+     * spec 031 v1.9, RN-117 a RN-120 y RN-129 a RN-132: ubica el punto con sus partes. Una dirección
+     * que no cambió no se vuelve a buscar (RN-38).
      *
      * @param  'entrega'|'recogida'  $punto
      * @param  array<string, string>  $avisos  dato => aviso
      */
-    private function ubicar(WhatsappSolicitud $solicitud, string $punto, string $texto, array &$avisos): bool
+    private function aplicarPunto(WhatsappSolicitud $solicitud, string $punto, string $direccion, string $entreCalles, string $lugar, string $zona, array &$avisos): bool
     {
-        // RN-38: una dirección que no cambió no se vuelve a buscar.
+        if ($direccion === '' && $lugar === '') {
+            return false;
+        }
+
+        $texto = mb_substr(implode(' · ', array_filter([$lugar, $zona, $direccion, $entreCalles !== '' ? "entre {$entreCalles}" : ''])), 0, 255);
+
         if ($solicitud->{"{$punto}_texto"} === $texto && $solicitud->{"{$punto}_lat"} !== null) {
             return false;
         }
 
         $solicitud->{"{$punto}_texto"} = $texto;
         $this->limpiarPunto($solicitud, $punto);
-        $lugar = $this->geocodificador->geocodificar($texto);
+        $otro = $punto === 'entrega' ? 'recogida' : 'entrega';
+        $cerca = $solicitud->{"{$otro}_lat"} !== null
+            ? ['lat' => (float) $solicitud->{"{$otro}_lat"}, 'lng' => (float) $solicitud->{"{$otro}_lng"}]
+            : null;
 
-        if ($lugar === null) {
-            $avisos[$punto] = $this->frases->decir('direccion_imprecisa', ['texto' => $texto]);
+        $resultado = $this->ubicador->ubicar($direccion, $entreCalles, $lugar, $zona, $cerca);
 
-            return false;
+        switch ($resultado->tipo) {
+            case ResultadoUbicacion::UBICADO:
+                if ($resultado->cerradoAhora !== null) {
+                    $this->notasDeUbicacion[] = $this->frases->decir('lugar_cerrado_ahora', [
+                        'nombre' => $resultado->cerradoAhora,
+                        'abre' => $resultado->abre !== null ? ' y abre '.$this->cuandoAbre($resultado->abre) : '',
+                    ]);
+                }
+
+                // Si se ofrecían opciones para este punto, ya no hacen falta.
+                if (($solicitud->opciones['punto'] ?? null) === $punto) {
+                    $solicitud->opciones = null;
+                }
+
+                return $this->anotarPunto($solicitud, $punto, (float) $resultado->lat, (float) $resultado->lng, $resultado->direccion, $avisos);
+
+            case ResultadoUbicacion::OPCIONES:
+                // Solo un juego de opciones a la vez; el del otro punto se pregunta después.
+                if ($solicitud->opciones === null || ($solicitud->opciones['punto'] ?? null) === $punto) {
+                    $solicitud->opciones = ['punto' => $punto, 'lista' => $resultado->opciones];
+                }
+
+                return false;
+
+            case ResultadoUbicacion::CERRADO_DEFINITIVO:
+                $avisos[$punto] = $this->frases->decir('lugar_cerrado_definitivo', ['nombre' => (string) $resultado->nombre]);
+
+                return false;
+
+            default:
+                $avisos[$punto] = $lugar !== '' && $direccion === ''
+                    ? $this->frases->decir('lugar_no_encontrado', ['texto' => $lugar])
+                    : $this->frases->decir('direccion_imprecisa', ['texto' => $direccion !== '' ? $direccion : $texto]);
+
+                return false;
         }
+    }
 
-        return $this->anotarPunto($solicitud, $punto, $lugar['lat'], $lugar['lng'], $lugar['direccion'], $avisos);
+    /** "hoy a las 9:00", "mañana a las 9:00". */
+    private function cuandoAbre(Carbon $abre): string
+    {
+        $local = $abre->copy()->setTimezone(HoraOperacion::zona());
+
+        return HoraOperacion::enPalabras($local->toDateString(), $local->format('H:i'));
     }
 
     /**
@@ -726,25 +1404,94 @@ class ConversacionWhatsappService
      *
      * @param  array<string, string>  $avisos  dato => aviso
      */
-    private function aplicarUbicacion(WhatsappSolicitud $solicitud, float $lat, float $lng, array &$avisos): bool
+    private function aplicarUbicacion(WhatsappSolicitud $solicitud, float $lat, float $lng, array &$avisos, ?string $nombre = null): bool
     {
-        $punto = match (true) {
-            in_array($solicitud->paso, self::PASOS_DE_DIRECCION, true) => $solicitud->paso === 'entrega' ? 'entrega' : 'recogida',
-            ! $solicitud->tieneEntrega() => 'entrega',
-            default => 'recogida',
-        };
-
-        $direccion = $this->geocodificador->direccionDe($lat, $lng);
-        $solicitud->{"{$punto}_texto"} = $direccion;
+        $punto = $this->puntoQueSePregunta($solicitud);
+        $direccion = $nombre ?? $this->geocodificador->direccionDe($lat, $lng);
+        $solicitud->{"{$punto}_texto"} = mb_substr($direccion, 0, 255);
         $this->limpiarPunto($solicitud, $punto);
+
+        if (($solicitud->opciones['punto'] ?? null) === $punto) {
+            $solicitud->opciones = null;
+        }
 
         return $this->anotarPunto($solicitud, $punto, $lat, $lng, $direccion, $avisos);
     }
 
     /**
+     * spec 031 v1.9, RN-113 a RN-116: el enlace de Google Maps responde la dirección que se
+     * pregunta, salvo que el texto diga para qué punto es.
+     *
+     * @param  array{lat: float, lng: float, nombre: string|null}|null  $punto
+     * @param  array<string, string>  $avisos
+     */
+    private function aplicarEnlace(WhatsappSolicitud $solicitud, ?array $punto, ?ExtraccionPedido $extraccion, array &$avisos): bool
+    {
+        $cual = match (true) {
+            $extraccion !== null && $extraccion->recogidaDireccion === '' && $extraccion->recogidaLugar === ''
+                && preg_match('/\b(recog|pas(a|en) por|aqu[ií] (lo )?(recog|pasa))/iu', (string) $extraccion->recogidaIndicaciones.' '.$this->ultimoTextoDelCliente) === 1 => 'recogida',
+            default => $this->puntoQueSePregunta($solicitud),
+        };
+
+        if ($punto === null) {
+            $avisos[$cual] = $this->frases->decir('enlace_no_abre', [], $this->recientesDelBot);
+
+            return false;
+        }
+
+        $nombre = $punto['nombre'] ?? null;
+        $direccion = $nombre !== null && $nombre !== '' ? $nombre : $this->geocodificador->direccionDe($punto['lat'], $punto['lng']);
+        $solicitud->{"{$cual}_texto"} = mb_substr($direccion, 0, 255);
+        $this->limpiarPunto($solicitud, $cual);
+
+        if (($solicitud->opciones['punto'] ?? null) === $cual) {
+            $solicitud->opciones = null;
+        }
+
+        $anotado = $this->anotarPunto($solicitud, $cual, $punto['lat'], $punto['lng'], $direccion, $avisos);
+
+        // RN-115: el bot dice qué lugar encontró, para que el cliente lo revise.
+        if ($anotado) {
+            $this->notasDeUbicacion[] = $this->frases->decir('enlace_ubicado', ['nombre' => $this->lugarCorto($direccion)]);
+        }
+
+        return $anotado;
+    }
+
+    /** "Sayer Recubrimientos, Valle Hermoso, 38010 Celaya, Gto." → "Sayer Recubrimientos, Valle Hermoso". */
+    private function lugarCorto(string $direccion): string
+    {
+        return implode(',', array_slice(explode(',', $direccion), 0, 2));
+    }
+
+    /**
+     * La dirección que se está preguntando; si no se pregunta ninguna, la que falta según el sentido.
+     *
+     * @return 'entrega'|'recogida'
+     */
+    private function puntoQueSePregunta(WhatsappSolicitud $solicitud): string
+    {
+        if (in_array($solicitud->paso, self::PASOS_DE_DIRECCION, true)) {
+            return $this->datoDelPaso((string) $solicitud->paso) === 'entrega' ? 'entrega' : 'recogida';
+        }
+
+        if ($solicitud->paso === 'opciones' && isset($solicitud->opciones['punto'])) {
+            return $solicitud->opciones['punto'] === 'recogida' ? 'recogida' : 'entrega';
+        }
+
+        // Al recibir, lo primero que se ubica es dónde se recoge; al enviar, a dónde se lleva.
+        if ($solicitud->recibe()) {
+            return ! $solicitud->tieneRecogida() ? 'recogida' : 'entrega';
+        }
+
+        return ! $solicitud->tieneEntrega() ? 'entrega' : 'recogida';
+    }
+
+    /**
+     * @param  'entrega'|'recogida'  $punto
      * @param  array<string, string>  $avisos  dato => aviso
      */
-    private function usarDireccionOfrecida(WhatsappSolicitud $solicitud, ?Cliente $cliente, array &$avisos): bool
+    private function usarDireccionOfrecida(WhatsappSolicitud $solicitud, ?Cliente $cliente, string $punto, array &$avisos): bool
     {
         $guardada = $cliente?->direcciones()->whereKey($solicitud->id_direccion_ofrecida)->first();
 
@@ -752,9 +1499,9 @@ class ConversacionWhatsappService
             return false;
         }
 
-        $solicitud->recogida_texto = $guardada->calle;
+        $solicitud->{"{$punto}_texto"} = $guardada->calle;
 
-        return $this->anotarPunto($solicitud, 'recogida', (float) $guardada->latitud, (float) $guardada->longitud, $guardada->calle, $avisos);
+        return $this->anotarPunto($solicitud, $punto, (float) $guardada->latitud, (float) $guardada->longitud, $guardada->calle, $avisos);
     }
 
     /**
@@ -837,11 +1584,20 @@ class ConversacionWhatsappService
     }
 
     /**
+     * RN-42, con la versión 1.9: dice el sentido con sus palabras (RN-106), las indicaciones de cada
+     * punto (RN-125) y el enlace "Ver en el mapa" (RN-122).
+     *
      * @param  Promocion|null  $promocion  spec tenant/044, §7: el envío va gratis con ella.
      */
     private function resumen(WhatsappSolicitud $solicitud, bool $conAvisos, ?Promocion $promocion = null, ?string $telefono = null): string
     {
-        $paga = $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE ? 'tú' : $solicitud->destinatario_nombre;
+        $recibe = $solicitud->recibe();
+        $quienEntrega = $solicitud->contacto_recogida_nombre ?: 'quien te lo entrega';
+        // RN-06 (versión 1.9): "remitente" es quien entrega en la recogida; "destinatario", quien recibe.
+        $paga = match (true) {
+            $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE => $recibe ? $quienEntrega : 'tú',
+            default => $recibe ? 'tú' : $solicitud->destinatario_nombre,
+        };
         $normal = (float) $solicitud->importe_envio;
         // RN-23: lo gratis es solo el envío; el regreso se calcula sobre la tarifa normal.
         $envio = $promocion !== null ? 0.0 : $normal;
@@ -850,20 +1606,28 @@ class ConversacionWhatsappService
         if ($promocion !== null) {
             // "Te quedan" ya cuenta el envío de este resumen.
             $quedan = max(0, $this->promociones->restantesDe($promocion, (string) $telefono) - 1);
-            $paraQuien = $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE ? '' : " para {$solicitud->destinatario_nombre}";
+            $paraQuien = $paga === 'tú' ? '' : " para {$paga}";
             $lineaEnvio = "🛵 Envío: ~{$this->pesos($normal)}~ {$this->pesos(0)} ({$solicitud->km} km), gratis{$paraQuien} con {$promocion->codigo} 🎁 (te quedan {$quedan})";
         }
+
+        $telefonoEntrega = $solicitud->contacto_recogida_telefono !== null && $solicitud->contacto_recogida_telefono !== ''
+            ? ", {$solicitud->contacto_recogida_telefono}"
+            : '';
+
         $lineas = [
             $this->frases->decir('resumen'),
             '',
-            "🎁 Envías: {$solicitud->descripcion_paquete}",
+            ($recibe ? '🎁 Te traemos: ' : '🎁 Envías: ').$solicitud->descripcion_paquete,
             // RN-69.
             ...($solicitud->programada()
                 ? ['🕐 Programado para '.HoraOperacion::enPalabras((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde)]
                 : []),
             "📦 Recoger en: {$solicitud->recogida_direccion}",
-            "📍 Entregar en: {$solicitud->entrega_direccion}",
-            "👤 Recibe: {$solicitud->destinatario_nombre}, {$solicitud->destinatario_telefono}",
+            ...($recibe ? ["👤 Entrega: {$quienEntrega}{$telefonoEntrega}"] : []),
+            ...(($solicitud->recogida_referencias ?? '') !== '' ? ["📝 Al recoger: {$solicitud->recogida_referencias}"] : []),
+            ($recibe ? '📍 Te lo llevamos a: ' : '📍 Entregar en: ').$solicitud->entrega_direccion,
+            ...(($solicitud->entrega_referencias ?? '') !== '' ? ["📝 Al entregar: {$solicitud->entrega_referencias}"] : []),
+            ...($recibe ? [] : ["👤 Recibe: {$solicitud->destinatario_nombre}, {$solicitud->destinatario_telefono}"]),
             $lineaEnvio,
             // spec tenant/045, RN-79.
             ...($solicitud->tarifa_nocturna ? ['🌙 '.$this->frases->decir('incluye_tarifa_nocturna')] : []),
@@ -875,13 +1639,24 @@ class ConversacionWhatsappService
             $regreso = round($normal * PedidoEstadoService::PORCENTAJE_TARIFA_REGRESO / 100, 2);
 
             $lineas[] = "💵 Producto: {$this->pesos($producto)}";
-            $lineas[] = "💰 {$solicitud->destinatario_nombre} paga en total: {$this->pesos($total)}";
-            $lineas[] = '';
-            // D9, D10 y RN-09.
-            $lineas[] = $promocion !== null
-                ? "Al recoger, el repartidor te adelanta {$this->pesos($producto)} por el producto. Si {$solicitud->destinatario_nombre} no paga, te regresa el paquete y tú le devuelves {$this->pesos($producto + $regreso)}: el adelanto y {$this->pesos($regreso)} por el regreso."
-                : "Al recoger, el repartidor te adelanta {$this->pesos($producto)} por el producto. Si {$solicitud->destinatario_nombre} no paga, te regresa el paquete y tú le devuelves {$this->pesos($producto + $normal + $regreso)}: el adelanto, el envío y {$this->pesos($regreso)} por el regreso.";
+
+            if ($recibe) {
+                $lineas[] = "💰 Pagas en total al recibir: {$this->pesos($total)}";
+                $lineas[] = '';
+                $lineas[] = "Al recoger, el repartidor le paga {$this->pesos($producto)} a {$quienEntrega} por el producto, y tú se lo pagas al recibir junto con el envío.";
+            } else {
+                $lineas[] = "💰 {$solicitud->destinatario_nombre} paga en total: {$this->pesos($total)}";
+                $lineas[] = '';
+                // D9, D10 y RN-09.
+                $lineas[] = $promocion !== null
+                    ? "Al recoger, el repartidor te adelanta {$this->pesos($producto)} por el producto. Si {$solicitud->destinatario_nombre} no paga, te regresa el paquete y tú le devuelves {$this->pesos($producto + $regreso)}: el adelanto y {$this->pesos($regreso)} por el regreso."
+                    : "Al recoger, el repartidor te adelanta {$this->pesos($producto)} por el producto. Si {$solicitud->destinatario_nombre} no paga, te regresa el paquete y tú le devuelves {$this->pesos($producto + $normal + $regreso)}: el adelanto, el envío y {$this->pesos($regreso)} por el regreso.";
+            }
         }
+
+        // RN-122: la ruta de recogida a entrega, sin costo de API.
+        $lineas[] = '';
+        $lineas[] = '🗺️ Ver en el mapa: '.$this->enlaceDelMapa($solicitud);
 
         // RN-50: confirmar con este aviso a la vista es dar el permiso.
         if ($conAvisos) {
@@ -895,10 +1670,48 @@ class ConversacionWhatsappService
         return implode("\n", $lineas);
     }
 
+    /** RN-122: Google Maps con la ruta de la recogida a la entrega. */
+    private function enlaceDelMapa(WhatsappSolicitud $solicitud): string
+    {
+        return 'https://www.google.com/maps/dir/?api=1&origin='.$solicitud->recogida_lat.','.$solicitud->recogida_lng
+            .'&destination='.$solicitud->entrega_lat.','.$solicitud->entrega_lng;
+    }
+
     private function atenderBoton(string $boton, ?WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
     {
         if ($boton === self::BOTON_CANCELAR) {
             return $this->cancelar($solicitud);
+        }
+
+        // spec 031 v1.9, RN-102: Enviar algo / Recibir algo. Si la hoja ya venció, empieza otra.
+        if ($boton === self::BOTON_ENVIAR || $boton === self::BOTON_RECIBIR) {
+            $solicitud ??= new WhatsappSolicitud(['id_conversacion' => $conversacion->id_conversacion, 'estado' => WhatsappSolicitud::ABIERTA]);
+
+            if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO) {
+                return $this->texto('pulsa_boton');
+            }
+
+            $solicitud->sentido = $boton === self::BOTON_RECIBIR ? WhatsappSolicitud::RECIBIR : WhatsappSolicitud::ENVIAR;
+
+            return $this->avanzar($solicitud, $conversacion, $cliente, '', false, []);
+        }
+
+        // RN-110: el cliente dice si lo que escribió era un envío nuevo o sobre el que va en curso.
+        if ($boton === self::BOTON_NUEVO || $boton === self::BOTON_SOBRE_ENVIO) {
+            return $this->nuevoOSobreEnvio($boton, $solicitud, $conversacion);
+        }
+
+        // RN-120 y RN-130: una de las opciones que se ofrecieron.
+        if (str_starts_with($boton, self::PREFIJO_OPCION)) {
+            if ($solicitud === null || $solicitud->opciones === null || ! isset($solicitud->opciones['lista'])) {
+                return $solicitud === null ? $this->texto('sin_pendiente') : $this->avanzar($solicitud, $conversacion, $cliente, '', false, []);
+            }
+
+            $avisos = [];
+            $numero = $boton === self::BOTON_OPCION_NO ? 0 : (int) substr($boton, strlen(self::PREFIJO_OPCION));
+            $cambio = $this->elegirOpcion($solicitud, $numero, $avisos);
+
+            return $this->avanzar($solicitud, $conversacion, $cliente, '', $cambio, $avisos);
         }
 
         if ($solicitud === null) {
@@ -921,6 +1734,25 @@ class ConversacionWhatsappService
         }
 
         return $this->confirmar($solicitud, $conversacion, $cliente);
+    }
+
+    /** RN-110. */
+    private function nuevoOSobreEnvio(string $boton, ?WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion): RespuestaBot
+    {
+        $pendiente = $solicitud?->paso === 'nuevo_o_nota' ? $solicitud : null;
+
+        if ($boton === self::BOTON_NUEVO) {
+            $nueva = $pendiente ?? new WhatsappSolicitud(['id_conversacion' => $conversacion->id_conversacion, 'estado' => WhatsappSolicitud::ABIERTA]);
+            $nueva->fill(['paso' => 'sentido', 'opciones' => null])->save();
+
+            return new RespuestaBot($this->frases->decir('que_necesitas', [], $this->recientesDelBot), $this->botonesSentido());
+        }
+
+        $nota = (string) ($pendiente?->opciones['nota'] ?? '');
+        $pendiente?->update(['estado' => WhatsappSolicitud::DESCARTADA]);
+        $activo = $this->envioActivo($conversacion);
+
+        return $activo === null ? $this->texto('sin_pendiente') : $this->anotarEnEnvio($activo, $nota);
     }
 
     /**
@@ -1033,13 +1865,23 @@ class ConversacionWhatsappService
     private function datosDelPedido(WhatsappSolicitud $solicitud, ?Cliente $cliente): array
     {
         $cobra = $solicitud->cobro_producto === ExtraccionPedido::SI;
+        // spec 031 v1.9, RN-105: al recibir, quien recibe es el cliente, con el teléfono de su WhatsApp.
+        $recibe = $solicitud->recibe();
+        $telefonoCliente = $this->telefonoMexicano((string) $solicitud->conversacion?->telefono)
+            ?? $solicitud->cliente_telefono
+            ?? $this->telefonoMexicano((string) $cliente?->telefono);
 
         return [
             'id_cliente' => $cliente?->id_cliente,
             'origen' => 'WHATSAPP',
-            'nombre_solicitante' => $solicitud->destinatario_nombre,
-            'telefono_solicitante' => $solicitud->destinatario_telefono,
+            'nombre_solicitante' => $recibe ? ($solicitud->destinatario_nombre ?? $cliente?->nombre) : $solicitud->destinatario_nombre,
+            'telefono_solicitante' => $recibe ? ($solicitud->destinatario_telefono ?? $telefonoCliente) : $solicitud->destinatario_telefono,
             'descripcion_paquete' => $solicitud->descripcion_paquete,
+            // RN-123 y RN-127: lo que el repartidor ve en cada punto.
+            'contacto_recogida_nombre' => $recibe ? $solicitud->contacto_recogida_nombre : null,
+            'contacto_recogida_telefono' => $recibe && $solicitud->contacto_recogida_telefono !== '' ? $solicitud->contacto_recogida_telefono : null,
+            'referencias_recogida' => $solicitud->recogida_referencias !== '' ? $solicitud->recogida_referencias : null,
+            'referencias_entrega' => $solicitud->entrega_referencias !== '' ? $solicitud->entrega_referencias : null,
             'direccion_recogida' => mb_substr((string) $solicitud->recogida_direccion, 0, 255),
             'latitud_recogida' => $solicitud->recogida_lat,
             'longitud_recogida' => $solicitud->recogida_lng,
@@ -1182,8 +2024,8 @@ class ConversacionWhatsappService
     }
 
     /**
-     * La recogida queda guardada para ofrecerla la próxima vez (RN-40). Si ya existe, solo se
-     * marca como la más reciente.
+     * La dirección del cliente queda guardada para ofrecerla la próxima vez (RN-40): la recogida al
+     * enviar, la entrega al recibir (versión 1.9). Si ya existe, solo se marca como la más reciente.
      */
     private function guardarDireccion(?Cliente $cliente, WhatsappSolicitud $solicitud): void
     {
@@ -1191,9 +2033,13 @@ class ConversacionWhatsappService
             return;
         }
 
+        $punto = $solicitud->recibe() ? 'entrega' : 'recogida';
+        $lat = (float) $solicitud->{"{$punto}_lat"};
+        $lng = (float) $solicitud->{"{$punto}_lng"};
+
         $existente = $cliente->direcciones()
-            ->whereBetween('latitud', [$solicitud->recogida_lat - 0.0002, $solicitud->recogida_lat + 0.0002])
-            ->whereBetween('longitud', [$solicitud->recogida_lng - 0.0002, $solicitud->recogida_lng + 0.0002])
+            ->whereBetween('latitud', [$lat - 0.0002, $lat + 0.0002])
+            ->whereBetween('longitud', [$lng - 0.0002, $lng + 0.0002])
             ->first();
 
         if ($existente !== null) {
@@ -1204,9 +2050,9 @@ class ConversacionWhatsappService
 
         $cliente->direcciones()->create([
             'alias' => 'WhatsApp',
-            'calle' => mb_substr((string) $solicitud->recogida_direccion, 0, 255),
-            'latitud' => $solicitud->recogida_lat,
-            'longitud' => $solicitud->recogida_lng,
+            'calle' => mb_substr((string) $solicitud->{"{$punto}_direccion"}, 0, 255),
+            'latitud' => $lat,
+            'longitud' => $lng,
         ]);
     }
 
@@ -1217,7 +2063,16 @@ class ConversacionWhatsappService
      */
     private function hoja(WhatsappSolicitud $solicitud): array
     {
+        $opciones = isset($solicitud->opciones['lista'])
+            ? implode(' | ', array_map(fn (array $o, int $i) => ($i + 1).') '.$o['direccion'], $solicitud->opciones['lista'], array_keys($solicitud->opciones['lista'])))
+            : null;
+
         return array_filter([
+            'Sentido' => match ($solicitud->sentido) {
+                WhatsappSolicitud::RECIBIR => 'el cliente recibe (le traen algo)',
+                WhatsappSolicitud::ENVIAR => 'el cliente envía',
+                default => null,
+            },
             'Qué se envía' => $solicitud->descripcion_paquete,
             'Para cuándo' => $solicitud->programada()
                 ? $solicitud->fecha_servicio.' a las '.$solicitud->hora_desde
@@ -1226,6 +2081,11 @@ class ConversacionWhatsappService
             'Teléfono de quien recibe' => $solicitud->destinatario_telefono,
             'Entrega' => $solicitud->entrega_direccion ?? $solicitud->entrega_texto,
             'Recogida' => $solicitud->recogida_direccion ?? $solicitud->recogida_texto,
+            'Quien entrega en la recogida' => $solicitud->contacto_recogida_nombre,
+            'Teléfono de quien entrega' => $solicitud->contacto_recogida_telefono,
+            'Indicaciones al recoger' => $solicitud->recogida_referencias,
+            'Indicaciones al entregar' => $solicitud->entrega_referencias,
+            'Opciones ofrecidas' => $opciones,
             'Paga el envío' => $solicitud->quien_paga,
             'Cobrar producto' => $solicitud->cobro_producto,
             'Importe del producto' => $solicitud->importe_producto !== null ? (string) $solicitud->importe_producto : null,
@@ -1333,7 +2193,7 @@ class ConversacionWhatsappService
             return $respuesta;
         }
 
-        return new RespuestaBot($this->frases->decir('retomar').' '.$respuesta->texto);
+        return new RespuestaBot($this->frases->decir('retomar').' '.$respuesta->texto, [], $respuesta->enlace, $respuesta->previos);
     }
 
     private function tocaSaludar(WhatsappConversacion $conversacion): bool

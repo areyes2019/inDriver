@@ -42,10 +42,15 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
     /** @var array<int, int> */
     public array $backoff = [10, 30];
 
+    /**
+     * @param  bool  $retomar  spec tenant/031 v1.9, RN-137 y RN-138: el bot vuelve tras una pausa y
+     *                         contesta lo que llegó mientras tanto, aunque ya esté marcado como atendido.
+     */
     public function __construct(
         private readonly TenantModel $tenant,
         private readonly int $idNumero,
         private readonly int $idMensaje,
+        private readonly bool $retomar = false,
     ) {
         $this->onQueue(self::COLA);
     }
@@ -84,7 +89,9 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
         $numero = WhatsappNumero::find($this->idNumero);
 
         // `respondido_en` evita contestar dos veces si un reintento llega después de un envío correcto.
-        if ($mensaje === null || $numero === null || $mensaje->respondido_en !== null) {
+        // Al retomar (RN-137, RN-138) cuenta, en cambio, que nadie haya contestado después.
+        if ($mensaje === null || $numero === null
+            || ($this->retomar ? $this->yaSeContesto($mensaje) : $mensaje->respondido_en !== null)) {
             return;
         }
 
@@ -121,10 +128,31 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
         if ($respuesta === null) {
             $mensaje->update(['respondido_en' => now()]);
 
+            // spec tenant/031 v1.9, RN-138: si en 10 minutos ninguna persona contesta, el bot retoma.
+            if ($mensaje->conversacion->botPausado()) {
+                RetomarBotWhatsapp::dispatch($this->tenant, $this->idNumero, $mensaje->id_mensaje)
+                    ->delay(now()->addMinutes(RetomarBotWhatsapp::MINUTOS));
+            }
+
             return;
         }
 
+        // spec tenant/031 v1.9, RN-101 y RN-140: el saludo (y el aviso) salen antes, cada uno en su mensaje.
+        foreach ($respuesta->previos as $previo) {
+            $wamidPrevio = $cliente->enviarTexto($numero, $mensaje->conversacion, $previo);
+
+            WhatsappMensaje::create([
+                'id_conversacion' => $mensaje->id_conversacion,
+                'wamid' => $wamidPrevio,
+                'direccion' => WhatsappMensaje::SALIENTE,
+                'tipo' => 'text',
+                'texto' => $previo,
+                'enviado_en' => now(),
+            ]);
+        }
+
         $wamid = match (true) {
+            count($respuesta->botones) > WhatsappClient::MAX_BOTONES => $cliente->enviarLista($numero, $mensaje->conversacion, $respuesta->texto, $respuesta->botones),
             $respuesta->botones !== [] => $cliente->enviarBotones($numero, $mensaje->conversacion, $respuesta->texto, $respuesta->botones),
             $respuesta->enlace !== null => $cliente->enviarEnlace($numero, $mensaje->conversacion, $respuesta->texto, RespuestaBot::TITULO_ENLACE, $respuesta->enlace),
             default => $cliente->enviarTexto($numero, $mensaje->conversacion, $respuesta->texto),
@@ -199,6 +227,16 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
             ->where('id_mensaje', '<=', $mensaje->id_mensaje)
             ->orderBy('id_mensaje')
             ->get();
+    }
+
+    /** RN-137 y RN-138: después de este mensaje ya salió una respuesta (de una persona o del bot). */
+    private function yaSeContesto(WhatsappMensaje $mensaje): bool
+    {
+        return WhatsappMensaje::where('id_conversacion', $mensaje->id_conversacion)
+            ->where('direccion', WhatsappMensaje::SALIENTE)
+            ->where('tipo', '!=', WhatsappMensaje::TIPO_AVISO)
+            ->where('id_mensaje', '>', $mensaje->id_mensaje)
+            ->exists();
     }
 
     private function hayMensajeMasNuevoSinResponder(WhatsappMensaje $mensaje): bool

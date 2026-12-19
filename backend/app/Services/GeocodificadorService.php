@@ -168,11 +168,60 @@ class GeocodificadorService
     }
 
     /**
-     * La cobertura si la flotilla la dibujó; si no, el área de su primera ciudad.
+     * spec tenant/031, RN-118: el cruce de dos calles ("Av. Tecnológico & Clavel"), con la ciudad de
+     * la flotilla si no la trae. Google lo devuelve como centro geométrico, así que aquí sí se acepta
+     * aunque no sea un domicilio exacto. `null` si no lo encuentra o cae fuera de la cobertura.
+     *
+     * @return array{lat: float, lng: float, direccion: string}|null
+     */
+    public function ubicarCruce(string $calle, string $otraCalle): ?array
+    {
+        $llave = config('services.google_maps.key');
+
+        if (! is_string($llave) || $llave === '' || trim($calle) === '' || trim($otraCalle) === '') {
+            return null;
+        }
+
+        $consulta = trim($calle).' & '.trim($otraCalle);
+        $consulta = $this->conCiudad($consulta) ?? $consulta;
+        $parametros = ['address' => $consulta, 'components' => 'country:MX', 'language' => 'es', 'key' => $llave];
+        $limites = $this->limitesDeOperacion();
+
+        if ($limites !== null) {
+            $parametros['bounds'] = "{$limites['south']},{$limites['west']}|{$limites['north']},{$limites['east']}";
+        }
+
+        try {
+            $respuesta = Http::timeout(10)->get('https://maps.googleapis.com/maps/api/geocode/json', $parametros);
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo ubicar un cruce', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        foreach ((array) $respuesta->json('results', []) as $resultado) {
+            $lat = $resultado['geometry']['location']['lat'] ?? null;
+            $lng = $resultado['geometry']['location']['lng'] ?? null;
+
+            if (is_numeric($lat) && is_numeric($lng) && ZonaServicio::cubrePunto((float) $lat, (float) $lng)) {
+                return [
+                    'lat' => (float) $lat,
+                    'lng' => (float) $lng,
+                    'direccion' => (string) ($resultado['formatted_address'] ?? $consulta),
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * La cobertura si la flotilla la dibujó; si no, el área de su primera ciudad. Pública desde la
+     * spec 031 v1.9: también sesga las búsquedas de negocios (RN-119, RN-129).
      *
      * @return array{north: float, south: float, east: float, west: float}|null
      */
-    private function limitesDeOperacion(): ?array
+    public function limitesDeOperacion(): ?array
     {
         $zonas = ZonaServicio::boundsDeZonasActivas();
 

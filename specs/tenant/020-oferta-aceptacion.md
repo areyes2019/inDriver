@@ -115,3 +115,10 @@ COURIER_NOT_AVAILABLE	409	Está fuera de línea o ya tiene envío activo
 - Con la app cerrada, la oferta llega como push (SPEC-018, RN-04) y al abrir la app la tarjeta sigue vigente si no ha expirado.
 - Desde la 1.6 (spec tenant/041, D-49): el push sale en el canal "Ofertas de viaje" (flota, suena, se ve con la pantalla bloqueada), dice "Nuevo viaje" con el pago y la distancia a la recogida, nunca llega después de los 45 s y hay uno solo a la vez (SPEC-018, RN-04b). Al tocarlo, la app abre Inicio con esa oferta primero en la ficha si sigue vigente; si ya expiró o la ganó otro, abre sin error con la siguiente oferta o sin ficha. Al abrir la app se quitan los avisos de ofertas que queden en la barra. Con la app en pantalla el aviso no se muestra: avisa la ficha.
 - Un repartidor del tenant A recibe 404 al aceptar un envío del tenant B.
+
+# Cambios por la spec 031 versión 1.9 (2026-12-18)
+
+- La oferta (`NEW_DELIVERY_AVAILABLE` y su push) agrega solo `trae_indicaciones` (sí o no). No lleva el texto de las indicaciones ni el teléfono de quien entrega, para respetar que la oferta no trae datos del cliente.
+- Al aceptar, el viaje activo de la app (respuesta del pedido del conductor) agrega `referencias_recogida`, `referencias_entrega`, `contacto_recogida_nombre`, `contacto_recogida_telefono` y `notas` (lista con texto y hora). La app los muestra en la tarjeta del viaje activo, con botón para llamar a quien entrega.
+- Una nota nueva (spec 031, RN-126) con el viaje asignado manda un push al repartidor ("Nota nueva de tu envío PED-…") y actualiza el viaje activo en tiempo real.
+- Requiere versión nueva de la app del repartidor en Google Play; las versiones anteriores ignoran los campos nuevos sin fallar.

@@ -11,6 +11,7 @@ use App\Models\Tenant\Auditoria;
 use App\Models\Tenant\ConductorPosicion;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoNota;
 use App\Services\CambioEnvioService;
 use App\Services\CotizacionPedidoService;
 use App\Services\CreacionPedidoService;
@@ -85,7 +86,7 @@ class PedidoController extends Controller
     public function enTurno(): AnonymousResourceCollection
     {
         $pedidos = Pedido::query()
-            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente', 'estados'])
+            ->with(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente', 'estados', 'notas'])
             ->where(fn ($consulta) => $consulta
                 ->whereIn('estado', PedidoEstadoService::ESTADOS_EN_TURNO)
                 // spec tenant/047, RN-07: los que terminaron hoy (hora de la Ciudad de México) y
@@ -154,9 +155,20 @@ class PedidoController extends Controller
 
     public function show(Pedido $pedido): JsonResponse
     {
-        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente']);
+        $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo', 'promocionUso.promocion', 'modificacionPendiente', 'notas']);
 
         return response()->json(new PedidoResource($pedido));
+    }
+
+    /**
+     * spec tenant/047 por la 031 v1.9: al abrir la ficha, las notas del cliente quedan vistas y el
+     * pedido deja de marcarse en la lista.
+     */
+    public function verNotas(Pedido $pedido): JsonResponse
+    {
+        $pedido->notas()->where('origen', PedidoNota::CLIENTE)->whereNull('visto_en')->update(['visto_en' => now()]);
+
+        return response()->json(['notas_sin_ver' => 0]);
     }
 
     public function store(Request $request): JsonResponse
@@ -621,6 +633,9 @@ class PedidoController extends Controller
             // Siempre llega redondeado al múltiplo de $5 más cercano (spec 006).
             'importe_envio' => ['required', 'numeric', 'min:5', 'multiple_of:5'],
             'importe_cobro' => ['nullable', 'numeric', 'min:0'],
+            // spec tenant/006, RN-IN-01 y RN-IN-02: las indicaciones de cada punto.
+            'referencias_recogida' => ['nullable', 'string', 'max:'.PedidoNota::MAX_TEXTO],
+            'referencias_entrega' => ['nullable', 'string', 'max:'.PedidoNota::MAX_TEXTO],
             'id_despachador' => ['nullable', 'integer', 'exists:despachadores,id_despachador'],
             'id_conductor' => ['nullable', 'integer', 'exists:conductores,id_conductor'],
             'id_vehiculo' => ['nullable', 'integer', 'exists:vehiculos,id_vehiculo'],

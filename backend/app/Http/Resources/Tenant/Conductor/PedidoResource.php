@@ -38,6 +38,18 @@ class PedidoResource extends JsonResource
             'direccion_entrega' => $this->direccion_entrega,
             'latitud_entrega' => $this->latitud_entrega,
             'longitud_entrega' => $this->longitud_entrega,
+            // spec tenant/020 por la 031 v1.9: ya aceptado, el repartidor ve las indicaciones de cada
+            // punto, quién le entrega en la recogida y las notas que llegaron después de confirmar.
+            'referencias_recogida' => $this->referencias_recogida,
+            'referencias_entrega' => $this->referencias_entrega,
+            'contacto_recogida_nombre' => $this->contacto_recogida_nombre,
+            'contacto_recogida_telefono' => $this->contacto_recogida_telefono,
+            'notas' => $this->notas->map(fn ($nota) => [
+                'id_nota' => $nota->id_nota,
+                'texto' => $nota->texto,
+                'origen' => $nota->origen,
+                'created_at' => $nota->created_at?->toIso8601String(),
+            ])->values(),
             'modalidad_pago' => $this->modalidad_pago,
             // spec tenant/044, RN-31: lo que el repartidor cobra; $0 con envío gratis. Así la app ya
             // instalada muestra "Cobrar: $0" y, en un regreso, no le cobra el envío al vendedor.

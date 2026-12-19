@@ -258,6 +258,8 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
             Route::put('/pedidos/{pedido}', [PedidoController::class, 'update']);
             Route::patch('/pedidos/{pedido}/estado', [PedidoController::class, 'cambiarEstado']);
             Route::get('/pedidos/{pedido}/recorrido', [PedidoController::class, 'recorrido']);
+            // spec tenant/047 por la 031 v1.9: las notas del cliente quedan vistas al abrir la ficha.
+            Route::post('/pedidos/{pedido}/notas/vistas', [PedidoController::class, 'verNotas']);
 
             // spec tenant/046: modificar la ruta con autorización del cliente y sus pendientes.
             Route::get('/pedidos/{pedido}/modificaciones', [ModificacionRutaController::class, 'index']);

@@ -3,6 +3,7 @@
 use App\Events\Tenant\ConversacionWhatsappActualizada;
 use App\Jobs\DescargarArchivoWhatsapp;
 use App\Jobs\ProcesarMensajeWhatsapp;
+use App\Jobs\RetomarBotWhatsapp;
 use App\Models\Tenant;
 use App\Models\Tenant\Cliente;
 use App\Models\Tenant\Pedido;
@@ -19,6 +20,7 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as PeticionHttp;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
@@ -188,8 +190,9 @@ it('si Meta rechaza la respuesta no la guarda y lo dice', function () {
         ->and($conversacion->fresh()->botPausado())->toBeFalse();
 });
 
-it('devolver al bot lo reactiva antes de las dos horas', function () {
-    $conversacion = conversacionConMensaje(cambios: ['pide_persona_en' => now(), 'bot_pausado_hasta' => now()->addHours(2)]);
+it('devolver al bot lo reactiva antes de las dos horas y contesta lo que quedó pendiente (031 v1.9, RN-137)', function () {
+    Bus::fake([ProcesarMensajeWhatsapp::class]);
+    $conversacion = conversacionConMensaje(cambios: ['pide_persona_en' => now(), 'pide_llamada_en' => now(), 'bot_pausado_hasta' => now()->addHours(2)]);
 
     $this->actingAs($this->despachador, 'usuario')
         ->postJson(bandeja("/{$conversacion->id_conversacion}/devolver-al-bot"))
@@ -197,11 +200,69 @@ it('devolver al bot lo reactiva antes de las dos horas', function () {
         ->assertJsonPath('bot_pausado_hasta', null);
 
     $conversacion->refresh();
-    expect($conversacion->botPausado())->toBeFalse()->and($conversacion->pide_persona_en)->toBeNull();
+    expect($conversacion->botPausado())->toBeFalse()
+        ->and($conversacion->pide_persona_en)->toBeNull()
+        ->and($conversacion->pide_llamada_en)->toBeNull();
+    Bus::assertDispatched(ProcesarMensajeWhatsapp::class);
 });
 
-it('con el bot pausado, el mensaje del cliente queda atendido sin respuesta', function () {
+it('devolver al bot sin mensajes pendientes no le manda nada al cliente', function () {
+    Bus::fake([ProcesarMensajeWhatsapp::class]);
+    $conversacion = conversacionConMensaje(cambios: ['bot_pausado_hasta' => now()->addHours(2)]);
+    WhatsappMensaje::create([
+        'id_conversacion' => $conversacion->id_conversacion, 'wamid' => 'wamid.respuesta', 'direccion' => WhatsappMensaje::SALIENTE,
+        'tipo' => 'text', 'texto' => 'Ya te atiendo', 'enviado_en' => now(),
+    ]);
+
+    $this->actingAs($this->despachador, 'usuario')
+        ->postJson(bandeja("/{$conversacion->id_conversacion}/devolver-al-bot"))
+        ->assertOk();
+
+    Bus::assertNotDispatched(ProcesarMensajeWhatsapp::class);
+});
+
+it('contestar desde la bandeja quita la marca de llamada pedida (031 v1.9, RN-111)', function () {
+    $conversacion = conversacionConMensaje(cambios: ['pide_llamada_en' => now()]);
+    Http::fake(['*' => Http::response(['messages' => [['id' => 'wamid.salida']]])]);
+
+    $this->actingAs($this->despachador, 'usuario')
+        ->postJson(bandeja("/{$conversacion->id_conversacion}/mensajes"), ['texto' => 'Ahorita te marco'])
+        ->assertCreated();
+
+    expect($conversacion->fresh()->pide_llamada_en)->toBeNull();
+});
+
+it('si nadie contesta en 10 minutos durante la pausa, el bot retoma la conversación (031 v1.9, RN-138)', function () {
+    Bus::fake([ProcesarMensajeWhatsapp::class]);
+    $conversacion = conversacionConMensaje(cambios: ['pide_persona_en' => now(), 'bot_pausado_hasta' => now()->addHours(2)]);
+    $mensaje = $conversacion->mensajes()->sole();
+
+    (new RetomarBotWhatsapp($this->tenant, WhatsappNumero::sole()->id_numero, $mensaje->id_mensaje))->handle();
+
+    expect($conversacion->fresh()->botPausado())->toBeFalse()
+        // Sigue marcada para que la vean en la bandeja.
+        ->and($conversacion->fresh()->pide_persona_en)->not->toBeNull();
+    Bus::assertDispatched(ProcesarMensajeWhatsapp::class);
+});
+
+it('si una persona contestó antes de los 10 minutos, la pausa sigue', function () {
+    Bus::fake([ProcesarMensajeWhatsapp::class]);
+    $conversacion = conversacionConMensaje(cambios: ['bot_pausado_hasta' => now()->addHours(2)]);
+    $mensaje = $conversacion->mensajes()->sole();
+    WhatsappMensaje::create([
+        'id_conversacion' => $conversacion->id_conversacion, 'wamid' => 'wamid.persona', 'direccion' => WhatsappMensaje::SALIENTE,
+        'tipo' => 'text', 'texto' => 'Hola, soy Laura', 'enviado_en' => now(),
+    ]);
+
+    (new RetomarBotWhatsapp($this->tenant, WhatsappNumero::sole()->id_numero, $mensaje->id_mensaje))->handle();
+
+    expect($conversacion->fresh()->botPausado())->toBeTrue();
+    Bus::assertNotDispatched(ProcesarMensajeWhatsapp::class);
+});
+
+it('con el bot pausado, el mensaje del cliente queda atendido sin respuesta y se revisa a los 10 minutos', function () {
     Http::fake();
+    Bus::fake([RetomarBotWhatsapp::class]);
     $conversacion = conversacionConMensaje(cambios: ['bot_pausado_hasta' => now()->addHour()]);
     $mensaje = $conversacion->mensajes()->sole();
 
@@ -210,6 +271,7 @@ it('con el bot pausado, el mensaje del cliente queda atendido sin respuesta', fu
 
     Http::assertNothingSent();
     expect($mensaje->fresh()->respondido_en)->not->toBeNull();
+    Bus::assertDispatched(RetomarBotWhatsapp::class);
 });
 
 it('avisa al canal del Panel, no al de los conductores, cuando la conversación cambia', function () {

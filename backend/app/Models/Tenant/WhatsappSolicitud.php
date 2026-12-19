@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'entrega_texto', 'entrega_direccion', 'entrega_lat', 'entrega_lng',
     'recogida_texto', 'recogida_direccion', 'recogida_lat', 'recogida_lng', 'id_direccion_ofrecida',
     'quien_paga', 'cobro_producto', 'importe_producto', 'importe_envio', 'cotizado_en', 'tarifa_nocturna', 'km', 'cliente_telefono', 'id_pedido',
+    'sentido', 'contacto_recogida_nombre', 'contacto_recogida_telefono', 'recogida_referencias', 'entrega_referencias',
+    'indicaciones_preguntadas', 'opciones',
 ])]
 class WhatsappSolicitud extends Model
 {
@@ -29,6 +31,12 @@ class WhatsappSolicitud extends Model
     public const CANCELADA = 'CANCELADA';
 
     public const DESCARTADA = 'DESCARTADA';
+
+    /** spec tenant/031, RN-104: el cliente manda algo desde su lugar. */
+    public const ENVIAR = 'ENVIAR';
+
+    /** RN-104: el cliente quiere que le traigan algo; él es quien recibe. */
+    public const RECIBIR = 'RECIBIR';
 
     /** RN-45. */
     public const HORAS_DE_VIDA = 2;
@@ -53,6 +61,8 @@ class WhatsappSolicitud extends Model
             'tarifa_nocturna' => 'boolean',
             'km' => 'float',
             'pide_hora' => 'boolean',
+            'indicaciones_preguntadas' => 'boolean',
+            'opciones' => 'array',
         ];
     }
 
@@ -75,6 +85,11 @@ class WhatsappSolicitud extends Model
     public function tieneEntrega(): bool
     {
         return $this->entrega_lat !== null && $this->entrega_lng !== null;
+    }
+
+    public function recibe(): bool
+    {
+        return $this->sentido === self::RECIBIR;
     }
 
     public function tieneRecogida(): bool

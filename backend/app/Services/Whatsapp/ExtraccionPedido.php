@@ -31,6 +31,21 @@ final readonly class ExtraccionPedido
     /** spec tenant/042, RN-07: una duda sobre el servicio que no está en las preguntas frecuentes. */
     public const INTENCION_SIN_RESPUESTA = 'pregunta_no_frecuente';
 
+    /** spec tenant/031 v1.9, RN-108: algo sobre el envío que ya está en curso ("es el portón negro"). */
+    public const INTENCION_SOBRE_ENVIO = 'sobre_envio_activo';
+
+    /** RN-111: "márcame", "que me llame el repartidor". */
+    public const INTENCION_LLAMADA = 'pide_llamada';
+
+    /** RN-133: que el repartidor compre algo; fuera de esta versión, pasa a una persona. */
+    public const INTENCION_COMPRA = 'compra_por_encargo';
+
+    /** RN-104: el cliente manda algo desde su lugar. */
+    public const SENTIDO_ENVIAR = 'enviar';
+
+    /** RN-104: el cliente quiere que le traigan algo. */
+    public const SENTIDO_RECIBIR = 'recibir';
+
     /** RN-61: la reacción más larga que se acepta. */
     public const MAX_REACCION = 120;
 
@@ -58,8 +73,12 @@ final readonly class ExtraccionPedido
 
     private const INTENCIONES = [
         self::INTENCION_PEDIDO, self::INTENCION_CONFIRMAR, self::INTENCION_CANCELAR, self::INTENCION_PERSONA,
-        self::INTENCION_SALUDO, self::INTENCION_DESPEDIDA, self::INTENCION_SIN_RESPUESTA, self::INTENCION_OTRA,
+        self::INTENCION_SALUDO, self::INTENCION_DESPEDIDA, self::INTENCION_SIN_RESPUESTA, self::INTENCION_SOBRE_ENVIO,
+        self::INTENCION_LLAMADA, self::INTENCION_COMPRA, self::INTENCION_OTRA,
     ];
+
+    /** RN-123: el largo de las indicaciones de un punto. */
+    public const MAX_INDICACIONES = 500;
 
     /**
      * RN-61: una reacción con alguna de estas palabras puede estar prometiendo tiempos, precios o
@@ -68,6 +87,17 @@ final readonly class ExtraccionPedido
     private const PALABRAS_DE_PROMESA = [
         'minuto', 'hora', 'precio', 'cuesta', 'cobra', 'pago', 'pesos', 'gratis', 'descuento', 'promo',
         'llega', 'llegar', 'camino', 'garantiz', 'prometo', 'seguro que', 'ahorita sale', 'ya sale', 'disponible',
+    ];
+
+    /**
+     * spec tenant/031 v1.9, RN-134 y RN-135: el bot tutea siempre y la reacción nunca dice que un dato
+     * ya quedó anotado, porque la escribe la IA antes de que el servidor lo revise.
+     */
+    private const PALABRAS_PROHIBIDAS = [
+        'usted', 'le ayud', 'le atend', 'lo atend', 'la atend', 'su envío', 'su envio', 'su pedido', 'su paquete',
+        'dígame', 'digame', 'cuénteme', 'cuenteme', 'permítame', 'permitame', 'disculpe', 'gracias a usted',
+        'ya la tengo', 'ya lo tengo', 'ya los tengo', 'ya las tengo', 'ya lo anot', 'ya la anot', 'lo anotamos', 'la anotamos',
+        'ya quedó', 'ya quedo', 'listo, quedó', 'quedó anotad', 'quedo anotad', 'ya está anotad', 'ya esta anotad', 'anotado',
     ];
 
     public function __construct(
@@ -87,6 +117,18 @@ final readonly class ExtraccionPedido
         public string $cuando = self::NO_DICHO,
         public string $fecha = '',
         public string $hora = '',
+        public string $sentido = self::NO_DICHO,
+        public string $remitenteNombre = '',
+        public string $remitenteTelefono = '',
+        public string $recogidaEntreCalles = '',
+        public string $recogidaIndicaciones = '',
+        public string $recogidaLugar = '',
+        public string $recogidaZona = '',
+        public string $entregaEntreCalles = '',
+        public string $entregaIndicaciones = '',
+        public string $entregaLugar = '',
+        public string $entregaZona = '',
+        public int $opcionElegida = 0,
     ) {}
 
     /**
@@ -106,21 +148,40 @@ final readonly class ExtraccionPedido
                 'intencion' => [
                     'type' => 'string',
                     'enum' => self::INTENCIONES,
-                    'description' => 'pedido_envio si da o corrige datos de un envío, o pide uno; confirmar si acepta el resumen ("sí", "va", "confírmalo"); cancelar si ya no quiere el envío; hablar_con_persona si pide hablar con alguien; saludo_o_charla si solo saluda, agradece o platica sin datos ("hola", "¿cómo estás?", "espérame", "ok", "gracias"); despedida si se despide o deja el envío para después ("cuando lo ocupe lo pido", "luego te escribo", "suerte", "bye", "gracias, es todo"), aunque traiga algún dato o una pregunta; pregunta_no_frecuente si pregunta algo sobre el servicio que no está en <preguntas_frecuentes>; otra en cualquier otro caso.',
+                    'description' => 'pedido_envio si da o corrige datos de un envío, o pide uno (con <envio_activo>, solo si pide claramente OTRO envío nuevo); sobre_envio_activo si hay <envio_activo> y el mensaje es sobre ese envío: una indicación, una aclaración o una petición para el repartidor ("es el portón negro", "que me marque si tiene duda", "¿ya viene?"); pide_llamada si pide que le llamen o le marquen ("llámenme", "márcame", "que me llame el repartidor"); compra_por_encargo si pide que el repartidor COMPRE algo por él ("tráeme un pollo rostizado del Costco", "cómprame una refacción"), no si es recoger algo ya pagado o apartado; confirmar si acepta el resumen ("sí", "va", "confírmalo"); cancelar si ya no quiere el envío; hablar_con_persona si pide hablar con alguien; saludo_o_charla si solo saluda, agradece o platica sin datos ("hola", "¿cómo estás?", "espérame", "ok", "gracias"); despedida si se despide o deja el envío para después ("cuando lo ocupe lo pido", "luego te escribo", "suerte", "bye", "gracias, es todo"), aunque traiga algún dato o una pregunta; pregunta_no_frecuente si pregunta algo sobre el servicio que no está en <preguntas_frecuentes>; otra en cualquier otro caso.',
                 ],
                 'descripcion_paquete' => $texto('Qué se va a enviar, breve y con las palabras del cliente ("un pastel", "documentos", "caja con ropa"). Vacío si el mensaje no lo dice.'),
                 'pregunta_frecuente' => $texto('El id de la pregunta de <preguntas_frecuentes> que hace el cliente, copiado tal cual. Vacío si no hace ninguna de esas preguntas.'),
-                'reaccion' => $texto('Reacción corta y cálida a lo que dijo el cliente, como la diría una persona de la flotilla por WhatsApp: una o dos frases, máximo 100 caracteres, sin preguntas, sin cifras, sin precios, sin tiempos ni promesas. Si te piden saludar, incluye el saludo indicado. Vacío si no hace falta reaccionar.'),
-                'recogida_direccion' => $texto('Dirección donde se recoge, como la escribió el cliente. Vacío si el mensaje no la menciona.'),
-                'entrega_direccion' => $texto('Dirección donde se entrega, como la escribió el cliente. Vacío si el mensaje no la menciona.'),
-                'destinatario_nombre' => $texto('Nombre de quien recibe. Vacío si el mensaje no lo menciona.'),
+                'reaccion' => $texto('Acuse corto y cálido a lo que dijo el cliente, tuteándolo siempre ("te", nunca "usted" ni "le"): una frase, máximo 100 caracteres, sin preguntas, sin cifras, sin precios, sin tiempos ni promesas, sin nombres de personas y sin decir que un dato ya quedó anotado ("ya la tengo", "ya lo anoté"): eso lo dice el sistema. No comentes sobre otras personas. Vacío si el mensaje solo da datos o no hay nada que comentar.'),
+                'recogida_direccion' => $texto('Solo la calle, el número, la colonia y la ciudad de donde se recoge, como las escribió el cliente, SIN calles de cruce ni referencias. Vacío si el mensaje no la menciona.'),
+                'recogida_entre_calles' => $texto('Las calles de cruce de la recogida ("entre Clavel y Margarita"), sin "entre". Vacío si no las dice.'),
+                'recogida_lugar' => $texto('El nombre del negocio o lugar donde se recoge, si lo nombra ("Soriana", "Farmacias Guadalajara", "Refaccionaria El Chino", "pintura Sayer"). Vacío si no nombra uno.'),
+                'recogida_zona' => $texto('La pista de zona del negocio de la recogida ("por Tecnológico", "el del centro"). Vacío si no la da.'),
+                'recogida_indicaciones' => $texto('Indicaciones para el repartidor en la recogida, con las palabras del cliente: referencias de dónde es ("al lado de carnitas Uruapan", "portón negro") y qué hacer ahí ("preguntar por el pedido a nombre de Francisco", "ya está pagado"). Sin las calles de cruce. Vacío si no las dice.'),
+                'entrega_direccion' => $texto('Solo la calle, el número, la colonia y la ciudad donde se entrega, como las escribió el cliente, SIN calles de cruce ni referencias. Vacío si el mensaje no la menciona.'),
+                'entrega_entre_calles' => $texto('Las calles de cruce de la entrega, sin "entre". Vacío si no las dice.'),
+                'entrega_lugar' => $texto('El nombre del negocio o lugar donde se entrega, si lo nombra. Vacío si no nombra uno.'),
+                'entrega_zona' => $texto('La pista de zona del negocio de la entrega. Vacío si no la da.'),
+                'entrega_indicaciones' => $texto('Indicaciones para el repartidor en la entrega: referencias de dónde es y qué hacer ahí ("tocar fuerte", "dejar con el vigilante"). Sin las calles de cruce. Vacío si no las dice.'),
+                'sentido' => [
+                    'type' => 'string',
+                    'enum' => [self::SENTIDO_ENVIAR, self::SENTIDO_RECIBIR, self::NO_DICHO],
+                    'description' => 'enviar si el cliente quiere mandar algo desde su lugar a otra persona; recibir si quiere que le traigan algo a él ("que me traigan", "recoger una pintura y traérmela"); no_dicho si no queda claro.',
+                ],
+                'remitente_nombre' => $texto('Nombre de quien entrega el paquete en la recogida (persona o negocio). Vacío si el mensaje no lo menciona.'),
+                'remitente_telefono' => $texto('Teléfono de quien entrega el paquete en la recogida, solo dígitos. Vacío si el mensaje no lo menciona.'),
+                'opcion_elegida' => [
+                    'type' => 'integer',
+                    'description' => 'Si en <pregunta> el negocio ofreció opciones numeradas y el cliente elige una ("la 2", "la primera", "la de Tecnológico"), su número. 0 en otro caso.',
+                ],
+                'destinatario_nombre' => $texto('Nombre de quien recibe el paquete en la entrega. Con <sentido> recibir quien recibe es el cliente: vacío salvo que diga que lo recibe otra persona. Vacío si el mensaje no lo menciona.'),
                 'destinatario_telefono' => $texto('Teléfono de quien recibe, solo dígitos. Vacío si el mensaje no lo menciona.'),
                 'quien_paga_envio' => [
                     'type' => 'string',
                     'enum' => [self::PAGA_REMITENTE, self::PAGA_DESTINATARIO, self::NO_DICHO],
-                    'description' => 'remitente si paga el cliente que escribe ("yo", "yo pago"); destinatario si paga quien recibe; no_dicho si el mensaje no lo dice.',
+                    'description' => 'remitente si paga quien entrega el paquete en la recogida; destinatario si paga quien lo recibe en la entrega; no_dicho si el mensaje no lo dice. Con <sentido> enviar, el cliente es el remitente ("yo pago" = remitente); con recibir, el cliente es el destinatario ("yo pago" = destinatario).',
                 ],
-                'hay_cobro_producto' => $siNo('si cuando hay que cobrarle a quien recibe el precio de un producto; no si dice que no hay nada que cobrar; no_dicho si el mensaje no lo dice.'),
+                'hay_cobro_producto' => $siNo('si cuando el repartidor debe cobrarle a quien recibe el precio de un producto además del envío; no si dice que no hay nada más que cobrar ("solo el envío", "ya está pagado"); no_dicho si el mensaje no lo dice.'),
                 'importe_producto' => [
                     'type' => 'number',
                     'description' => 'Precio del producto a cobrar a quien recibe, en pesos. 0 si el mensaje no lo dice.',
@@ -138,7 +199,10 @@ final readonly class ExtraccionPedido
             'required' => [
                 'intencion', 'recogida_direccion', 'entrega_direccion', 'destinatario_nombre', 'destinatario_telefono',
                 'quien_paga_envio', 'hay_cobro_producto', 'importe_producto', 'nombre_cliente', 'acepta_direccion_ofrecida',
-                'descripcion_paquete', 'reaccion', 'pregunta_frecuente', 'cuando', 'fecha', 'hora',
+                'descripcion_paquete', 'reaccion', 'pregunta_frecuente', 'cuando', 'fecha', 'hora', 'sentido',
+                'remitente_nombre', 'remitente_telefono', 'recogida_entre_calles', 'recogida_lugar', 'recogida_zona',
+                'recogida_indicaciones', 'entrega_entre_calles', 'entrega_lugar', 'entrega_zona', 'entrega_indicaciones',
+                'opcion_elegida',
             ],
             'additionalProperties' => false,
         ];
@@ -153,6 +217,7 @@ final readonly class ExtraccionPedido
     public static function desdeArreglo(array $datos): self
     {
         $texto = fn (string $clave): string => is_string($datos[$clave] ?? null) ? mb_substr(trim($datos[$clave]), 0, 200) : '';
+        $largo = fn (string $clave): string => is_string($datos[$clave] ?? null) ? mb_substr(trim($datos[$clave]), 0, self::MAX_INDICACIONES) : '';
         $opcion = fn (string $clave, array $validas): string => in_array($datos[$clave] ?? null, $validas, true)
             ? $datos[$clave]
             : self::NO_DICHO;
@@ -191,6 +256,18 @@ final readonly class ExtraccionPedido
             cuando: $cuando,
             fecha: $fecha,
             hora: $hora,
+            sentido: $opcion('sentido', [self::SENTIDO_ENVIAR, self::SENTIDO_RECIBIR]),
+            remitenteNombre: $texto('remitente_nombre'),
+            remitenteTelefono: preg_replace('/\D+/', '', $texto('remitente_telefono')) ?? '',
+            recogidaEntreCalles: $texto('recogida_entre_calles'),
+            recogidaIndicaciones: $largo('recogida_indicaciones'),
+            recogidaLugar: $texto('recogida_lugar'),
+            recogidaZona: $texto('recogida_zona'),
+            entregaEntreCalles: $texto('entrega_entre_calles'),
+            entregaIndicaciones: $largo('entrega_indicaciones'),
+            entregaLugar: $texto('entrega_lugar'),
+            entregaZona: $texto('entrega_zona'),
+            opcionElegida: is_int($datos['opcion_elegida'] ?? null) && $datos['opcion_elegida'] > 0 && $datos['opcion_elegida'] <= 10 ? $datos['opcion_elegida'] : 0,
         );
     }
 
@@ -216,7 +293,8 @@ final readonly class ExtraccionPedido
         $insegura = $reaccion === ''
             || mb_strlen($reaccion) > self::MAX_REACCION
             || preg_match('/[\d$?¿@<>{}]|https?:|www\.|\.com|\.mx/u', $reaccion) === 1
-            || array_filter(self::PALABRAS_DE_PROMESA, fn (string $palabra) => str_contains($minusculas, $palabra)) !== [];
+            || array_filter(self::PALABRAS_DE_PROMESA, fn (string $palabra) => str_contains($minusculas, $palabra)) !== []
+            || array_filter(self::PALABRAS_PROHIBIDAS, fn (string $palabra) => str_contains($minusculas, $palabra)) !== [];
 
         return $insegura ? '' : $reaccion;
     }
@@ -228,6 +306,8 @@ final readonly class ExtraccionPedido
             || $this->destinatarioTelefono !== '' || $this->quienPagaEnvio !== self::NO_DICHO
             || $this->hayCobroProducto !== self::NO_DICHO || $this->importeProducto > 0 || $this->nombreCliente !== ''
             || $this->aceptaDireccionOfrecida !== self::NO_DICHO || $this->descripcionPaquete !== ''
-            || $this->cuando !== self::NO_DICHO;
+            || $this->cuando !== self::NO_DICHO || $this->remitenteNombre !== '' || $this->remitenteTelefono !== ''
+            || $this->recogidaLugar !== '' || $this->entregaLugar !== '' || $this->recogidaIndicaciones !== ''
+            || $this->entregaIndicaciones !== '';
     }
 }

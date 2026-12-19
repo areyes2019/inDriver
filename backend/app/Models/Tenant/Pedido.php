@@ -212,6 +212,12 @@ class Pedido extends Model
         return $this->hasMany(PedidoCotizacion::class, 'id_pedido', 'id_pedido');
     }
 
+    /** spec tenant/006, RN-IN-03: las notas que se agregan después de crear el envío, en orden. */
+    public function notas(): HasMany
+    {
+        return $this->hasMany(PedidoNota::class, 'id_pedido', 'id_pedido')->orderBy('id_nota');
+    }
+
     /** Las solicitudes de cambio de ruta, de la más nueva a la más vieja (spec tenant/046). */
     public function modificaciones(): HasMany
     {

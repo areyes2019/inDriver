@@ -1,20 +1,25 @@
 <?php
 
 use Anthropic\Client;
+use App\Events\Tenant\NotaPedidoAgregada;
 use App\Models\Tenant;
 use App\Models\Tenant\AutomaticoBitacora;
 use App\Models\Tenant\Ciudad;
 use App\Models\Tenant\Cliente;
+use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\PedidoNota;
 use App\Models\Tenant\PedidoSeguimiento;
 use App\Models\Tenant\Promocion;
 use App\Models\Tenant\PromocionCliente;
 use App\Models\Tenant\PromocionUso;
+use App\Models\Tenant\Usuario;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Models\Tenant\ZonaServicio;
+use App\Services\OfertaPedidoService;
 use App\Services\Whatsapp\ConversacionWhatsappService;
 use App\Services\Whatsapp\ExtraccionFallida;
 use App\Services\Whatsapp\ExtraccionPedido;
@@ -26,6 +31,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as PeticionHttp;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 
@@ -61,8 +67,17 @@ beforeEach(function () {
 
     $this->conversacion = WhatsappConversacion::create(['usuario_whatsapp' => 'MX.BSUID1', 'telefono' => '5214613581090']);
     googleResponde(lugaresDeCelaya());
+    placesResponde([]);
+    enlacesResponden([]);
     fingirGoogle();
+    hayMotos(true);
 });
+
+/** spec 031 v1.9, RN-139: si hay repartidores disponibles ahora mismo. */
+function hayMotos(bool $hay): void
+{
+    test()->partialMock(OfertaPedidoService::class)->shouldReceive('hayConductoresDisponibles')->andReturn($hay);
+}
 
 afterEach(function () {
     tenancy()->end();
@@ -81,6 +96,8 @@ function iaDevuelve(array ...$mensajes): void
 {
     $extracciones = array_map(fn (array $datos) => ExtraccionPedido::desdeArreglo(array_merge([
         'intencion' => 'pedido_envio',
+        // spec 031 v1.9, RN-103: un mensaje con datos de un envío ya dice que el cliente envía.
+        'sentido' => 'enviar',
         'quien_paga_envio' => 'no_dicho',
         'hay_cobro_producto' => 'no_dicho',
         'acepta_direccion_ofrecida' => 'no_dicho',
@@ -106,6 +123,18 @@ function clienteEscribe(WhatsappConversacion $conversacion, array $mensaje = [])
     ], $mensaje));
 
     $respuesta = app(ConversacionWhatsappService::class)->atender($conversacion->fresh(), collect([$entrante]), '4613581090');
+
+    // RN-101: el saludo sale antes, en su propio mensaje.
+    foreach ($respuesta->previos as $i => $previo) {
+        WhatsappMensaje::create([
+            'id_conversacion' => $conversacion->id_conversacion,
+            'wamid' => "wamid.bot.{$numero}.previo.{$i}",
+            'direccion' => WhatsappMensaje::SALIENTE,
+            'tipo' => 'text',
+            'texto' => $previo,
+            'enviado_en' => now(),
+        ]);
+    }
 
     WhatsappMensaje::create([
         'id_conversacion' => $conversacion->id_conversacion,
@@ -136,11 +165,59 @@ function googleResponde(array $lugares, ?int $metros = 6000): void
     $GLOBALS['google_metros'] = $metros;
 }
 
+/**
+ * spec 031 v1.9, RN-119 y RN-129: qué encuentra Places. La primera clave contenida en la consulta gana.
+ *
+ * @param  array<string, list<array{0: string, 1: string, 2: float, 3: float, 4?: string, 5?: bool}>>  $lugares  texto => [[nombre, dirección, lat, lng, estado, abierto], ...]
+ */
+function placesResponde(array $lugares): void
+{
+    $GLOBALS['google_places'] = $lugares;
+}
+
+/**
+ * RN-114: a dónde redirige cada enlace. Un destino `null` es un enlace que no abre.
+ *
+ * @param  array<string, string|null>  $redirecciones
+ */
+function enlacesResponden(array $redirecciones): void
+{
+    $GLOBALS['enlaces_mapas'] = $redirecciones;
+}
+
 function fingirGoogle(): void
 {
     Http::fake(function (PeticionHttp $peticion) {
         $lugares = $GLOBALS['google_lugares'];
         $metros = $GLOBALS['google_metros'];
+
+        if (str_contains($peticion->url(), 'places:searchText')) {
+            $consulta = mb_strtolower((string) $peticion['textQuery']);
+
+            foreach ($GLOBALS['google_places'] as $clave => $encontrados) {
+                if (str_contains($consulta, mb_strtolower($clave))) {
+                    return Http::response(['places' => array_map(fn (array $uno) => array_filter([
+                        'displayName' => ['text' => $uno[0]],
+                        'formattedAddress' => $uno[1],
+                        'location' => ['latitude' => $uno[2], 'longitude' => $uno[3]],
+                        'businessStatus' => $uno[4] ?? 'OPERATIONAL',
+                        'currentOpeningHours' => isset($uno[5]) ? ['openNow' => $uno[5]] : null,
+                    ]), $encontrados)]);
+                }
+            }
+
+            return Http::response([]);
+        }
+
+        if (array_key_exists($peticion->url(), $GLOBALS['enlaces_mapas'])) {
+            $destino = $GLOBALS['enlaces_mapas'][$peticion->url()];
+
+            return $destino === null ? Http::response('', 404) : Http::response('', 302, ['Location' => $destino]);
+        }
+
+        if (str_contains($peticion->url(), 'google.com/maps/')) {
+            return Http::response('<html></html>');
+        }
 
         if (str_contains($peticion->url(), '/geocode/json') && isset($peticion['latlng'])) {
             return Http::response(['status' => 'OK', 'results' => [['formatted_address' => 'Av. Tecnológico 50, Celaya, Gto.']]]);
@@ -196,16 +273,20 @@ function solicitud(): WhatsappSolicitud
     return WhatsappSolicitud::latest('id_solicitud')->firstOrFail();
 }
 
-it('saluda y pide los datos en una lista corta si el primer mensaje no trae ninguno', function () {
-    iaDevuelve(['intencion' => 'otra']);
+it('saluda en su propio mensaje y pregunta con dos botones si va a enviar o recibir (031 v1.9, RN-100 y RN-102)', function () {
+    iaDevuelve(['intencion' => 'otra', 'sentido' => 'no_dicho']);
 
     $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Hola, buenas']);
 
-    expect($respuesta->texto)->toStartWith('¡Hola!')
-        ->toContain('Pásame estos datos')
-        ->toContain('¿Qué vamos a enviar?')
-        ->toContain('¿Quién recibe?')
-        ->and($respuesta->botones)->toBe([]);
+    expect($respuesta->previos)->toHaveCount(1)
+        ->and($respuesta->previos[0])->toStartWith('¡Hola!')
+        ->and($respuesta->texto)->toBe('¿Qué necesitas hoy?')
+        ->not->toContain('Pásame estos datos')
+        ->and($respuesta->botones)->toBe([
+            ConversacionWhatsappService::BOTON_ENVIAR => '📦 Enviar algo',
+            ConversacionWhatsappService::BOTON_RECIBIR => '🛵 Recibir algo',
+        ])
+        ->and(solicitud()->paso)->toBe('sentido');
 });
 
 it('pregunta lo que falta de uno en uno y en orden, con el nombre de quien recibe', function () {
@@ -214,10 +295,11 @@ it('pregunta lo que falta de uno en uno y en orden, con el nombre de quien recib
     $primera = clienteEscribe($this->conversacion, ['texto' => 'Le mando algo a Alan']);
     $segunda = clienteEscribe($this->conversacion, ['texto' => 'Morelos 20, Alameda']);
 
-    expect($primera->texto)->toContain('Muy bien.')->toContain('¿En qué calle y número vive Alan, y en qué colonia?')
+    // RN-105: en Enviar, primero el teléfono de quien recibe y luego su dirección.
+    expect($primera->texto)->toContain('Muy bien.')->toContain('¿A qué número le marcamos a Alan si hace falta?')
         ->and($segunda->texto)->not->toContain('¡Hola!')
-        ->toContain('¿A qué número le marcamos a Alan si hace falta?')
-        ->and(solicitud()->entrega_direccion)->toBe('Morelos 20, Alameda, Gto.');
+        ->and(solicitud()->entrega_direccion)->toBe('Morelos 20, Alameda, Gto.')
+        ->and(solicitud()->paso)->toBe('destinatario_telefono');
 });
 
 it('arma el resumen con botones, registra al cliente nuevo y crea el pedido al confirmar', function () {
@@ -340,9 +422,9 @@ it('no adivina una dirección imprecisa y la vuelve a pedir', function () {
 
     $respuesta = clienteEscribe($this->conversacion, ['texto' => 'A Alan, en el centro']);
 
+    // RN-136: un solo aviso por mensaje, sin la pregunta del paso que sigue.
     expect($respuesta->texto)->toContain('No encontré bien «Centro de Celaya»')
-        ->not->toContain('¿En qué calle y número vive')
-        ->and(solicitud()->paso)->toBe('entrega')
+        ->not->toContain('¿A qué número le marcamos')
         ->and(solicitud()->tieneEntrega())->toBeFalse();
 });
 
@@ -399,7 +481,7 @@ it('una ubicación compartida responde la dirección que se estaba preguntando, 
 
     expect(solicitud()->entrega_lat)->toBe(20.531)
         ->and(solicitud()->entrega_direccion)->toBe('Av. Tecnológico 50, Celaya, Gto.')
-        ->and($respuesta->texto)->toContain('¿A qué número le marcamos a Alan');
+        ->and($respuesta->texto)->toContain('teléfono de Alan');
 });
 
 it('no admite que pague quien envía y además se cobre un producto', function () {
@@ -432,7 +514,7 @@ it('cancelar descarta la hoja y el siguiente mensaje empieza de cero', function 
 
     expect(pulsa($this->conversacion, 'cancelar')->texto)->toContain('lo cancelé')
         ->and(solicitud()->estado)->toBe(WhatsappSolicitud::CANCELADA)
-        ->and(clienteEscribe($this->conversacion, ['texto' => 'Otra cosa'])->texto)->toContain('Pásame estos datos')
+        ->and(clienteEscribe($this->conversacion, ['texto' => 'Otra cosa'])->texto)->toBe('¿Qué necesitas hoy?')
         ->and(Pedido::withoutGlobalScopes()->count())->toBe(0);
 });
 
@@ -447,7 +529,7 @@ it('una hoja sin actividad en 2 horas se descarta', function () {
     clienteEscribe($this->conversacion, ['texto' => 'Para Alan']);
     WhatsappSolicitud::query()->update(['updated_at' => now()->subHours(3)]);
 
-    expect(clienteEscribe($this->conversacion, ['texto' => 'Hola'])->texto)->toContain('Pásame estos datos')
+    expect(clienteEscribe($this->conversacion, ['texto' => 'Hola'])->texto)->toBe('¿Qué necesitas hoy?')
         ->and(WhatsappSolicitud::oldest('id_solicitud')->first()->estado)->toBe(WhatsappSolicitud::DESCARTADA);
 });
 
@@ -462,9 +544,10 @@ it('le pasa a la IA la hoja y la última pregunta, no todo el chat', function ()
     clienteEscribe($this->conversacion, ['texto' => 'Para Alan']);
 
     $this->mock(ExtractorPedidoIA::class)->shouldReceive('extraer')->once()
-        ->withArgs(fn ($hoja, $pregunta, $mensaje) => $hoja === ['Qué se envía' => 'Un pastel', 'Quien recibe' => 'Alan']
-            && str_ends_with($pregunta, '¿En qué calle y número vive Alan, y en qué colonia?')
-            && $mensaje === 'Morelos 20')
+        ->withArgs(fn ($hoja, $pregunta, $mensaje, $saludo = null, $sentido = null) => $hoja === ['Sentido' => 'el cliente envía', 'Qué se envía' => 'Un pastel', 'Quien recibe' => 'Alan']
+            && str_ends_with($pregunta, '¿A qué número le marcamos a Alan si hace falta?')
+            && $mensaje === 'Morelos 20'
+            && $sentido === 'enviar')
         ->andThrow(new ExtraccionFallida('no importa aquí'));
 
     clienteEscribe($this->conversacion, ['texto' => 'Morelos 20']);
@@ -574,23 +657,39 @@ it('con el bot pausado no contesta, pero BAJA sí', function () {
 | D23 y RN-61 a RN-64 (2026-12-14): el bot reacciona como una persona y pregunta qué se envía.
 */
 
-it('a un saludo solo le contesta el saludo con la reacción de la IA, sin la lista y sin saludar dos veces', function () {
-    iaDevuelve(['intencion' => 'saludo_o_charla', 'reaccion' => '¡Hola! Muy bien, gracias 😊']);
+it('a un saludo le contesta el saludo de la visita una sola vez y pregunta qué necesita (031 v1.9, RN-101)', function () {
+    iaDevuelve(['intencion' => 'saludo_o_charla', 'sentido' => 'no_dicho', 'reaccion' => '¡Hola! Muy bien, gracias 😊']);
 
     $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Hola, ¿cómo estás?']);
+    $todo = implode(' ', [...$respuesta->previos, $respuesta->texto]);
 
-    expect($respuesta->texto)->toBe('¡Hola! Muy bien, gracias 😊 ¿Qué vamos a enviar hoy? 🏍️')
-        ->and(substr_count($respuesta->texto, '¡Hola!'))->toBe(1)
-        // La hoja no se guarda: el siguiente "quiero mandar algo" recibe la lista.
-        ->and(WhatsappSolicitud::count())->toBe(0);
+    expect($respuesta->previos)->toHaveCount(1)
+        ->and($respuesta->previos[0])->toContain('Moto Uno')
+        ->and($respuesta->texto)->toBe('¿Qué necesitas hoy?')
+        ->and(mb_substr_count($todo, '¡Hola'))->toBe(1);
 });
 
-it('sin reacción de la IA, el saludo sale de la frase fija de la hora', function () {
-    iaDevuelve(['intencion' => 'saludo_o_charla']);
+it('el saludo de la visita cambia en las tres primeras visitas y luego vuelve al primero (031 v1.9, RN-100)', function () {
+    iaDevuelve(['intencion' => 'saludo_o_charla', 'sentido' => 'no_dicho']);
+    $saludos = [];
 
-    expect(clienteEscribe($this->conversacion, ['texto' => 'Hola'])->texto)
-        ->toStartWith('¡Hola! Buen')
-        ->toEndWith('¿Qué vamos a enviar hoy? 🏍️');
+    foreach (range(1, 4) as $visita) {
+        $saludos[] = clienteEscribe($this->conversacion, ['texto' => 'Hola'])->previos[0];
+        WhatsappSolicitud::query()->update(['updated_at' => now()->subHours(3)]);
+    }
+
+    expect(array_unique(array_slice($saludos, 0, 3)))->toHaveCount(3)
+        ->and($saludos[3])->toBe($saludos[0])
+        ->and($this->conversacion->fresh()->visitas)->toBe(4);
+});
+
+it('el saludo de la visita usa el primer nombre del cliente registrado', function () {
+    Cliente::create(['nombre' => 'Abdias Reyes', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(['intencion' => 'saludo_o_charla', 'sentido' => 'no_dicho']);
+
+    expect(clienteEscribe($this->conversacion, ['texto' => 'Hola'])->previos[0])
+        ->toContain('Abdias')
+        ->not->toContain('Reyes');
 });
 
 it('pregunta qué se envía primero y no lo vuelve a preguntar si el cliente ya lo dijo', function () {
@@ -766,9 +865,8 @@ it('contesta una pregunta frecuente sin pedido a medias y pregunta en qué ayuda
     expect($respuesta->texto)
         ->toContain('Se le paga directamente al repartidor.')
         ->toContain('comunícate con la flotilla al 4613581090')
-        ->toEndWith('¿Qué vamos a enviar hoy? 🏍️')
-        ->not->toContain('Pásame estos datos')
-        ->and(WhatsappSolicitud::count())->toBe(0);
+        ->toEndWith('¿Qué necesitas hoy?')
+        ->and($respuesta->botones)->toHaveKey(ConversacionWhatsappService::BOTON_ENVIAR);
 });
 
 it('contesta la duda y retoma la pregunta pendiente del pedido en el mismo mensaje', function () {
@@ -783,8 +881,8 @@ it('contesta la duda y retoma la pregunta pendiente del pedido en el mismo mensa
     expect($respuesta->texto)
         ->toContain('te digo al momento si está dentro de nuestra zona')
         ->toContain('Alan')
-        ->toMatch('/(calle|dirección)/')
-        ->and(solicitud()->paso)->toBe('entrega');
+        ->toMatch('/(número|teléfono)/')
+        ->and(solicitud()->paso)->toBe('destinatario_telefono');
 });
 
 it('anota los datos y contesta la duda del mismo mensaje', function () {
@@ -820,8 +918,7 @@ it('no contesta un id de pregunta que no existe en el archivo', function () {
     iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'envios_gratis']);
 
     expect(clienteEscribe($this->conversacion, ['texto' => '¿Es gratis?'])->texto)
-        ->toContain('Pásame estos datos')
-        ->not->toContain('gratis');
+        ->toBe('¿Qué necesitas hoy?');
 });
 
 it('a una duda fuera del archivo dice que no tiene la información, da el contacto y no se pausa', function () {
@@ -1178,7 +1275,7 @@ it('el código dentro del mensaje del pedido se avisa antes del resumen y no lle
     promocionDeWhatsapp();
     Cliente::create(['nombre' => 'Abdias', 'telefono' => '461 358 1090', 'estado' => 'Activo']);
     $extracciones = ExtraccionPedido::desdeArreglo(array_merge([
-        'intencion' => 'pedido_envio', 'acepta_direccion_ofrecida' => 'no_dicho',
+        'intencion' => 'pedido_envio', 'sentido' => 'enviar', 'acepta_direccion_ofrecida' => 'no_dicho',
     ], pedidoCompleto(['quien_paga_envio' => 'remitente', 'hay_cobro_producto' => 'no', 'importe_producto' => 0])));
     test()->mock(ExtractorPedidoIA::class)->shouldReceive('extraer')
         ->withArgs(fn ($hoja, $pregunta, string $texto) => ! str_contains(mb_strtoupper($texto), 'PANDA'))
@@ -1186,7 +1283,10 @@ it('el código dentro del mensaje del pedido se avisa antes del resumen y no lle
 
     $resumen = clienteEscribe($this->conversacion, ['texto' => 'Tengo el código panda-04, mando un pastel a Alan']);
 
-    expect($resumen->texto)->toStartWith("¡Hola! Buenas tardes. ¡Con gusto te atendemos! 😊 Tu código PANDA04 ya quedó activado: tienes 3 envíos gratis 🎁\n\n")
+    // 031 v1.9, RN-101: en la primera visita saluda la bienvenida; el aviso del código ya no saluda otra vez.
+    expect($resumen->previos)->toHaveCount(1)
+        ->and($resumen->texto)->not->toContain('¡Hola!')
+        ->toStartWith("¡Con gusto te atendemos! 😊 Tu código PANDA04 ya quedó activado: tienes 3 envíos gratis 🎁\n\n")
         ->toContain('Envío: ~$15.00~ $0.00 (6 km), gratis con PANDA04 🎁 (te quedan 2)')
         ->and($resumen->botones)->toHaveKey('confirmar');
 });
@@ -1317,4 +1417,287 @@ it('de noche un envío con promoción sigue gratis y guarda el precio nocturno (
         ->and((float) $pedido->importe_envio)->toBe(30.0)
         ->and($pedido->tarifa_nocturna)->toBeTrue()
         ->and((float) PromocionUso::sole()->importe_normal)->toBe(30.0);
+});
+
+/*
+| spec 031 v1.9 (2026-12-18): Enviar o Recibir, una pregunta a la vez, lo que llega después de
+| confirmar, enlaces de Maps, calles de cruce, negocios, tono y avisos del inicio.
+*/
+
+it('el botón Recibir pregunta de uno en uno y el pedido sale con quien entrega e indicaciones (RN-105 y RN-123)', function () {
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    googleResponde(['Av. Tecnológico 52, Valle Hermoso' => [20.54, -100.82], 'Arce 200, Arboledas' => [20.53, -100.81]]);
+    iaDevuelve(
+        ['intencion' => 'saludo_o_charla', 'sentido' => 'no_dicho'],
+        ['sentido' => 'no_dicho', 'descripcion_paquete' => 'Una pintura'],
+        ['sentido' => 'no_dicho', 'remitente_nombre' => 'Sayer'],
+        ['sentido' => 'no_dicho'],
+        ['sentido' => 'no_dicho', 'recogida_direccion' => 'Av. Tecnológico 52, Valle Hermoso'],
+        ['sentido' => 'no_dicho', 'entrega_direccion' => 'Arce 200, Arboledas'],
+        ['sentido' => 'no_dicho', 'recogida_indicaciones' => 'A nombre de Francisco, ya está pagado'],
+        ['sentido' => 'no_dicho', 'quien_paga_envio' => 'destinatario', 'hay_cobro_producto' => 'no'],
+    );
+
+    clienteEscribe($this->conversacion, ['texto' => 'Hola']);
+    $preguntas = [pulsa($this->conversacion, ConversacionWhatsappService::BOTON_RECIBIR)->texto];
+
+    foreach (['Una pintura', 'De Sayer', 'No sé', 'Av. Tecnológico 52, Valle Hermoso', 'Arce 200, Arboledas', 'A nombre de Francisco, ya está pagado'] as $mensaje) {
+        $preguntas[] = clienteEscribe($this->conversacion, ['texto' => $mensaje])->texto;
+    }
+
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Yo pago, no se cobra nada']);
+
+    expect($preguntas[0])->toContain('¿Qué te traemos?')
+        ->and($preguntas[1])->toContain('¿Quién te lo entrega?')
+        ->and($preguntas[2])->toContain('¿Tienes el teléfono de Sayer?')
+        // "no sé": se sigue sin el teléfono de quien entrega.
+        ->and($preguntas[3])->toContain('¿Dónde lo recogemos?')
+        ->and($preguntas[4])->toContain('¿A dónde te lo llevamos?')
+        ->and($preguntas[5])->toContain('¿Algo que deba saber el repartidor al recoger?')
+        ->and($preguntas[6])->toContain('¿El envío lo pagas tú al recibir o lo paga Sayer?')
+        ->and($resumen->texto)->toContain('Te traemos: Una pintura')
+        ->toContain('👤 Entrega: Sayer')
+        ->toContain('📝 Al recoger: A nombre de Francisco, ya está pagado')
+        ->toContain('🗺️ Ver en el mapa: https://www.google.com/maps/dir/?api=1&origin=20.54,-100.82&destination=20.53,-100.81');
+
+    pulsa($this->conversacion, 'confirmar');
+    $pedido = Pedido::withoutGlobalScopes()->sole();
+
+    expect($pedido->nombre_solicitante)->toBe('Abdias')
+        ->and($pedido->telefono_solicitante)->toBe('4613581090')
+        ->and($pedido->contacto_recogida_nombre)->toBe('Sayer')
+        ->and($pedido->contacto_recogida_telefono)->toBeNull()
+        ->and($pedido->referencias_recogida)->toBe('A nombre de Francisco, ya está pagado')
+        ->and($pedido->direccion_entrega)->toBe('Arce 200, Arboledas, Gto.');
+});
+
+it('un mensaje que ya dice que le traen algo se salta los botones (RN-103)', function () {
+    iaDevuelve(['sentido' => 'recibir', 'descripcion_paquete' => 'Un pollo rostizado']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Quiero que me traigan un pollo rostizado']);
+
+    expect($respuesta->botones)->toBe([])
+        ->and($respuesta->texto)->toContain('¿Quién te lo entrega?')
+        ->and(solicitud()->sentido)->toBe(WhatsappSolicitud::RECIBIR);
+});
+
+it('después de confirmar, lo que escribe el cliente se anota en su envío y avisa al repartidor (RN-107 y RN-126)', function () {
+    Event::fake([NotaPedidoAgregada::class]);
+    $pedido = envioDeLaConversacion($this->conversacion, 'EN_CAMINO', 'PED-000047');
+    $usuario = Usuario::create(['nombre' => 'Beto', 'apellido_paterno' => 'Ruiz', 'email' => 'beto@motouno.com', 'password' => bcrypt('x'), 'rol' => 'Conductor', 'estado' => 'Activo']);
+    $conductor = Conductor::create(['id_usuario' => $usuario->id_usuario, 'numero_licencia' => 'LIC-1', 'estado' => 'ACTIVO', 'disponibilidad' => 'DISPONIBLE']);
+    $pedido->update(['id_conductor' => $conductor->id_conductor]);
+    iaDevuelve(['intencion' => 'otra', 'sentido' => 'no_dicho']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Que toque fuerte, el timbre no sirve']);
+
+    expect($respuesta->texto)->toBe('Listo, se lo paso al repartidor de tu envío PED-000047 👍')
+        ->and($respuesta->texto)->not->toContain('¿Qué necesitas hoy?')
+        ->and($pedido->notas()->sole()->texto)->toBe('Que toque fuerte, el timbre no sirve')
+        ->and($pedido->notas()->sole()->origen)->toBe(PedidoNota::CLIENTE);
+    Event::assertDispatched(NotaPedidoAgregada::class, fn (NotaPedidoAgregada $e) => $e->texto === 'Que toque fuerte, el timbre no sirve'
+        && $e->idConductor === $conductor->id_conductor);
+});
+
+it('sin repartidor todavía, la nota queda en el envío y el bot no promete pasársela a nadie (RN-112)', function () {
+    $pedido = envioDeLaConversacion($this->conversacion, 'PUBLICADO', 'PED-000047');
+    iaDevuelve(['intencion' => 'otra', 'sentido' => 'no_dicho']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Es el portón negro']);
+
+    expect($respuesta->texto)->toContain('lo dejé anotado en tu envío PED-000047')
+        ->and($pedido->notas()->sole()->texto)->toBe('Es el portón negro');
+});
+
+it('un "gracias" después de entregado es despedida, sin preguntas ni notas (RN-109)', function () {
+    $pedido = envioDeLaConversacion($this->conversacion, 'ENTREGADO', 'PED-000047');
+    iaDevuelve(['intencion' => 'despedida', 'sentido' => 'no_dicho']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Gracias']);
+
+    expect($respuesta->texto)->toBe('¡Con gusto! Aquí estamos cuando lo necesites 🏍️')
+        ->and($respuesta->botones)->toBe([])
+        ->and($pedido->notas()->count())->toBe(0);
+});
+
+it('"llámenme" promete la llamada, marca la conversación y lo anota en el envío en curso (RN-111)', function () {
+    $pedido = envioDeLaConversacion($this->conversacion, 'EN_CAMINO', 'PED-000047');
+    iaDevuelve(['intencion' => 'pide_llamada', 'sentido' => 'no_dicho']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Que me marque el repartidor']);
+
+    expect($respuesta->texto)->toBe('Claro, en un momento te llamamos 📞')
+        ->and($this->conversacion->fresh()->pide_llamada_en)->not->toBeNull()
+        ->and($this->conversacion->fresh()->botPausado())->toBeFalse()
+        ->and($pedido->notas()->count())->toBe(1);
+});
+
+it('con un envío en curso, pedir otro pregunta si es nuevo o sobre el que va (RN-110)', function () {
+    envioDeLaConversacion($this->conversacion, 'EN_CAMINO', 'PED-000047');
+    iaDevuelve(['intencion' => 'pedido_envio', 'sentido' => 'no_dicho']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Quiero otro envío']);
+    $nuevo = pulsa($this->conversacion, ConversacionWhatsappService::BOTON_NUEVO);
+
+    expect($respuesta->texto)->toBe('¿Es un envío nuevo o es sobre tu envío PED-000047?')
+        ->and($respuesta->botones)->toHaveKeys([ConversacionWhatsappService::BOTON_NUEVO, ConversacionWhatsappService::BOTON_SOBRE_ENVIO])
+        ->and($nuevo->botones)->toHaveKey(ConversacionWhatsappService::BOTON_ENVIAR);
+});
+
+it('un enlace corto de Google Maps se abre y ubica el punto sin pasarlo a la IA (RN-113 y RN-114)', function () {
+    enlacesResponden(['https://maps.app.goo.gl/F4RUMafQYM85fhBVA?g_st=aw' => 'https://www.google.com/maps/place/Sayer/@20.5405,-100.8204,17z/data=!3m1!4b1!3d20.540596!4d-100.8204727']);
+    iaDevuelve(['descripcion_paquete' => 'Una pintura', 'destinatario_nombre' => 'Alan', 'destinatario_telefono' => '4611234567', 'entrega_direccion' => 'Morelos 20, Alameda']);
+    test()->mock(ExtractorPedidoIA::class)->shouldReceive('extraer')
+        ->withArgs(fn ($hoja, $pregunta, string $texto) => ! str_contains($texto, 'http'))
+        ->andReturn(ExtraccionPedido::desdeArreglo(['intencion' => 'pedido_envio', 'sentido' => 'enviar', 'descripcion_paquete' => 'Una pintura', 'destinatario_nombre' => 'Alan', 'destinatario_telefono' => '4611234567', 'entrega_direccion' => 'Morelos 20, Alameda', 'quien_paga_envio' => 'no_dicho', 'hay_cobro_producto' => 'no_dicho', 'acepta_direccion_ofrecida' => 'no_dicho', 'importe_producto' => 0]));
+
+    clienteEscribe($this->conversacion, ['texto' => 'Una pintura para Alan, Morelos 20, Alameda, 4611234567, recoger aquí https://maps.app.goo.gl/F4RUMafQYM85fhBVA?g_st=aw']);
+
+    expect(solicitud()->recogida_lat)->toBe(20.540596)
+        ->and(solicitud()->recogida_lng)->toBe(-100.8204727);
+});
+
+it('un enlace que no es de Google Maps no se abre, y uno roto pide la ubicación (RN-115)', function () {
+    enlacesResponden(['https://maps.app.goo.gl/roto' => null]);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', 'destinatario_telefono' => '4611234567'], ['sentido' => 'no_dicho']);
+    clienteEscribe($this->conversacion, ['texto' => 'Un pastel para Alan, 4611234567']);
+
+    $roto = clienteEscribe($this->conversacion, ['texto' => 'https://maps.app.goo.gl/roto']);
+    clienteEscribe($this->conversacion, ['texto' => 'https://sitio-raro.example/maps/place/x']);
+
+    expect($roto->texto)->toContain('No pude abrir ese enlace')
+        ->and(solicitud()->tieneEntrega())->toBeFalse();
+    Http::assertNotSent(fn (PeticionHttp $peticion) => str_contains($peticion->url(), 'sitio-raro.example'));
+});
+
+it('una dirección sin cruce ni negocio se ubica con una sola consulta a Google, sin Places (RN-117)', function () {
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', 'destinatario_telefono' => '4611234567', 'entrega_direccion' => 'Morelos 20, Alameda']);
+
+    clienteEscribe($this->conversacion, ['texto' => 'Un pastel para Alan, Morelos 20, Alameda']);
+
+    Http::assertSentCount(1);
+    Http::assertNotSent(fn (PeticionHttp $peticion) => str_contains($peticion->url(), 'places:searchText'));
+});
+
+it('si la dirección no cuadra con las calles de cruce, pregunta con las opciones (RN-118 y RN-120)', function () {
+    // PED-000047: Google ubicó "Av tecnológico 52" en C. Clavel 52, a más de 1 km del cruce.
+    googleResponde([
+        'Av tecnológico 52' => [20.5513, -100.8225, 'ROOFTOP', 'C. Clavel 52, 38126 Celaya, Gto.'],
+        'Av tecnológico & calle Clavel' => [20.5406, -100.8205, 'GEOMETRIC_CENTER', 'Av. Tecnológico y Clavel, Valle Hermoso, Celaya, Gto.'],
+    ]);
+    iaDevuelve(['descripcion_paquete' => 'Una pintura', 'destinatario_nombre' => 'Alan', 'destinatario_telefono' => '4611234567',
+        'recogida_direccion' => 'Av tecnológico 52', 'recogida_entre_calles' => 'calle Clavel y Margarita', 'recogida_indicaciones' => 'Al lado de carnitas Uruapan']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Av tecnológico #52 entre calle clavel y margarita al lado de carnitas Uruapan']);
+
+    expect($respuesta->texto)->toContain('Encontré estas opciones')
+        ->toContain('1) C. Clavel 52, 38126 Celaya, Gto.')
+        ->toContain('2) Av. Tecnológico y Clavel, Valle Hermoso')
+        ->and($respuesta->botones)->toHaveKey(ConversacionWhatsappService::PREFIJO_OPCION.'2')
+        ->and(solicitud()->tieneRecogida())->toBeFalse()
+        ->and(solicitud()->recogida_referencias)->toBe('Entre calle Clavel y Margarita; Al lado de carnitas Uruapan');
+
+    pulsa($this->conversacion, ConversacionWhatsappService::PREFIJO_OPCION.'2');
+
+    expect(solicitud()->recogida_lat)->toBe(20.5406);
+});
+
+it('si la dirección cuadra con las calles de cruce, la toma sin preguntar', function () {
+    googleResponde([
+        'Arce 200, Arboledas' => [20.5300, -100.8100],
+        'Arce & Guanábana' => [20.5302, -100.8103],
+    ]);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', 'destinatario_telefono' => '4611234567',
+        'entrega_direccion' => 'Arce 200, Arboledas', 'entrega_entre_calles' => 'Guanábana y Mamey']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Arce 200 entre Guanábana y Mamey']);
+
+    expect(solicitud()->entrega_lat)->toBe(20.53)
+        ->and($respuesta->texto)->not->toContain('opciones');
+});
+
+it('un negocio con pista de zona se busca en Places y se guarda con su nombre (RN-129)', function () {
+    placesResponde(['soriana' => [['Soriana Tecnológico', 'Av. Tecnológico 100, Celaya, Gto.', 20.545, -100.82]]]);
+    iaDevuelve(['sentido' => 'recibir', 'descripcion_paquete' => 'Un garrafón', 'remitente_nombre' => 'Soriana', 'remitente_telefono' => '',
+        'recogida_lugar' => 'Soriana', 'recogida_zona' => 'por Tecnológico']);
+
+    clienteEscribe($this->conversacion, ['texto' => 'Tráiganme un garrafón del Soriana de Tecnológico']);
+
+    expect(solicitud()->recogida_direccion)->toBe('Soriana Tecnológico, Av. Tecnológico 100, Celaya, Gto.')
+        ->and(solicitud()->recogida_lat)->toBe(20.545);
+});
+
+it('un negocio con varias sucursales y sin pista ofrece las más cercanas a la otra dirección (RN-130)', function () {
+    placesResponde(['farmacias guadalajara' => [
+        ['Farmacias Guadalajara Norte', 'Norte 1, Celaya', 20.60, -100.80],
+        ['Farmacias Guadalajara Alameda', 'Alameda 5, Celaya', 20.531, -100.821],
+        ['Farmacias Guadalajara Sur', 'Sur 9, Celaya', 20.48, -100.80],
+        ['Farmacias Guadalajara Centro', 'Centro 3, Celaya', 20.52, -100.81],
+    ]]);
+    iaDevuelve(['sentido' => 'recibir', 'descripcion_paquete' => 'Una medicina', 'remitente_nombre' => 'Farmacias Guadalajara', 'remitente_telefono' => '',
+        'entrega_direccion' => 'Morelos 20, Alameda', 'recogida_lugar' => 'Farmacias Guadalajara']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Tráiganme una medicina de Farmacias Guadalajara a Morelos 20, Alameda']);
+
+    // 4 opciones: van en una lista de WhatsApp, la más cercana a Morelos 20 primero.
+    expect($respuesta->texto)->toContain('1) Farmacias Guadalajara Alameda')
+        ->and(count($respuesta->botones))->toBe(4)
+        ->and(solicitud()->tieneRecogida())->toBeFalse();
+});
+
+it('un negocio que cerró definitivamente lo dice y pide otro lugar (RN-131)', function () {
+    placesResponde(['refaccionaria el chino' => [['Refaccionaria El Chino', 'Juárez 4, Celaya', 20.52, -100.81, 'CLOSED_PERMANENTLY']]]);
+    iaDevuelve(['sentido' => 'recibir', 'descripcion_paquete' => 'Una refacción', 'remitente_nombre' => 'Refaccionaria El Chino', 'remitente_telefono' => '', 'recogida_lugar' => 'Refaccionaria El Chino']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Una refacción de la refaccionaria El Chino']);
+
+    expect($respuesta->texto)->toContain('Refaccionaria El Chino ya cerró definitivamente')
+        ->and(solicitud()->tieneRecogida())->toBeFalse();
+});
+
+it('una compra por encargo pasa a una persona (RN-133)', function () {
+    iaDevuelve(['intencion' => 'compra_por_encargo', 'sentido' => 'recibir']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Cómprame un pollo rostizado en Costco']);
+
+    expect($respuesta->texto)->toContain('no hacemos compras por encargo')
+        ->and($this->conversacion->fresh()->pide_persona_en)->not->toBeNull();
+});
+
+it('una reacción de la IA con usted, nombres o "ya lo anoté" no llega al cliente (RN-134 y RN-135)', function (string $reaccion) {
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', 'reaccion' => $reaccion]);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Un pastel para Alan']);
+
+    expect($respuesta->texto)->not->toContain($reaccion);
+})->with([
+    'usted' => ['Con gusto le ayudamos 😊'],
+    'nombre' => ['¡Qué bonito detalle para Alan!'],
+    'anotado' => ['Perfecto, ya lo anoté'],
+]);
+
+it('sin repartidores disponibles lo avisa desde el principio (RN-139)', function () {
+    hayMotos(false);
+    iaDevuelve(['intencion' => 'saludo_o_charla', 'sentido' => 'no_dicho']);
+
+    expect(clienteEscribe($this->conversacion, ['texto' => 'Hola'])->texto)->toContain('Ahorita no tengo motos disponibles');
+});
+
+it('el aviso del número nuevo sale una sola vez, antes del saludo, y no después de la fecha (RN-140)', function () {
+    ConfiguracionTenant::establecer(ConfiguracionTenant::AVISO_NUMERO_NUEVO, 'Si');
+    ConfiguracionTenant::establecer(ConfiguracionTenant::AVISO_NUMERO_NUEVO_HASTA, now()->addDay()->toDateString());
+    iaDevuelve(['intencion' => 'saludo_o_charla', 'sentido' => 'no_dicho']);
+
+    $primera = clienteEscribe($this->conversacion, ['texto' => 'Hola']);
+    WhatsappSolicitud::query()->update(['updated_at' => now()->subHours(3)]);
+    $segunda = clienteEscribe($this->conversacion, ['texto' => 'Hola']);
+
+    $otra = WhatsappConversacion::create(['usuario_whatsapp' => 'MX.BSUID2', 'telefono' => '5214610000000']);
+    ConfiguracionTenant::establecer(ConfiguracionTenant::AVISO_NUMERO_NUEVO_HASTA, now()->subDays(2)->toDateString());
+    $vencido = clienteEscribe($otra, ['texto' => 'Hola']);
+
+    expect($primera->previos[0])->toContain('Ahora estamos en el 461 299 7765')
+        ->and($primera->previos)->toHaveCount(2)
+        ->and($segunda->previos)->toHaveCount(1)
+        ->and($vencido->previos)->toHaveCount(1);
 });

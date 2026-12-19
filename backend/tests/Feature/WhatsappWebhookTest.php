@@ -304,6 +304,38 @@ it('guarda la ubicación compartida y el botón pulsado', function () {
         ->and($pulsado->boton)->toBe('confirmar')->and($pulsado->texto)->toBe('Confirmar');
 });
 
+it('guarda la opción elegida de un mensaje de lista como un botón (031 v1.9, RN-130)', function () {
+    $tenant = flotillaConNumero('moto-a', 'NUM-A');
+    Queue::fake();
+
+    $lista = mensajeDeMeta('NUM-A', ['id' => 'wamid.LISTA', 'type' => 'interactive', 'interactive' => [
+        'type' => 'list_reply', 'list_reply' => ['id' => 'opcion_3', 'title' => '3) Farmacias Guadalajara'],
+    ]]);
+    unset($lista['entry'][0]['changes'][0]['value']['messages'][0]['text']);
+    postFirmado($this, $lista)->assertOk();
+
+    tenancy()->initialize($tenant);
+    $elegida = WhatsappMensaje::where('wamid', 'wamid.LISTA')->sole();
+
+    expect($elegida->boton)->toBe('opcion_3')->and($elegida->texto)->toBe('3) Farmacias Guadalajara');
+});
+
+it('manda más de tres opciones como mensaje de lista de Meta', function () {
+    $tenant = flotillaConNumero('moto-a', 'NUM-A');
+    Http::fake(['*' => Http::response(['messages' => [['id' => 'wamid.LISTA']]])]);
+    tenancy()->initialize($tenant);
+    $conversacion = WhatsappConversacion::create(['usuario_whatsapp' => 'MX.1', 'telefono' => '5214611112233']);
+
+    app(WhatsappClient::class)->enviarLista(WhatsappNumero::sole(), $conversacion, 'Encontré estas opciones', [
+        'opcion_1' => '1) Norte', 'opcion_2' => '2) Sur', 'opcion_3' => '3) Centro', 'opcion_4' => '4) Alameda',
+    ]);
+
+    Http::assertSent(fn ($peticion) => $peticion['type'] === 'interactive'
+        && $peticion['interactive']['type'] === 'list'
+        && count($peticion['interactive']['action']['sections'][0]['rows']) === 4
+        && $peticion['interactive']['action']['sections'][0]['rows'][3]['id'] === 'opcion_4');
+});
+
 it('manda los botones en el formato de Meta y guarda la respuesta', function () {
     $tenant = flotillaConNumero('moto-a', 'NUM-A');
     fingirMeta();

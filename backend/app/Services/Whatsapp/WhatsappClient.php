@@ -138,6 +138,40 @@ class WhatsappClient
     }
 
     /**
+     * Un mensaje de lista (spec tenant/031 v1.9, RN-130): hasta 10 opciones, con títulos de hasta 24
+     * caracteres, detrás de un botón que las abre.
+     *
+     * @param  array<string, string>  $opciones  id => título
+     * @return string El id que Meta le asignó al mensaje.
+     *
+     * @throws RequestException si Meta rechaza el envío o no responde.
+     * @throws RuntimeException si Meta acepta el envío sin devolver un id.
+     */
+    public function enviarLista(WhatsappNumero $numero, WhatsappConversacion $conversacion, string $texto, array $opciones, string $tituloBoton = 'Ver opciones'): string
+    {
+        $opciones = array_slice($opciones, 0, 10, true);
+
+        return $this->enviar($numero, $conversacion, [
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'list',
+                'body' => ['text' => $texto],
+                'action' => [
+                    'button' => mb_substr($tituloBoton, 0, self::MAX_TITULO_BOTON),
+                    'sections' => [[
+                        'title' => 'Opciones',
+                        'rows' => array_map(
+                            fn (string $id, string $titulo) => ['id' => $id, 'title' => mb_substr($titulo, 0, 24)],
+                            array_keys($opciones),
+                            array_values($opciones),
+                        ),
+                    ]],
+                ],
+            ],
+        ]);
+    }
+
+    /**
      * Un mensaje con un botón que abre un enlace (spec tenant/043, §7). Meta admite uno solo por
      * mensaje, con hasta 20 caracteres en el botón; el enlace también va escrito en el texto, por si
      * el WhatsApp del cliente no muestra el botón.

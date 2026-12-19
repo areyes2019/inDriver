@@ -379,6 +379,11 @@ staging).
     pantalla completa.
 33. ESLint, Prettier, la revisión de tipos y las pruebas del backend pasan sin errores.
 
+## Cambios por la spec 031 versión 1.9 (2026-12-18)
+
+- La ficha del viaje (Viajes en turno y Viajes tomados) muestra, debajo de cada punto, sus **Indicaciones** y, en la recogida, quién entrega (nombre y teléfono). Abajo, las **Notas** del pedido con su hora y origen (cliente o despachador), en tiempo real por el canal `tenant.{slug}.panel`.
+- Un pedido con una nota del cliente que nadie ha visto se marca en la lista de viajes hasta que se abre su ficha.
+
 ## 13. Pendientes
 
 - Los íconos por tipo de envío de Viajes en turno (cubiertos, bolsa, documento) llegarán después

@@ -288,6 +288,17 @@ class OfertaPedidoService
     }
 
     /**
+     * spec tenant/031 v1.9, RN-139: si ahora mismo hay a quién ofrecerle un envío, con el mismo
+     * criterio base que `conductoresElegibles()`: DISPONIBLE y sin pedido activo.
+     */
+    public function hayConductoresDisponibles(): bool
+    {
+        return Conductor::where('disponibilidad', 'DISPONIBLE')
+            ->whereDoesntHave('pedidos', fn ($q) => $q->whereNotIn('estado', PedidoEstadoService::ESTADOS_FINALES))
+            ->exists();
+    }
+
+    /**
      * DISPONIBLE y sin pedido activo (RN-01, RN-06), sin contar ya una oferta pendiente para este
      * mismo pedido. Excluye a quien ya rechazó o perdió este pedido (RN-05), salvo que no quede
      * nadie más y sea el intento final: ahí sí se le vuelve a ofrecer.

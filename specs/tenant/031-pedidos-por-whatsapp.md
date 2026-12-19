@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
-| Versión | 1.8 |
-| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80); 1.7 del 2026-12-17: D30, aviso por WhatsApp a quien recibe (RN-81 a RN-89); 1.8 del 2026-12-17: D31, bandeja nueva "WhatsApp IA" con pestañas, no leídos y archivos (spec 047, RN-90 a RN-99) |
+| Versión | 1.9 |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80); 1.7 del 2026-12-17: D30, aviso por WhatsApp a quien recibe (RN-81 a RN-89); 1.8 del 2026-12-17: D31, bandeja nueva "WhatsApp IA" con pestañas, no leídos y archivos (spec 047, RN-90 a RN-99); 1.9 del 2026-12-18: D32, inicio con saludo que rota y botones Enviar/Recibir, preguntas de una en una sin lista, mensajes después de confirmar pegados al envío (RN-100 a RN-112) enlaces de Google Maps como dirección (RN-113 a RN-116) direcciones con calles de cruce y referencias (RN-117 a RN-122) indicaciones y notas que llegan al repartidor (RN-123 a RN-128) negocios por su nombre (RN-129 a RN-133) y tono: tutear siempre, reacción que no promete ni usa nombres, un aviso por mensaje (RN-134 a RN-136); pausa del bot sin dejar mensajes sin respuesta, aviso cuando no hay repartidores y aviso temporal del número nuevo de Moto Panda en moto-celaya (RN-137 a RN-140) |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -36,6 +36,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 - Avisos de estado al cliente.
 - Bandeja de conversaciones en el Panel, con respuesta básica del despachador.
 - *Versión 1.4 (D27):* códigos de promoción de envío gratis (RN-72 a RN-76; detalle en spec 044).
+- *Versión 1.9 (D32):* el cliente elige si quiere **enviar** o **recibir** algo, el bot pregunta de una en una, y lo que escribe después de confirmar se pega a su envío (RN-100 a RN-112).
 
 **No incluye:**
 
@@ -80,6 +81,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D29 | Tarifa nocturna (2026-12-15, versión 1.6): si la flotilla la tiene encendida, el bot cotiza con ella según la hora del envío y lo dice en el resumen. Un precio cotizado se respeta 5 minutos aunque cambie el horario; después, si cambió, se vuelve a cotizar. Detalle en spec tenant/045 |
 | D30 | Aviso a quien recibe (2026-12-17, versión 1.7): cuando el envío pasa a "en camino", la flotilla le escribe a quien recibe con una plantilla de utilidad de Meta: quién le manda el paquete, el repartidor y el folio, y cómo darse de baja. Vale para envíos del Panel, de WhatsApp y de la app. Solo con el interruptor de la flotilla encendido, que llega apagado. Se aparta de la spec 043 (D-07), que había elegido no escribirle a nadie que no le escribió: ahora la flotilla lo decide, sabiendo que Meta cobra cada aviso y que quien recibe no dio permiso (por eso siempre puede escribir BAJA). Se eligió "en camino" sobre "repartidor asignado" porque antes de que el repartidor traiga el paquete no hay nada que esperar |
 | D31 | Bandeja nueva (2026-12-17, versión 1.8, spec 047): la bandeja pasa a un panel "WhatsApp IA" que se abre desde el ícono de WhatsApp de la barra superior, en cualquier pantalla, con minimizar y agrandar, pestañas Activos / En espera / Cerradas y mensajes no leídos por conversación. Desde ahí se mandan imágenes y documentos (clip, pegar con Ctrl+V y arrastrar), y las imágenes que manda el cliente se ven. La pantalla "Conversaciones" se borra. Enter envía y el cursor regresa al campo, como en WhatsApp Web |
+| D32 | Inicio en dos sentidos (2026-12-18, versión 1.9). Sale del análisis del primer pedido real (moto-panda, PED-000047): el bot le volvió a pedir la lista de datos después de confirmar, le contestó "¿Qué vamos a enviar?" a un "Gracias" después de la entrega, y no tenía a dónde llevar "que me marque". Se acordó: (1) al entrar, solo un saludo amigable, con 3 versiones que rotan por visita para que no suene a máquina; (2) después, "¿Qué necesitas hoy?" con los botones **Enviar algo** y **Recibir algo**; (3) luego, de una en una, nombre, teléfono y dirección de **quien recibe** (enviar) o de **quien entrega** (recibir), y al final quién paga y si se cobra algo, como hoy. Se elimina la lista de 5 datos (frase `bienvenida`). Lo que el cliente escribe con un envío activo es para ese envío, no un pedido nuevo; un "gracias" después de confirmar o de un aviso es despedida; "llámenme" sí se promete, porque hay personas que llaman. También en 1.9: un enlace de Google Maps responde la dirección que se pregunta (en PED-000047 el cliente mandó `maps.app.goo.gl/…` de la tienda y el bot lo buscó como texto). Y una dirección con "entre calles" y "al lado de" se separa en lo que ubica y lo que orienta al repartidor; el cruce comprueba el punto (en PED-000047 "Av tecnológico #52 entre calle clavel y margarita…" quedó primero en C. Clavel 52 y luego a unos 1.2 km de la tienda del enlace). Las indicaciones de cada punto (dónde es y qué hacer ahí) y las notas después de confirmar llegan al repartidor y al Panel; en PED-000047 "a nombre de Francisco, ya pagado" no llegó a ningún lado. El cliente puede nombrar un negocio (Costco, Soriana, Farmacias Guadalajara, una refaccionaria) en lugar de la dirección; las compras por encargo quedan fuera y pasan a una persona. El bot tutea siempre; la reacción de la IA se escribe antes de que el servidor revise los datos, así que no puede decir que algo quedó anotado ni usar nombres (en PED-000047 dijo "ya la tengo" junto a "no me sale exacta" y llamó "Francisco" al cliente por el nombre de quien recibe). Ese mismo día, en la conversación de prueba del dueño, un despachador contestó "Por el momento no hay repartidores", el bot quedó en pausa 2 horas y dos mensajes del cliente se quedaron sin respuesta aun después de "Volver al bot"; y el cliente de PED-000047 escribió primero al número que ahora es de moto-celaya |
 
 ## 4. Reglas del dinero
 
@@ -216,16 +218,16 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 
 ### Conversación (etapa 6)
 
-- **RN-35.** Si el primer mensaje es solo un saludo o charla, el bot contesta el saludo con naturalidad y pregunta en qué puede ayudar; no manda la lista. Cuando el cliente dice que quiere enviar algo sin dar datos, el bot contesta con una lista corta de lo que necesita. Después pregunta lo que falta de uno en uno, en este orden: qué se envía (RN-64), nombre de quien recibe, dirección de entrega, teléfono de quien recibe, dirección de recogida, quién paga el envío, si hay que cobrar un producto y, en ese caso, cuánto. Lo que el cliente ya dijo se salta, aunque lo diga todo en un mensaje.
-- **RN-36.** El primer mensaje de la conversación saluda según la hora de operación (`app.timezone_operacion`): buenos días, buenas tardes o buenas noches. Si el cliente ya saludó, el bot le devuelve el saludo con la reacción de D23 en lugar de un saludo fijo, sin saludar dos veces.
+- **RN-35.** Si el primer mensaje es solo un saludo o charla, el bot contesta el saludo con naturalidad y pregunta en qué puede ayudar; no manda la lista. Cuando el cliente dice que quiere enviar algo sin dar datos, el bot contesta con una lista corta de lo que necesita. Después pregunta lo que falta de uno en uno, en este orden: qué se envía (RN-64), nombre de quien recibe, dirección de entrega, teléfono de quien recibe, dirección de recogida, quién paga el envío, si hay que cobrar un producto y, en ese caso, cuánto. Lo que el cliente ya dijo se salta, aunque lo diga todo en un mensaje. *(1.9: ya no hay lista corta; el inicio y el orden los dan RN-100 a RN-105.)*
+- **RN-36.** El primer mensaje de la conversación saluda según la hora de operación (`app.timezone_operacion`): buenos días, buenas tardes o buenas noches. Si el cliente ya saludó, el bot le devuelve el saludo con la reacción de D23 en lugar de un saludo fijo, sin saludar dos veces. *(1.9: el saludo de entrada sale de las 3 versiones de RN-101.)*
 - **RN-37.** Siempre se pregunta si hay que cobrar un producto. No se supone que no.
-- **RN-38.** Cada dato se anota en la hoja del pedido. Una dirección se guarda ya ubicada y no se vuelve a geocodificar mientras no cambie.
+- **RN-38.** Cada dato se anota en la hoja del pedido. Una dirección se guarda ya ubicada y no se vuelve a geocodificar mientras no cambie. *(1.9: solo se geocodifica la parte que ubica; RN-117.)*
 - **RN-39.** A quien escribe por primera vez se le registra como cliente con el teléfono de su WhatsApp, y antes del resumen se le pregunta su nombre (RN-13, RN-14).
 - **RN-40.** Si el cliente tiene direcciones guardadas, al preguntar la recogida el bot ofrece la más reciente.
-- **RN-41.** Cuando el bot pregunta una dirección, una ubicación compartida la responde. No pasa por la IA (RN-32).
+- **RN-41.** Cuando el bot pregunta una dirección, una ubicación compartida la responde. No pasa por la IA (RN-32). *(1.9: un enlace de Google Maps también la responde; RN-113.)*
 - **RN-42.** El resumen completo, con precio y botones, aparece una sola vez, al final. Empieza con qué se envía.
-- **RN-61.** La reacción de D23 es opcional y corta: a lo más 120 caracteres y una sola oración o dos. El servidor la descarta si trae cifras, el signo `$`, un enlace, o si promete tiempos, precios o disponibilidad; entonces el bot usa solo su frase fija. Nunca reemplaza una pregunta del pedido, el resumen ni los botones.
-- **RN-62.** Cuando el mensaje no trae datos (un "ok", "espérame", "¿cómo estás?"), el bot reacciona a eso y vuelve a la pregunta pendiente con otras palabras. Nunca manda dos veces seguidas el mismo texto: elige una versión que no venga en sus dos últimos mensajes, para no alternar entre dos, y si la frase tiene una sola versión, la antecede con "Sin prisa 🙂", "Aquí sigo." o "Cuando puedas.". Si el cliente se despide, no se retoma la pregunta: aplica RN-77.
+- **RN-61.** La reacción de D23 es opcional y corta: a lo más 120 caracteres y una sola oración o dos. El servidor la descarta si trae cifras, el signo `$`, un enlace, o si promete tiempos, precios o disponibilidad; entonces el bot usa solo su frase fija. Nunca reemplaza una pregunta del pedido, el resumen ni los botones. *(1.9: el filtro se amplía con RN-135.)*
+- **RN-62.** Cuando el mensaje no trae datos (un "ok", "espérame", "¿cómo estás?"), el bot reacciona a eso y vuelve a la pregunta pendiente con otras palabras. Nunca manda dos veces seguidas el mismo texto: elige una versión que no venga en sus dos últimos mensajes, para no alternar entre dos, y si la frase tiene una sola versión, la antecede con "Sin prisa 🙂", "Aquí sigo." o "Cuando puedas.". Si el cliente se despide, no se retoma la pregunta: aplica RN-77. *(1.9: toda frase fija tiene por lo menos 2 versiones y tutea; RN-134.)*
 - **RN-63.** La IA distingue la intención `saludo_o_charla` de `despedida` (RN-77) y de `otra`. Un saludo, una charla o una despedida no cuentan como "no te entendí" (RN-24). Desde spec 042 también distingue `pregunta_no_frecuente` y devuelve el `id` de la pregunta frecuente que hizo el cliente.
 - **RN-64.** Qué se envía es obligatorio (2026-12-14): el bot no muestra el resumen sin ese dato. Es la primera pregunta de RN-35 ("¿Qué vamos a enviar?") y se salta si el cliente ya lo dijo. La IA lo extrae en la misma llamada, como texto breve con las palabras del cliente; el servidor lo recorta a 150 caracteres y lo guarda en la hoja y luego en `pedidos.descripcion_paquete` (spec 006).
 - **RN-77.** Despedida (D28). La IA marca la intención `despedida` cuando el cliente cierra la plática o deja el envío para después: "cuando lo ocupe lo pido", "luego te escribo", "suerte", "bye", "gracias, es todo". Un "ok" o un "gracias" a media plática sigue siendo `saludo_o_charla` (RN-62). Ante una despedida:
@@ -233,11 +235,13 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
   - Sin pedido a medias, la hoja no se guarda. Con un pedido a medias o con el resumen en pantalla, la hoja se conserva: si el cliente vuelve antes de 2 horas sigue donde iba, y si no, se descarta sola (RN-45).
   - Si el mensaje trae datos, se anotan y el bot contesta sin pregunta. Si con ellos la hoja queda completa, manda el resumen. Los avisos de un dato (dirección no encontrada, fuera de cobertura) sí se mandan.
   - Si trae una pregunta frecuente, se contesta sin la pregunta de cierre (spec 042, RN-04).
+  - *Versión 1.9:* también es despedida un "gracias", "ok" o 👍 que llega después de confirmar o de un aviso del envío (RN-109).
 - **RN-43.** "Corregir" pregunta qué se cambia; el cliente lo escribe con sus palabras y la IA actualiza la hoja. "Cancelar" descarta la hoja, y el siguiente mensaje empieza de cero.
 - **RN-44.** Al confirmar se crea el pedido "lo antes posible" con `CreacionPedidoService`, y el bot contesta con el folio. Con la flotilla en TEST, el bot avisa que el servicio no está disponible y no lo crea (D3).
   - *Versión 1.3 (D26):* si la hoja trae hora, el pedido se crea programado (RN-68) y la respuesta con el folio dice para cuándo quedó.
 - **RN-45.** Una hoja sin actividad durante 2 horas se descarta.
 - **RN-46.** Después de crear el pedido, el bot no avisa los cambios de estado. Eso es la etapa 7.
+  - *Versión 1.9:* lo que el cliente escribe después de confirmar lo atienden RN-107 a RN-110.
 
 ### Programados (versión 1.3, D26)
 
@@ -300,7 +304,7 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 - **RN-55.** La lista se ordena por el último mensaje y se actualiza sola (D22). Las conversaciones donde el cliente pidió una persona aparecen marcadas, y tanto el menú como la pestaña de WhatsApp muestran cuántas esperan. *(1.8: lo muestran el ícono de WhatsApp de la barra superior y el encabezado del panel.)*
 - **RN-56.** Al abrir una conversación se ve todo el historial: textos, ubicaciones como enlace al mapa, botones pulsados y avisos, con el folio del pedido si lo tiene. Un texto de más de 90 días aparece como "(texto borrado)".
 - **RN-57.** Desde la bandeja se contesta con texto *(1.8: y con archivos, RN-95)*, solo dentro de las 24 horas. Fuera de la ventana, el campo se bloquea y explica por qué.
-- **RN-58.** Cuando una persona contesta, el bot se pausa 2 horas en esa conversación. "Devolver al bot" lo reactiva antes. *(Nota del 2026-12-18: en la bandeja "WhatsApp IA" el botón se llama "Volver al bot" y está a la vista justo debajo del encabezado de la conversación mientras el bot está en pausa; spec 047, D-43.)*
+- **RN-58.** Cuando una persona contesta, el bot se pausa 2 horas en esa conversación. "Devolver al bot" lo reactiva antes. *(Nota del 2026-12-18: en la bandeja "WhatsApp IA" el botón se llama "Volver al bot" y está a la vista justo debajo del encabezado de la conversación mientras el bot está en pausa; spec 047, D-43.)* *(1.9: RN-137 y RN-138.)*
 - **RN-59.** "Quiero hablar con alguien" marca la conversación, pausa el bot y deja el teléfono de la flotilla, por si nadie ve la bandeja.
 - **RN-60.** No hay sonido ni notificaciones push; solo el contador del menú y de la pestaña de WhatsApp. *(1.8: el del ícono de la barra superior y el del panel.)*
 
@@ -344,6 +348,80 @@ Sigue valiendo todo lo de la etapa 7b: la pausa de 2 horas al contestar, "Devolv
 - **RN-78.** `cotizar()` pasa a `CotizacionPedidoService` el momento del envío: ahora para "lo antes posible" y `fecha_servicio` + `hora_desde` para un programado. Guarda en la hoja `importe_envio`, `cotizado_en` y `tarifa_nocturna`. Cuando se borra el importe (cambia una dirección o la hora), se borran también los otros dos (spec 045, RN-01 a RN-03).
 - **RN-79.** Si la cotización es nocturna, el resumen agrega la línea "Incluye tarifa nocturna" junto al precio, también con promoción de envío gratis. La frase va en `FrasesBot` (spec 045, RN-15).
 - **RN-80.** `confirmar()`, antes de crear el pedido: si pasaron más de 5 minutos desde `cotizado_en` y el horario (día o noche) que toca ahora es distinto a `tarifa_nocturna`, vuelve a cotizar, no crea el pedido y regresa al resumen con el precio nuevo para que el cliente confirme otra vez. Con 5 minutos o menos, se respeta el precio aunque ya sea otro horario (spec 045, RN-12 y RN-13). El pedido se crea con `tarifa_nocturna` de la hoja.
+
+### Inicio en dos sentidos y después de confirmar (versión 1.9, D32)
+
+**Inicio**
+
+- **RN-100.** Una **visita** empieza cuando el cliente escribe y no tiene hoja abierta (RN-45) ni envío activo (RN-107). La conversación lleva la cuenta de visitas en `whatsapp_conversaciones.visitas`.
+- **RN-101.** El primer mensaje de una visita es solo un saludo amigable y familiar, sin preguntas de datos y sin lista. Hay 3 versiones en `FrasesBot` (`saludo_visita`) y se usan en orden por visita: 1.ª, 2.ª, 3.ª y vuelve a empezar, para que dos visitas seguidas nunca repitan saludo. No es al azar, porque al azar podría repetirse. Lleva el saludo de la hora (RN-36) y, si el cliente ya está registrado, su nombre. La reacción de D23 puede acompañarlo, con los límites de RN-61.
+- **RN-102.** Enseguida, en un segundo mensaje, el bot pregunta "¿Qué necesitas hoy?" con dos botones: **📦 Enviar algo** y **🛵 Recibir algo** (máximo 20 caracteres por botón, sección 7). Escribir "enviar", "mandar", "recibir", "que me traigan" o algo igual vale como tocar el botón.
+- **RN-103.** Si el primer mensaje ya deja claro el sentido ("quiero que recojan una pintura en…", "mando un pastel a Juan"), la IA lo marca y el bot no muestra los botones. Si no está claro, los muestra. Los datos de ese primer mensaje se anotan igual.
+- **RN-104.** El sentido se guarda en `whatsapp_solicitudes.sentido` (`ENVIAR` o `RECIBIR`). Sin sentido, el bot no hace preguntas de datos. La IA recibe el sentido en su llamada (RN-22 sigue: una sola llamada) para no confundir de quién es cada nombre, teléfono y dirección.
+
+**Preguntas de una en una**
+
+- **RN-105.** Reemplaza el orden de RN-35. Una pregunta por mensaje; lo que el cliente ya dijo se salta.
+  - **Enviar:** qué se envía (RN-64) → nombre de quien recibe → su teléfono → su dirección (entrega) → dónde se recoge (con la dirección guardada, RN-40) → quién paga → si se cobra algo además del envío (RN-37) y cuánto → nombre del cliente si es nuevo (RN-39) → resumen.
+  - **Recibir:** qué le traemos → nombre de quien entrega (persona o negocio) → su teléfono → su dirección (recogida) → a dónde se lo llevamos (con la dirección guardada) → "¿Algo que deba saber el repartidor al recoger? (a nombre de quién está, si ya está pagado)" (RN-124; se salta si ya lo dijo) → quién paga → si se cobra algo además del envío y cuánto → nombre del cliente si es nuevo → resumen.
+  - En Recibir, quien recibe es el cliente: su nombre y el teléfono de su WhatsApp van como destinatario sin preguntarlos. Si el cliente no sabe el teléfono de quien entrega, lo dice y el bot sigue sin él (confirmado por el dueño el 2026-12-18).
+  - Quien entrega se guarda en la hoja (`contacto_recogida_nombre`, `contacto_recogida_telefono`) y pasa a los campos del mismo nombre del pedido.
+- **RN-106.** El resumen dice el sentido con sus palabras. Enviar: "👤 Recibe: nombre, teléfono". Recibir: "👤 Entrega: nombre, teléfono" y "📍 Te lo llevamos a: …". Lo demás no cambia (RN-42, RN-74, RN-79).
+
+**Después de confirmar**
+
+- **RN-107.** **Envío activo:** un pedido de la conversación que no está entregado, cancelado ni devuelto, o que se entregó hace menos de 2 horas. Mientras exista, un mensaje del cliente no abre una hoja nueva.
+- **RN-108.** Con envío activo, un texto que no es un envío nuevo ("que me marque", "es el portón negro", "¿ya viene?") es para ese envío: se guarda como nota del pedido (`pedido_notas`, RN-126), la conversación se marca en la bandeja (RN-91) y, si el envío tiene repartidor, le llega en la app con aviso (RN-127). El bot contesta con frase fija que ya se le pasó al repartidor del folio ("Listo, se lo paso al repartidor de tu envío PED-000047"). "¿Dónde va mi envío?" sigue con su respuesta (spec 043).
+- **RN-109.** Un "gracias", "ok" o 👍 después de confirmar o de un aviso del envío es despedida (RN-77): respuesta corta, sin pregunta.
+- **RN-110.** Si el cliente pide otro envío con uno activo, el bot pregunta: "¿Es un envío nuevo o es sobre tu envío PED-…?" con dos botones. "Nuevo" abre una hoja (RN-102) y "Es sobre el envío" aplica RN-108.
+- **RN-111.** **"Llámenme".** La IA distingue la intención `pide_llamada` ("márcame", "que me llame", "llámenme"). El bot contesta que sí le llamamos ("Claro, en un momento te llamamos 📞"), porque hay personas que llaman. La conversación queda marcada en la bandeja con "Pide llamada" y, con envío activo, la petición va también como nota del pedido (RN-108). No pausa el bot. *(Al programarlo, 2026-12-18: la marca se quita cuando una persona contesta desde la bandeja o toca "Volver al bot".)*
+- **RN-112.** Ninguna otra respuesta del bot promete una acción que nadie va a hacer. Lo que se promete debe quedar en la bandeja o en el pedido.
+
+**Enlaces de Google Maps**
+
+- **RN-113.** Un enlace de Google Maps en el mensaje (`maps.app.goo.gl/…`, `goo.gl/maps/…`, `google.com/maps/place/…`, `google.com/maps?q=lat,lng`, `maps.google.com/…`) responde la dirección que el bot está preguntando, como una ubicación compartida (RN-41). Si el texto que lo acompaña dice para qué punto es ("aquí lo recogen"), manda el texto. El servidor lo resuelve antes de la IA y el enlace se quita del texto que va a la IA.
+- **RN-114.** Para resolverlo, el servidor sigue las redirecciones del enlace corto sin usar la API de Google, solo hacia dominios de Google Maps, con a lo más 3 saltos y 5 segundos. Del enlace final toma el punto en este orden: (1) el pin del lugar `!3d…!4d…`; (2) las coordenadas de `q=` o `ll=`; (3) el nombre del lugar de `/maps/place/…`, geocodificado (RN-38) con sesgo a las coordenadas del enlace; (4) las coordenadas de la vista `@lat,lng`.
+- **RN-115.** La hoja guarda el nombre del lugar junto con su dirección ("Sayer Recubrimientos, Valle Hermoso, Celaya") y el bot lo dice al anotarlo para que el cliente lo revise. Siguen aplicando cobertura y cotización como con cualquier dirección.
+- **RN-116.** Si el enlace no abre, es de otro dominio o no trae un punto, el bot no pide "calle, número y colonia": explica cómo compartir la ubicación desde WhatsApp (📎 → Ubicación) o escribir la dirección. Waze y Apple Maps quedan fuera de esta versión.
+
+**Calles de cruce y referencias**
+
+- **RN-117.** La IA devuelve cada dirección en partes, en la misma llamada: `direccion` (calle, número, colonia y ciudad si las dijo), `entre_calles`, `referencias` (al lado de, frente a, color del portón…) y `lugar` (nombre de un negocio, si lo nombró). Solo `direccion` se geocodifica.
+- **RN-118.** Si hay calles de cruce, el servidor geocodifica también el cruce ("Calle X & Calle Y" con la ciudad). Si el punto de la dirección queda a más de 400 metros del cruce, la dirección se toma como dudosa.
+- **RN-119.** Con `lugar`, o con una dirección dudosa o imprecisa, el servidor busca en Google Places con sesgo a la zona de cobertura (y al cruce, si lo hay). Places solo se usa en estos casos, porque cada búsqueda cuesta. Decide así: la dirección si cuadra con el cruce; si no, el lugar si cuadra con el cruce; si no cuadra nada, pregunta (RN-120). *(Ampliada por RN-129: si el cliente nombra un negocio, Places se usa siempre.)*
+- **RN-120.** Cuando no cuadra, el bot pregunta con las opciones concretas que encontró y su colonia ("Encontré Av. Tecnológico 52 en Ciudad Industrial, pero Clavel y Margarita quedan en Valle Hermoso. ¿Cuál es?"), con botones si son dos o tres. Nunca vuelve a pedir solo "calle, número y colonia". La respuesta se toma como la del cliente y no se vuelve a revisar.
+- **RN-121.** Las calles de cruce y las referencias se guardan en la hoja (`entrega_referencias`, `recogida_referencias`) y pasan al pedido como indicaciones del punto (RN-123).
+- **RN-122.** El resumen muestra cada punto con su colonia y trae el enlace "Ver en el mapa" con la recogida y la entrega (`https://www.google.com/maps/dir/?api=1&origin=lat,lng&destination=lat,lng`, sin costo de API). Lo arma el servidor; RN-61 sigue prohibiendo enlaces en la reacción de la IA.
+
+**Indicaciones y notas para el repartidor**
+
+- **RN-123.** Cada punto lleva sus **indicaciones** en las palabras del cliente: dónde es (calles de cruce, referencias de RN-117) y qué hacer ahí ("preguntar por el pedido a nombre de Francisco, ya está pagado", "tocar fuerte"). La IA las saca en la misma llamada. Van en `pedidos.referencias_recogida` y `pedidos.referencias_entrega`, los mismos campos de la app de clientes (spec 035), que suben de 255 a 500 caracteres; en pantalla se llaman "Indicaciones".
+- **RN-124.** En **Recibir**, antes de quién paga, el bot pregunta una vez "¿Algo que deba saber el repartidor al recoger?" (a nombre de quién está, si ya está pagado). "No" o "nada" sigue sin indicaciones. Se salta si el cliente ya lo dijo. En **Enviar** no se pregunta: se toma lo que el cliente diga.
+- **RN-125.** El resumen muestra las indicaciones de cada punto que las tenga ("📝 Al recoger: a nombre de Francisco, ya pagado; al lado de carnitas Uruapan"), para que el cliente las revise o corrija.
+- **RN-126.** Las notas después de confirmar (RN-108, RN-111) van a una tabla nueva `pedido_notas` (pedido, texto, origen `CLIENTE` o `DESPACHADOR`, fecha y hora). No se sobrescriben: se ven todas en orden.
+- **RN-127.** El repartidor ve las indicaciones, quién entrega (nombre y teléfono, con botón para llamar) y las notas en el viaje activo. Una nota nueva con el viaje asignado le llega como aviso push (FCM). En la oferta solo ve que el envío trae indicaciones, sin su texto, porque la oferta no lleva datos del cliente (spec 020).
+- **RN-128.** El despachador ve indicaciones, quién entrega y notas en la ficha del viaje (spec 047) y captura indicaciones en la ventana "Nuevo envío" (spec 006).
+
+**Negocios por su nombre**
+
+- **RN-129.** El cliente puede dar un negocio en lugar de una dirección, para recoger o para entregar ("en el Soriana de Tecnológico", "llévalo al Costco", "Refaccionaria El Chino"). La IA lo devuelve en `lugar` con la pista de zona si la dio ("por Tecnológico"), y el servidor lo busca siempre con Places Text Search, con sesgo a la zona de cobertura y a la pista. Se piden solo nombre, dirección, coordenadas, estado y horario, para que cada búsqueda cueste lo menos posible.
+- **RN-130.** **Sucursales.** Si hay varias que coinciden y el cliente no dio pista, el bot ofrece las más cercanas a la otra dirección del envío: con 2 o 3, botones; con más, mensaje de lista de WhatsApp (hasta 10). *(Al programarlo, 2026-12-18: se ofrecen como mucho las 5 más cercanas, para que la lista se lea de un vistazo.)* Con una pista que deja una sola, la toma sin preguntar. Si todavía no hay otra dirección, ofrece las más cercanas al centro de la cobertura.
+- **RN-131.** El bot dice el negocio que eligió con su colonia, y la dirección del pedido lleva el nombre del negocio ("Costco Celaya, Av. Tecnológico…") para el repartidor. Si no aparece en Google Maps, pide la dirección o un enlace de Maps (RN-113), sin repetir solo "calle, número y colonia".
+- **RN-132.** Si Places dice que el negocio cerró definitivamente, el bot lo dice y pide otro. Si está cerrado ahora, lo avisa con la hora a la que abre ("Ojo, ese Costco abre mañana a las 9:00") y deja seguir o programar (RN-65).
+- **RN-133.** **Compras por encargo fuera de esta versión** (decisión del 2026-12-18). Si el cliente pide que el repartidor **compre** algo ("quiero un pollo rostizado del Costco", "cómprame una refacción"), la IA marca la intención `compra_por_encargo` y el bot lo pasa a una persona como RN-59, con frase fija que explica que alguien le confirma si se puede. Recoger algo ya pagado o apartado sí sigue el flujo normal.
+
+**Tono**
+
+- **RN-134.** El bot **tutea siempre** (decisión del dueño, 2026-12-18): "te ayudo", nunca "le ayudamos". Vale para las frases fijas de `FrasesBot`, que tienen por lo menos 2 versiones cada una, y para la reacción de la IA.
+- **RN-135.** La reacción de D23 es solo un acuse corto y cálido. Las instrucciones de la IA y el filtro del servidor (además de RN-61) la descartan si: usa "usted" o sus formas; trae un nombre propio (al cliente solo lo nombra el servidor, con el nombre de su registro); dice que un dato ya quedó ("ya la tengo", "ya lo anoté", "listo, quedó"); comenta sobre terceros; el mensaje lleva un aviso de dato no encontrado o dudoso; o repite palabras clave de la frase fija que le sigue ("con gusto", "perfecto"). Descartada, sale solo la frase fija.
+- **RN-136.** **Un aviso por mensaje.** Si fallan dos datos a la vez (por ejemplo, las dos direcciones), el bot manda solo el aviso del primero según el orden de RN-105; el otro sale en el turno siguiente. Nunca van un aviso y una pregunta de otro dato en el mismo mensaje.
+
+**Pausa, disponibilidad y número nuevo**
+
+- **RN-137.** "Volver al bot" contesta enseguida los mensajes del cliente que llegaron durante la pausa y que ninguna persona respondió, como si acabaran de llegar (una sola respuesta para todos). Si la persona ya había contestado después del último mensaje del cliente, no manda nada.
+- **RN-138.** Durante la pausa, cada mensaje del cliente programa una revisión a los 10 minutos (job retrasado en la cola `whatsapp`). Si para entonces ninguna persona contestó después de ese mensaje, la pausa termina, el bot contesta como en RN-137 y la conversación sigue marcada en la bandeja para que la vean. Si una persona contesta antes, la revisión no hace nada.
+- **RN-139.** **Sin repartidores.** Al empezar una visita (RN-100) y antes del resumen, el bot revisa si hay repartidores disponibles con los mismos criterios con que se ofertan los envíos (en línea, con saldo o comisión válida y sin viaje activo; spec 019 y 020). *(Al programarlo, 2026-12-18: se usa el mismo criterio base que la oferta, `DISPONIBLE` y sin viaje activo.)* Si no hay ninguno, lo dice desde el inicio con frase fija ("Ahorita no tengo motos disponibles 😕. Puedo dejar tu envío programado para más tarde, o tomarlo y salir en cuanto se libere una") y el cliente decide; con "programar" sigue RN-65. Si para el resumen ya no hay, lo avisa antes de confirmar. Los envíos que se toman igual siguen el flujo de siempre (cola y asignación manual).
+- **RN-140.** **Aviso temporal de número nuevo** (por el intercambio de números del 2026-12-18). En moto-celaya, a quien escribe por primera vez el bot le manda antes del saludo: "¿Buscabas a Moto Panda? Ahora estamos en el 461 299 7765 👉 motopanda.mx/whatsapp", y luego sigue la conversación normal de moto-celaya. Se configura por flotilla (interruptor, texto y fecha de fin, propuesta 2027-01-31) y solo sale una vez por teléfono. *(Decisión del dueño del 2026-12-18, al cerrar el lote: el aviso se enciende en **moto-panda**. Como el texto es configurable por flotilla, se ajusta al encenderlo para que tenga sentido en ese número.)*
 
 ## 7. Datos de Meta verificados
 
@@ -453,7 +531,7 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 10. Dos confirmaciones crean un solo pedido, y el pedido sigue el mismo despacho que uno del Panel.
 11. Un fallo de la IA o de Meta no deja la conversación sin respuesta ni retrasa las ofertas a conductores.
 12. A los 90 días, el texto de un mensaje queda borrado y su pedido sigue intacto.
-13. Un "hola, ¿cómo estás?" recibe un saludo de vuelta y la pregunta de en qué se le ayuda, no la lista de datos.
+13. Un "hola, ¿cómo estás?" recibe un saludo de vuelta y la pregunta de en qué se le ayuda, no la lista de datos. *(1.9: saludo de RN-101 y luego los botones de RN-102.)*
 14. Tres mensajes seguidos sin datos ("ok", "espérame", "ya") reciben tres respuestas distintas, y ninguna repite textual la anterior.
 15. Una reacción de la IA con un precio, una cifra o una promesa no llega al cliente: sale solo la frase fija.
 16. "Quiero mandar un pastel a Juan" no vuelve a preguntar qué se envía; un pedido sin ese dato nunca llega al resumen, y el pedido creado lo trae en `descripcion_paquete`.
@@ -475,6 +553,44 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 32. *(1.8)* Una imagen pegada con Ctrl+V, elegida con el clip o arrastrada llega al cliente con su pie; un archivo de más del tope se avisa sin perder el texto.
 33. *(1.8)* Una imagen que manda el cliente se ve en el chat; su URL no abre sin sesión de la flotilla.
 34. *(1.8)* A los 90 días el archivo se borra y el mensaje dice "(archivo borrado)".
+
+35. *(1.9)* Tres visitas seguidas reciben tres saludos distintos; la cuarta repite el primero. Ningún mensaje del bot trae la lista de 5 datos.
+36. *(1.9)* Después del saludo llegan los botones Enviar algo / Recibir algo; escribir "recibir" funciona igual que el botón.
+37. *(1.9)* Con "Enviar", el bot pide de uno en uno nombre, teléfono y dirección de quien recibe; con "Recibir", los de quien entrega, y el pedido creado tiene al cliente como destinatario y a quien entrega en `contacto_recogida_nombre` y `contacto_recogida_telefono`.
+38. *(1.9)* Quién paga y si se cobra algo se siguen preguntando en los dos sentidos.
+39. *(1.9)* "Que me marque si tiene duda" después de confirmar no abre una hoja nueva: queda en las observaciones del pedido, marcado en la bandeja, y el bot contesta con el folio.
+40. *(1.9)* "Gracias" después del aviso de entregado recibe una despedida corta, sin "¿Qué vamos a enviar?".
+41. *(1.9)* "Llámenme" recibe "te llamamos" y la conversación aparece marcada como "Pide llamada" en la bandeja, sin pausar el bot.
+42. *(1.9)* "Quiero otro envío" con uno activo pregunta si es nuevo o sobre el folio activo.
+
+43. *(1.9)* El enlace `maps.app.goo.gl` de PED-000047, mandado cuando se pregunta la recogida, la anota como Sayer Recubrimientos, Valle Hermoso, y el bot lo dice con el nombre del lugar.
+44. *(1.9)* Un enlace con pin, uno con `?q=lat,lng` y uno solo con nombre del lugar dan el punto correcto; las pruebas no llaman a Google de verdad.
+45. *(1.9)* Un enlace roto o de un dominio que no es de Google Maps no se sigue, y el bot explica cómo compartir la ubicación.
+
+46. *(1.9)* "Av tecnológico #52 entre calle clavel y margarita al lado de carnitas Uruapan" no queda en C. Clavel 52: queda en un punto que cuadra con el cruce o el bot pregunta con las opciones, y "entre Clavel y Margarita, al lado de carnitas Uruapan" llega al pedido como referencia.
+47. *(1.9)* "calle arce #200 entre Guanabana y mamey de la colonia del bosque" queda en Arce 200, Fraccionamiento del Bosque, sin preguntar.
+48. *(1.9)* Una dirección sin calles de cruce ni negocio no hace consultas extra a Google.
+49. *(1.9)* El resumen trae la colonia de cada punto y un enlace "Ver en el mapa" que abre la ruta de recogida a entrega.
+
+50. *(1.9)* Con la conversación de PED-000047, el pedido creado trae en la recogida "a nombre de Francisco, ya pagado" y "al lado de carnitas Uruapan", y el resumen las muestra.
+51. *(1.9)* En Recibir, el bot pregunta una vez qué debe saber el repartidor al recoger; si el cliente ya lo dijo, no pregunta.
+52. *(1.9)* "Es el portón negro" después de confirmar queda en `pedido_notas` con su hora, el repartidor asignado recibe aviso y lo ve en el viaje activo, y el despachador lo ve en la ficha.
+53. *(1.9)* La oferta al repartidor no trae el texto de las indicaciones ni el teléfono de quien entrega.
+
+54. *(1.9)* "Recoger en el Soriana de Tecnológico" queda en esa sucursal sin preguntar; "recoger en Farmacias Guadalajara" sin pista muestra las sucursales más cercanas a la entrega para elegir.
+55. *(1.9)* Un negocio que no está en Google Maps hace que el bot pida la dirección o un enlace de Maps.
+56. *(1.9)* Un negocio cerrado ahora se avisa con su hora de apertura; uno cerrado definitivamente no se acepta.
+57. *(1.9)* "Quiero un pollo rostizado del Costco" no llega al resumen: la conversación pasa a una persona y queda en "En espera".
+
+58. *(1.9)* Ningún mensaje del bot dice "usted", "le ayudamos" ni repite "con gusto" dos veces.
+59. *(1.9)* Un mensaje con una dirección no encontrada nunca trae "ya la tengo" ni otra frase de dato anotado.
+60. *(1.9)* La reacción nunca llama al cliente por un nombre; "¡Perfecto, gracias Francisco!" no vuelve a salir cuando Francisco es quien recibe.
+61. *(1.9)* Con las dos direcciones sin encontrar, el bot pregunta solo por la primera.
+
+62. *(1.9)* Con mensajes del cliente sin contestar durante la pausa, "Volver al bot" los contesta enseguida; si una persona ya los contestó, no manda nada.
+63. *(1.9)* Un mensaje durante la pausa sin respuesta de una persona en 10 minutos hace que el bot retome y conteste; si una persona contesta a los 5 minutos, el bot sigue en pausa.
+64. *(1.9)* Sin repartidores disponibles, el primer paso del bot lo dice y ofrece programar o tomarlo igual; con repartidores no dice nada.
+65. *(1.9)* Un teléfono nuevo que escribe a moto-celaya recibe una vez el aviso del número de Moto Panda; después de la fecha de fin, o con el interruptor apagado, no sale.
 
 ## 11. Pendientes del usuario
 

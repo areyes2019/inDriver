@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['usuario_whatsapp', 'telefono', 'nombre_perfil', 'id_cliente', 'ultimo_mensaje_en', 'pide_persona_en', 'bot_pausado_hasta'])]
+#[Fillable(['usuario_whatsapp', 'telefono', 'nombre_perfil', 'id_cliente', 'ultimo_mensaje_en', 'pide_persona_en', 'bot_pausado_hasta', 'visitas', 'aviso_numero_en', 'pide_llamada_en'])]
 #[ObservedBy([WhatsappBandejaObserver::class])]
 class WhatsappConversacion extends Model
 {
@@ -30,6 +30,9 @@ class WhatsappConversacion extends Model
             'ultimo_mensaje_en' => 'datetime',
             'pide_persona_en' => 'datetime',
             'bot_pausado_hasta' => 'datetime',
+            'aviso_numero_en' => 'datetime',
+            'pide_llamada_en' => 'datetime',
+            'visitas' => 'integer',
             'id_ultimo_mensaje_leido' => 'integer',
         ];
     }
