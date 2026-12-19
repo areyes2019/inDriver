@@ -131,6 +131,20 @@ Por la spec 047 versión 1.1, sección 14.
 2. Un repartidor con la 1.7.1 ve "Despacho: …" en sus notas.
 3. Un texto de más de 300 caracteres, o una respuesta en un envío que no es suyo, se rechaza.
 
+# Versión 2026-12-19: franja "Responder" mientras navega
+
+Con la 1.7.2, al navegar con el mapa de fondo, el panel de abajo queda cerrado y solo muestra su cabeza; la conversación con despacho vive en el cuerpo, así que el repartidor veía el aviso pero no dónde contestar (prueba del dueño del 2026-12-19). Decisión del dueño: una franja en la cabeza del panel con botón **Responder**. Solo cambia la app (1.7.3, versionCode 14); servidor y Panel no cambian.
+
+- **RN-MD-14.** Hay mensaje de despacho sin contestar cuando la última nota de despacho o del repartidor en el viaje activo es de origen `DESPACHADOR`. Mientras lo haya y la conversación no esté a la vista (panel cerrado), la cabeza del panel muestra la franja "💬 Despacho: {texto}" con el último mensaje en hasta dos líneas (cortado con "…"); si hay más de uno seguido sin contestar, "💬 Despacho ({n}): {texto}". Se calcula con las notas del viaje, así que también aparece al abrir la app si el mensaje llegó con la app cerrada.
+- **RN-MD-15.** **Responder** abre el panel y lo deja en la conversación con despacho. No abre el teclado: el repartidor elige una respuesta de un toque o toca la caja para escribir.
+- **RN-MD-16.** La franja se quita al contestar (respuesta de un toque o texto) o con su ✕; tras la ✕ vuelve si llega otro mensaje de despacho o al reabrir la app si sigue sin contestar. Al aparecer o quitarse, la app vuelve a medir la cabeza del panel para que el mapa (ruta y controles de Google) no quede tapado (D-35).
+
+## Criterios de aceptación (versión 2026-12-19)
+
+1. Navegando con el mapa de fondo y el panel cerrado, llega un mensaje de despacho: aparece la franja en la cabeza; al tocar **Responder** el panel sube a la conversación, el repartidor toca "Voy para allá" y la franja desaparece.
+2. Con la franja visible, la ✕ la quita; un segundo mensaje de despacho la vuelve a mostrar con "(2)" si el primero seguía sin contestar.
+3. Con el panel abierto y la conversación a la vista no aparece la franja.
+
 # Cambios por la spec 031 versión 1.9 (2026-12-18)
 
 - La oferta (`NEW_DELIVERY_AVAILABLE` y su push) agrega solo `trae_indicaciones` (sí o no). No lleva el texto de las indicaciones ni el teléfono de quien entrega, para respetar que la oferta no trae datos del cliente.

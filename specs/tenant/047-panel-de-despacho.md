@@ -411,6 +411,10 @@ El despachador le escribe al repartidor de un envío desde la ficha del viaje, y
 3. La respuesta "Voy para allá" del repartidor aparece en la ficha en tiempo real como "Repartidor" y marca el viaje en la lista.
 4. El cliente no recibe nada por WhatsApp.
 
+### Versión 2026-12-19: franja "Responder" en la app
+
+En la prueba del dueño, el repartidor navegando solo veía el aviso: la conversación quedaba en el panel cerrado. La app 1.7.3 suma una franja con botón **Responder** en la parte siempre visible del panel (spec 020, versión 2026-12-19, RN-MD-14 a RN-MD-16). El Panel de despacho no cambia.
+
 ## Cambios por la spec 031 versión 1.10 (2026-12-19)
 
 - Un audio del cliente se ve en la bandeja con un reproductor y debajo "Dijo: …" con el texto que sacó Gemini. Mientras baja dice "Descargando audio…". Si no se pasó a texto explica por qué: "Dura más de 2 minutos", "No se escuchó a nadie hablar" o "No se pudo pasar a texto" (spec 031, RN-147).
