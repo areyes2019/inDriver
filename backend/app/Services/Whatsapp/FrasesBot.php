@@ -71,12 +71,13 @@ class FrasesBot
             '¿Qué te traemos?',
             'Cuéntame, ¿qué te vamos a traer?',
         ],
+        // spec tenant/031 v1.11, RN-155.
         'remitente_nombre' => [
-            '¿Quién te lo entrega? Puede ser una persona o un negocio.',
+            '¿Quién te lo manda? Puede ser una persona o un negocio.',
             '¿Con quién pasamos por él? Dime el nombre de la persona o del negocio.',
         ],
         'remitente_telefono' => [
-            '¿Tienes el teléfono de {nombre}? Si no lo sabes, dime "no sé".',
+            '¿Tienes el número de {nombre}? Si no, no pasa nada.',
             '¿Me pasas el teléfono de {nombre}, por si el repartidor necesita llamarle? Si no lo tienes, no pasa nada.',
         ],
         'recogida_recibir' => [
@@ -112,14 +113,15 @@ class FrasesBot
             'Si {nombre} paga el envío no podemos cobrarte el producto por aquí. ¿Mejor pagas tú el envío junto con el producto?',
         ],
 
+        // spec tenant/031 v1.11, RN-151 y RN-155: primero quien recibe; sin "a nombre de quién".
         'destinatario_nombre' => [
-            '¿Cómo se llama la persona que recibe el paquete?',
-            '¿A nombre de quién va el paquete?',
-            '¿Quién lo va a recibir?',
+            '¿Quién va a recibir tu paquete?',
+            '¿Para quién es el paquete?',
+            '¿Cómo se llama la persona que lo recibe?',
         ],
         'entrega' => [
-            '¿En qué calle y número vive {nombre}, y en qué colonia?',
-            '¿A qué dirección se lo llevamos a {nombre}? Calle, número y colonia, porfa.',
+            '¿Y a dónde se lo llevamos a {nombre}? Calle, número y colonia.',
+            '¿Dónde vive {nombre}? Dime calle, número y colonia.',
             '¿Y la dirección de {nombre}? Con calle, número y colonia.',
         ],
         'entrega_sin_nombre' => [
@@ -127,8 +129,33 @@ class FrasesBot
             '¿En qué calle, número y colonia lo entregamos?',
         ],
         'destinatario_telefono' => [
+            '¿Me pasas el número de {nombre}? Así el repartidor le avisa cuando llegue.',
             '¿A qué número le marcamos a {nombre} si hace falta?',
-            '¿Me pasas el teléfono de {nombre}, por si el repartidor necesita llamarle?',
+        ],
+        // RN-153: al enviar, quién le da el paquete al repartidor.
+        'quien_entrega' => [
+            '¿Tú le das el paquete al repartidor o alguien más?',
+            '¿El paquete lo entregas tú o alguien más?',
+        ],
+        'entregador_nombre' => [
+            '¿Cómo se llama quien lo va a entregar?',
+            '¿Quién le da el paquete al repartidor?',
+        ],
+        'entregador_telefono' => [
+            '¿Tienes el número de {nombre}? Si no lo sabes, dime "no sé".',
+        ],
+        'recogida_otra' => [
+            '¿Dónde pasamos con {nombre}? Calle, número y colonia.',
+        ],
+        // RN-154: una vez por hoja, antes de la primera pregunta sobre el cliente.
+        'paso_al_cliente' => [
+            'Ahora vamos contigo 🙂',
+            'Ya casi, solo me faltan tus datos.',
+            'Listo con {nombre}; ahora tú.',
+        ],
+        // RN-156: el teléfono del cliente sale de su WhatsApp y no se pregunta.
+        'telefono_del_cliente' => [
+            '📞 El repartidor te marca a este número de WhatsApp.',
         ],
         'telefono_invalido' => [
             'Ese teléfono no me sale completo. ¿Me lo pasas a 10 dígitos?',
@@ -196,8 +223,8 @@ class FrasesBot
             'Cuando tú pagas el envío no podemos cobrarle un producto a quien recibe por aquí. ¿Mejor que {nombre} pague el envío junto con el producto?',
         ],
         'cliente_nombre' => [
-            'Ya casi. ¿Cómo te llamas, para anotarte?',
-            'Una última cosa: ¿a nombre de quién anoto el pedido?',
+            '¿Cómo te llamas?',
+            '¿Y tú cómo te llamas, para anotarte?',
         ],
         'cliente_telefono' => [
             '¿Me pasas tu teléfono a 10 dígitos, para anotarte?',

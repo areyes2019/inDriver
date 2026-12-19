@@ -24,6 +24,7 @@ use App\Services\Whatsapp\ConversacionWhatsappService;
 use App\Services\Whatsapp\ExtraccionFallida;
 use App\Services\Whatsapp\ExtraccionPedido;
 use App\Services\Whatsapp\ExtractorPedidoIA;
+use App\Services\Whatsapp\FrasesBot;
 use App\Services\Whatsapp\PreguntasFrecuentes;
 use App\Services\Whatsapp\RespuestaBot;
 use App\Support\HoraOperacion;
@@ -102,6 +103,8 @@ function iaDevuelve(array ...$mensajes): void
         'hay_cobro_producto' => 'no_dicho',
         'acepta_direccion_ofrecida' => 'no_dicho',
         'importe_producto' => 0,
+        // spec 031 v1.11, RN-153: salvo que la prueba diga otra cosa, el cliente entrega él mismo.
+        'entrega_el_cliente' => 'si',
     ], $datos)), $mensajes);
 
     test()->mock(ExtractorPedidoIA::class)->shouldReceive('extraer')->andReturn(...$extracciones);
@@ -295,9 +298,10 @@ it('pregunta lo que falta de uno en uno y en orden, con el nombre de quien recib
     $primera = clienteEscribe($this->conversacion, ['texto' => 'Le mando algo a Alan']);
     $segunda = clienteEscribe($this->conversacion, ['texto' => 'Morelos 20, Alameda']);
 
-    // RN-105: en Enviar, primero el teléfono de quien recibe y luego su dirección.
-    expect($primera->texto)->toContain('Muy bien.')->toContain('¿A qué número le marcamos a Alan si hace falta?')
+    // spec 031 v1.11, RN-151: en Enviar, primero la dirección de quien recibe y luego su teléfono.
+    expect($primera->texto)->toContain('Muy bien.')->toContain('¿Y a dónde se lo llevamos a Alan? Calle, número y colonia.')
         ->and($segunda->texto)->not->toContain('¡Hola!')
+        ->toContain('¿Me pasas el número de Alan? Así el repartidor le avisa cuando llegue.')
         ->and(solicitud()->entrega_direccion)->toBe('Morelos 20, Alameda, Gto.')
         ->and(solicitud()->paso)->toBe('destinatario_telefono');
 });
@@ -424,7 +428,7 @@ it('no adivina una dirección imprecisa y la vuelve a pedir', function () {
 
     // RN-136: un solo aviso por mensaje, sin la pregunta del paso que sigue.
     expect($respuesta->texto)->toContain('No encontré bien «Centro de Celaya»')
-        ->not->toContain('¿A qué número le marcamos')
+        ->not->toContain('¿Me pasas el número de Alan')
         ->and(solicitud()->tieneEntrega())->toBeFalse();
 });
 
@@ -481,7 +485,7 @@ it('una ubicación compartida responde la dirección que se estaba preguntando, 
 
     expect(solicitud()->entrega_lat)->toBe(20.531)
         ->and(solicitud()->entrega_direccion)->toBe('Av. Tecnológico 50, Celaya, Gto.')
-        ->and($respuesta->texto)->toContain('teléfono de Alan');
+        ->and($respuesta->texto)->toContain('número de Alan');
 });
 
 it('no admite que pague quien envía y además se cobre un producto', function () {
@@ -540,12 +544,12 @@ it('si la IA falla contesta con una pregunta, nunca en silencio', function () {
 });
 
 it('le pasa a la IA la hoja y la última pregunta, no todo el chat', function () {
-    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan']);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', 'entrega_el_cliente' => 'no_dicho']);
     clienteEscribe($this->conversacion, ['texto' => 'Para Alan']);
 
     $this->mock(ExtractorPedidoIA::class)->shouldReceive('extraer')->once()
         ->withArgs(fn ($hoja, $pregunta, $mensaje, $saludo = null, $sentido = null) => $hoja === ['Sentido' => 'el cliente envía', 'Qué se envía' => 'Un pastel', 'Quien recibe' => 'Alan']
-            && str_ends_with($pregunta, '¿A qué número le marcamos a Alan si hace falta?')
+            && str_ends_with($pregunta, '¿Y a dónde se lo llevamos a Alan? Calle, número y colonia.')
             && $mensaje === 'Morelos 20'
             && $sentido === 'enviar')
         ->andThrow(new ExtraccionFallida('no importa aquí'));
@@ -741,7 +745,7 @@ it('pregunta qué se envía primero y no lo vuelve a preguntar si el cliente ya 
     $siguiente = clienteEscribe($this->conversacion, ['texto' => 'Unos documentos']);
 
     expect($lista->texto)->toContain('¿Qué vamos a enviar?')
-        ->and($siguiente->texto)->toBe('Perfecto, unos documentos ¿Cómo se llama la persona que recibe el paquete?')
+        ->and($siguiente->texto)->toBe('Perfecto, unos documentos ¿Quién va a recibir tu paquete?')
         ->and(solicitud()->descripcion_paquete)->toBe('Unos documentos');
 });
 
@@ -796,7 +800,7 @@ it('una reacción con precio, cifras, preguntas o promesas no llega al cliente',
     expect(clienteEscribe($this->conversacion, ['texto' => 'Un pastel'])->texto)
         ->not->toContain('minutos')
         ->not->toContain('$40')
-        ->toContain('¿Cómo se llama la persona que recibe el paquete?');
+        ->toContain('¿Quién va a recibir tu paquete?');
 });
 
 /*
@@ -923,8 +927,8 @@ it('contesta la duda y retoma la pregunta pendiente del pedido en el mismo mensa
     expect($respuesta->texto)
         ->toContain('te digo al momento si está dentro de nuestra zona')
         ->toContain('Alan')
-        ->toMatch('/(número|teléfono)/')
-        ->and(solicitud()->paso)->toBe('destinatario_telefono');
+        ->toContain('calle, número y colonia')
+        ->and(solicitud()->paso)->toBe('entrega');
 });
 
 it('anota los datos y contesta la duda del mismo mensaje', function () {
@@ -933,7 +937,7 @@ it('anota los datos y contesta la duda del mismo mensaje', function () {
     $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Quiero mandar un pastel, ¿me avisan cómo va?']);
 
     expect($respuesta->texto)->toContain('Te aviso por aquí cuando un repartidor tome tu envío')
-        ->toContain('¿Cómo se llama la persona que recibe el paquete?')
+        ->toContain('¿Quién va a recibir tu paquete?')
         ->and(solicitud()->descripcion_paquete)->toBe('Un pastel');
 });
 
@@ -1030,7 +1034,7 @@ it('a "¿qué horarios tienen?" contesta de 8 a 8 y fuera de ese horario sigue t
         ->and(substr_count($respuesta->texto, '?'))->toBe(1);
 
     expect(clienteEscribe($this->conversacion, ['texto' => 'Quiero mandar un pastel'])->texto)
-        ->toContain('¿Cómo se llama la persona que recibe el paquete?')
+        ->toContain('¿Quién va a recibir tu paquete?')
         ->and(solicitud()->descripcion_paquete)->toBe('Un pastel');
 });
 
@@ -1317,7 +1321,7 @@ it('el código dentro del mensaje del pedido se avisa antes del resumen y no lle
     promocionDeWhatsapp();
     Cliente::create(['nombre' => 'Abdias', 'telefono' => '461 358 1090', 'estado' => 'Activo']);
     $extracciones = ExtraccionPedido::desdeArreglo(array_merge([
-        'intencion' => 'pedido_envio', 'sentido' => 'enviar', 'acepta_direccion_ofrecida' => 'no_dicho',
+        'intencion' => 'pedido_envio', 'sentido' => 'enviar', 'acepta_direccion_ofrecida' => 'no_dicho', 'entrega_el_cliente' => 'si',
     ], pedidoCompleto(['quien_paga_envio' => 'remitente', 'hay_cobro_producto' => 'no', 'importe_producto' => 0])));
     test()->mock(ExtractorPedidoIA::class)->shouldReceive('extraer')
         ->withArgs(fn ($hoja, $pregunta, string $texto) => ! str_contains(mb_strtoupper($texto), 'PANDA'))
@@ -1475,27 +1479,28 @@ it('el botón Recibir pregunta de uno en uno y el pedido sale con quien entrega 
         ['sentido' => 'no_dicho', 'remitente_nombre' => 'Sayer'],
         ['sentido' => 'no_dicho'],
         ['sentido' => 'no_dicho', 'recogida_direccion' => 'Av. Tecnológico 52, Valle Hermoso'],
-        ['sentido' => 'no_dicho', 'entrega_direccion' => 'Arce 200, Arboledas'],
         ['sentido' => 'no_dicho', 'recogida_indicaciones' => 'A nombre de Francisco, ya está pagado'],
+        ['sentido' => 'no_dicho', 'entrega_direccion' => 'Arce 200, Arboledas'],
         ['sentido' => 'no_dicho', 'quien_paga_envio' => 'destinatario', 'hay_cobro_producto' => 'no'],
     );
 
     clienteEscribe($this->conversacion, ['texto' => 'Hola']);
     $preguntas = [pulsa($this->conversacion, ConversacionWhatsappService::BOTON_RECIBIR)->texto];
 
-    foreach (['Una pintura', 'De Sayer', 'No sé', 'Av. Tecnológico 52, Valle Hermoso', 'Arce 200, Arboledas', 'A nombre de Francisco, ya está pagado'] as $mensaje) {
+    foreach (['Una pintura', 'De Sayer', 'No sé', 'Av. Tecnológico 52, Valle Hermoso', 'A nombre de Francisco, ya está pagado', 'Arce 200, Arboledas'] as $mensaje) {
         $preguntas[] = clienteEscribe($this->conversacion, ['texto' => $mensaje])->texto;
     }
 
     $resumen = clienteEscribe($this->conversacion, ['texto' => 'Yo pago, no se cobra nada']);
 
     expect($preguntas[0])->toContain('¿Qué te traemos?')
-        ->and($preguntas[1])->toContain('¿Quién te lo entrega?')
-        ->and($preguntas[2])->toContain('¿Tienes el teléfono de Sayer?')
+        ->and($preguntas[1])->toContain('¿Quién te lo manda?')
+        ->and($preguntas[2])->toContain('¿Tienes el número de Sayer?')
         // "no sé": se sigue sin el teléfono de quien entrega.
         ->and($preguntas[3])->toContain('¿Dónde lo recogemos?')
-        ->and($preguntas[4])->toContain('¿A dónde te lo llevamos?')
-        ->and($preguntas[5])->toContain('¿Algo que deba saber el repartidor al recoger?')
+        // spec 031 v1.11, RN-152: lo de quien manda va antes; luego la frase de paso y lo del cliente.
+        ->and($preguntas[4])->toContain('¿Algo que deba saber el repartidor al recoger?')
+        ->and($preguntas[5])->toContain('Ahora vamos contigo 🙂 ¿A dónde te lo llevamos?')
         ->and($preguntas[6])->toContain('¿El envío lo pagas tú al recibir o lo paga Sayer?')
         ->and($resumen->texto)->toContain('Te traemos: Una pintura')
         ->toContain('👤 Entrega: Sayer')
@@ -1519,7 +1524,7 @@ it('un mensaje que ya dice que le traen algo se salta los botones (RN-103)', fun
     $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Quiero que me traigan un pollo rostizado']);
 
     expect($respuesta->botones)->toBe([])
-        ->and($respuesta->texto)->toContain('¿Quién te lo entrega?')
+        ->and($respuesta->texto)->toContain('¿Quién te lo manda?')
         ->and(solicitud()->sentido)->toBe(WhatsappSolicitud::RECIBIR);
 });
 
@@ -1742,4 +1747,111 @@ it('el aviso del número nuevo sale una sola vez, antes del saludo, y no despué
         ->and($primera->previos)->toHaveCount(2)
         ->and($segunda->previos)->toHaveCount(1)
         ->and($vencido->previos)->toHaveCount(1);
+});
+
+/*
+| spec 031 v1.11 (2026-12-19, D34): primero la otra persona y luego el cliente, "¿tú lo entregas?"
+| al enviar y el teléfono del cliente tomado de su WhatsApp.
+*/
+
+it('al enviar pregunta quién recibe, luego quién entrega con botones y el pedido sale con esa persona (RN-151 a RN-157)', function () {
+    $sinDecir = ['entrega_el_cliente' => 'no_dicho'];
+    iaDevuelve(
+        ['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', ...$sinDecir],
+        ['entrega_direccion' => 'Morelos 20, Alameda', ...$sinDecir],
+        ['destinatario_telefono' => '461 123 4567', ...$sinDecir],
+        // La IA pone el nombre como quien recibe: al preguntar quién entrega, es de quien entrega.
+        ['destinatario_nombre' => 'Rosa', ...$sinDecir],
+        ['remitente_telefono' => '461 765 4321', ...$sinDecir],
+        ['nombre_cliente' => 'Abdias', ...$sinDecir],
+        ['recogida_direccion' => 'Hidalgo 10, Centro', ...$sinDecir],
+        ['quien_paga_envio' => 'remitente', 'hay_cobro_producto' => 'no', ...$sinDecir],
+    );
+
+    $preguntas = [];
+
+    foreach (['Mando un pastel a Alan', 'Morelos 20, Alameda', '461 123 4567'] as $mensaje) {
+        $preguntas[] = clienteEscribe($this->conversacion, ['texto' => $mensaje]);
+    }
+
+    $preguntas[] = pulsa($this->conversacion, ConversacionWhatsappService::BOTON_OTRA_ENTREGA);
+
+    foreach (['Rosa', '461 765 4321', 'Abdias', 'Hidalgo 10, Centro'] as $mensaje) {
+        $preguntas[] = clienteEscribe($this->conversacion, ['texto' => $mensaje]);
+    }
+
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Yo pago, sin cobro']);
+    $textos = array_map(fn (RespuestaBot $r) => $r->texto, $preguntas);
+
+    expect($textos[0])->toContain('¿Y a dónde se lo llevamos a Alan? Calle, número y colonia.')
+        ->and($textos[1])->toContain('¿Me pasas el número de Alan?')
+        ->and($textos[2])->toContain('Ahora vamos contigo 🙂 ¿Tú le das el paquete al repartidor o alguien más?')
+        ->and($preguntas[2]->botones)->toBe([
+            ConversacionWhatsappService::BOTON_YO_ENTREGO => '🙋 Yo lo entrego',
+            ConversacionWhatsappService::BOTON_OTRA_ENTREGA => '👤 Otra persona',
+        ])
+        ->and($textos[3])->toContain('¿Cómo se llama quien lo va a entregar?')
+        ->and($textos[4])->toContain('¿Tienes el número de Rosa?')
+        // RN-156: el teléfono del cliente no se pregunta; solo su nombre, por ser nuevo.
+        ->and($textos[5])->toContain('¿Cómo te llamas?')
+        // RN-151: con otra persona no se ofrece la dirección guardada del cliente.
+        ->and($textos[6])->toContain('¿Dónde pasamos con Rosa?')
+        ->and(implode(' ', $textos))->not->toContain('a nombre de quién')
+        // RN-154: la frase de paso sale una sola vez.
+        ->and(substr_count(implode(' ', $textos), 'Ahora vamos contigo'))->toBe(1)
+        ->and($resumen->texto)
+        ->toContain('🙋 Entrega: Rosa, 4617654321')
+        ->toContain('👤 Recibe: Alan, 4611234567')
+        ->toContain('📞 El repartidor te marca a este número de WhatsApp.');
+
+    pulsa($this->conversacion, 'confirmar');
+    $pedido = Pedido::withoutGlobalScopes()->sole();
+
+    expect($pedido->nombre_solicitante)->toBe('Alan')
+        ->and($pedido->contacto_recogida_nombre)->toBe('Rosa')
+        ->and($pedido->contacto_recogida_telefono)->toBe('4617654321');
+});
+
+it('con "Yo lo entrego" no pregunta por otra persona, ofrece la dirección guardada y el resumen no trae quién entrega (RN-153)', function () {
+    $cliente = Cliente::create(['nombre' => 'Abdias', 'telefono' => '461-358-1090', 'estado' => 'Activo']);
+    $cliente->direcciones()->create(['calle' => 'Real del Seminario 122', 'latitud' => 20.54, 'longitud' => -100.83]);
+    iaDevuelve(
+        pedidoCompleto(['recogida_direccion' => '', 'quien_paga_envio' => 'remitente', 'hay_cobro_producto' => 'no', 'importe_producto' => 0, 'entrega_el_cliente' => 'no_dicho']),
+        ['acepta_direccion_ofrecida' => 'si', 'entrega_el_cliente' => 'no_dicho'],
+    );
+
+    $pregunta = clienteEscribe($this->conversacion, ['texto' => 'Mando un pastel a Alan']);
+    $oferta = pulsa($this->conversacion, ConversacionWhatsappService::BOTON_YO_ENTREGO);
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Sí']);
+
+    expect($pregunta->texto)->toContain('¿Tú le das el paquete al repartidor o alguien más?')
+        ->and($oferta->texto)->toContain('¿Lo recogemos en Real del Seminario 122, como la vez pasada?')
+        ->and($resumen->texto)->not->toContain('🙋 Entrega')
+        ->toContain('📞 El repartidor te marca a este número de WhatsApp.')
+        ->and(solicitud()->quien_entrega)->toBe(WhatsappSolicitud::ENTREGA_CLIENTE);
+
+    pulsa($this->conversacion, 'confirmar');
+
+    expect(Pedido::withoutGlobalScopes()->sole()->contacto_recogida_nombre)->toBeNull();
+});
+
+it('si el mensaje ya dice quién entrega, no pregunta "¿tú lo entregas?" (RN-153 y RN-158)', function () {
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '461 358 1090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto([
+        'recogida_direccion' => '', 'remitente_nombre' => 'Rosa', 'remitente_telefono' => '461 765 4321', 'entrega_el_cliente' => 'no_dicho',
+    ]));
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Mando un pastel a Alan, lo entrega mi hermana Rosa']);
+
+    expect($respuesta->texto)->not->toContain('¿Tú le das el paquete')
+        ->toContain('¿Dónde pasamos con Rosa?')
+        ->and(solicitud()->quien_entrega)->toBe(WhatsappSolicitud::ENTREGA_OTRA)
+        ->and(solicitud()->destinatario_nombre)->toBe('Alan')
+        ->and(solicitud()->contacto_recogida_nombre)->toBe('Rosa');
+});
+
+it('ninguna frase del bot pregunta "a nombre de quién" (RN-155)', function () {
+    $frases = (new ReflectionClassConstant(FrasesBot::class, 'FRASES'))->getValue();
+
+    expect(collect($frases)->flatten()->filter(fn (string $f) => str_contains(mb_strtolower($f), 'nombre de quién') && ! str_contains($f, 'Por ejemplo'))->all())->toBe([]);
 });

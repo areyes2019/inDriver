@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
-| Versión | 1.10 |
-| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80); 1.7 del 2026-12-17: D30, aviso por WhatsApp a quien recibe (RN-81 a RN-89); 1.8 del 2026-12-17: D31, bandeja nueva "WhatsApp IA" con pestañas, no leídos y archivos (spec 047, RN-90 a RN-99); 1.9 del 2026-12-18: D32, inicio con saludo que rota y botones Enviar/Recibir, preguntas de una en una sin lista, mensajes después de confirmar pegados al envío (RN-100 a RN-112) enlaces de Google Maps como dirección (RN-113 a RN-116) direcciones con calles de cruce y referencias (RN-117 a RN-122) indicaciones y notas que llegan al repartidor (RN-123 a RN-128) negocios por su nombre (RN-129 a RN-133) y tono: tutear siempre, reacción que no promete ni usa nombres, un aviso por mensaje (RN-134 a RN-136); pausa del bot sin dejar mensajes sin respuesta, aviso cuando no hay repartidores y aviso temporal del número nuevo de Moto Panda en moto-celaya (RN-137 a RN-140); 1.10 del 2026-12-19: D33, los audios del cliente se pasan a texto con Gemini y, si no se puede, los atiende una persona (RN-141 a RN-150) |
+| Versión | 1.11 |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80); 1.7 del 2026-12-17: D30, aviso por WhatsApp a quien recibe (RN-81 a RN-89); 1.8 del 2026-12-17: D31, bandeja nueva "WhatsApp IA" con pestañas, no leídos y archivos (spec 047, RN-90 a RN-99); 1.9 del 2026-12-18: D32, inicio con saludo que rota y botones Enviar/Recibir, preguntas de una en una sin lista, mensajes después de confirmar pegados al envío (RN-100 a RN-112) enlaces de Google Maps como dirección (RN-113 a RN-116) direcciones con calles de cruce y referencias (RN-117 a RN-122) indicaciones y notas que llegan al repartidor (RN-123 a RN-128) negocios por su nombre (RN-129 a RN-133) y tono: tutear siempre, reacción que no promete ni usa nombres, un aviso por mensaje (RN-134 a RN-136); pausa del bot sin dejar mensajes sin respuesta, aviso cuando no hay repartidores y aviso temporal del número nuevo de Moto Panda en moto-celaya (RN-137 a RN-140); 1.10 del 2026-12-19: D33, los audios del cliente se pasan a texto con Gemini y, si no se puede, los atiende una persona (RN-141 a RN-150); 1.11 del 2026-12-19: D34, preguntas claras según quién envía y quién recibe: primero la otra persona y luego el cliente, "¿tú lo entregas?" al enviar y el teléfono del cliente sale de su WhatsApp (RN-151 a RN-158) |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -84,6 +84,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D31 | Bandeja nueva (2026-12-17, versión 1.8, spec 047): la bandeja pasa a un panel "WhatsApp IA" que se abre desde el ícono de WhatsApp de la barra superior, en cualquier pantalla, con minimizar y agrandar, pestañas Activos / En espera / Cerradas y mensajes no leídos por conversación. Desde ahí se mandan imágenes y documentos (clip, pegar con Ctrl+V y arrastrar), y las imágenes que manda el cliente se ven. La pantalla "Conversaciones" se borra. Enter envía y el cursor regresa al campo, como en WhatsApp Web |
 | D32 | Inicio en dos sentidos (2026-12-18, versión 1.9). Sale del análisis del primer pedido real (moto-panda, PED-000047): el bot le volvió a pedir la lista de datos después de confirmar, le contestó "¿Qué vamos a enviar?" a un "Gracias" después de la entrega, y no tenía a dónde llevar "que me marque". Se acordó: (1) al entrar, solo un saludo amigable, con 3 versiones que rotan por visita para que no suene a máquina; (2) después, "¿Qué necesitas hoy?" con los botones **Enviar algo** y **Recibir algo**; (3) luego, de una en una, nombre, teléfono y dirección de **quien recibe** (enviar) o de **quien entrega** (recibir), y al final quién paga y si se cobra algo, como hoy. Se elimina la lista de 5 datos (frase `bienvenida`). Lo que el cliente escribe con un envío activo es para ese envío, no un pedido nuevo; un "gracias" después de confirmar o de un aviso es despedida; "llámenme" sí se promete, porque hay personas que llaman. También en 1.9: un enlace de Google Maps responde la dirección que se pregunta (en PED-000047 el cliente mandó `maps.app.goo.gl/…` de la tienda y el bot lo buscó como texto). Y una dirección con "entre calles" y "al lado de" se separa en lo que ubica y lo que orienta al repartidor; el cruce comprueba el punto (en PED-000047 "Av tecnológico #52 entre calle clavel y margarita…" quedó primero en C. Clavel 52 y luego a unos 1.2 km de la tienda del enlace). Las indicaciones de cada punto (dónde es y qué hacer ahí) y las notas después de confirmar llegan al repartidor y al Panel; en PED-000047 "a nombre de Francisco, ya pagado" no llegó a ningún lado. El cliente puede nombrar un negocio (Costco, Soriana, Farmacias Guadalajara, una refaccionaria) en lugar de la dirección; las compras por encargo quedan fuera y pasan a una persona. El bot tutea siempre; la reacción de la IA se escribe antes de que el servidor revise los datos, así que no puede decir que algo quedó anotado ni usar nombres (en PED-000047 dijo "ya la tengo" junto a "no me sale exacta" y llamó "Francisco" al cliente por el nombre de quien recibe). Ese mismo día, en la conversación de prueba del dueño, un despachador contestó "Por el momento no hay repartidores", el bot quedó en pausa 2 horas y dos mensajes del cliente se quedaron sin respuesta aun después de "Volver al bot"; y el cliente de PED-000047 escribió primero al número que ahora es de moto-celaya |
 | D33 | Audios del cliente (2026-12-19, versión 1.10). Los clientes mandaban notas de voz y el bot solo contestaba "solo leo texto"; muchos no volvían a escribir. Decisiones del dueño, una por una: (1) el audio se **pasa a texto** y, si no se puede, lo atiende **una persona**; (2) lo pasa a texto **Gemini**, en el proyecto de Google Cloud que ya paga Maps y Places (se descartaron OpenAI por abrir otra cuenta, Speech-to-Text por caro y Whisper en el servidor por lo chico del droplet); (3) el bot **responde directo**, sin repetir "escuché…": el resumen con precio ya atrapa errores; (4) **límite de 2 minutos**; (5) lo que no se pudo pasar a texto va a una persona, salvo en modo automático, donde se pide otro intento; (6) el audio y su texto se borran a los **90 días**, como las fotos; (7) **interruptor por flotilla, apagado al subir**: se prueba primero en moto-celaya y luego en moto-panda. La IA del bot sigue siendo la de D5: Gemini solo transcribe |
+| D34 | Preguntas claras según quién envía y quién recibe (2026-12-19, versión 1.11). El dueño pidió un envío al bot y la pregunta "¿A nombre de quién va el paquete?" le resultó confusa: no se sabe si pregunta por quien manda o por quien recibe. Lo mismo pasa con "¿a nombre de quién anoto el pedido?". Se acordó: (1) primero se pregunta todo de **la otra persona** (quien recibe al enviar, quien manda al recibir) y después **del cliente**, con una frase de paso ("Ahora vamos contigo 🙂"); (2) al enviar, la dirección de quien recibe va antes que su teléfono, como se piensa; (3) al enviar se pregunta **"¿Tú le das el paquete al repartidor o alguien más?"** con dos botones, porque a veces lo entrega otra persona; (4) el teléfono del cliente **no se pregunta**: se toma el de su WhatsApp y se le avisa; (5) las preguntas usan el nombre que ya se dio ("¿Dónde vive Juan?") y se borran las frases "a nombre de quién" |
 
 ## 4. Reglas del dinero
 
@@ -224,7 +225,7 @@ La meta de capacidad es de 1,000 conversaciones al día por flotilla (40 por rep
 - **RN-36.** El primer mensaje de la conversación saluda según la hora de operación (`app.timezone_operacion`): buenos días, buenas tardes o buenas noches. Si el cliente ya saludó, el bot le devuelve el saludo con la reacción de D23 en lugar de un saludo fijo, sin saludar dos veces. *(1.9: el saludo de entrada sale de las 3 versiones de RN-101.)*
 - **RN-37.** Siempre se pregunta si hay que cobrar un producto. No se supone que no.
 - **RN-38.** Cada dato se anota en la hoja del pedido. Una dirección se guarda ya ubicada y no se vuelve a geocodificar mientras no cambie. *(1.9: solo se geocodifica la parte que ubica; RN-117.)*
-- **RN-39.** A quien escribe por primera vez se le registra como cliente con el teléfono de su WhatsApp, y antes del resumen se le pregunta su nombre (RN-13, RN-14).
+- **RN-39.** A quien escribe por primera vez se le registra como cliente con el teléfono de su WhatsApp, y antes del resumen se le pregunta su nombre (RN-13, RN-14). *(1.11: el nombre se pregunta al pasar a los datos del cliente, RN-151 y RN-152; el teléfono nunca se pregunta, RN-156.)*
 - **RN-40.** Si el cliente tiene direcciones guardadas, al preguntar la recogida el bot ofrece la más reciente.
 - **RN-41.** Cuando el bot pregunta una dirección, una ubicación compartida la responde. No pasa por la IA (RN-32). *(1.9: un enlace de Google Maps también la responde; RN-113.)*
 - **RN-42.** El resumen completo, con precio y botones, aparece una sola vez, al final. Empieza con qué se envía.
@@ -364,11 +365,11 @@ Sigue valiendo todo lo de la etapa 7b: la pausa de 2 horas al contestar, "Devolv
 **Preguntas de una en una**
 
 - **RN-105.** Reemplaza el orden de RN-35. Una pregunta por mensaje; lo que el cliente ya dijo se salta.
-  - **Enviar:** qué se envía (RN-64) → nombre de quien recibe → su teléfono → su dirección (entrega) → dónde se recoge (con la dirección guardada, RN-40) → quién paga → si se cobra algo además del envío (RN-37) y cuánto → nombre del cliente si es nuevo (RN-39) → resumen.
-  - **Recibir:** qué le traemos → nombre de quien entrega (persona o negocio) → su teléfono → su dirección (recogida) → a dónde se lo llevamos (con la dirección guardada) → "¿Algo que deba saber el repartidor al recoger? (a nombre de quién está, si ya está pagado)" (RN-124; se salta si ya lo dijo) → quién paga → si se cobra algo además del envío y cuánto → nombre del cliente si es nuevo → resumen.
+  - **Enviar:** qué se envía (RN-64) → nombre de quien recibe → su teléfono → su dirección (entrega) → dónde se recoge (con la dirección guardada, RN-40) → quién paga → si se cobra algo además del envío (RN-37) y cuánto → nombre del cliente si es nuevo (RN-39) → resumen. *(1.11: el orden es el de RN-151.)*
+  - **Recibir:** qué le traemos → nombre de quien entrega (persona o negocio) → su teléfono → su dirección (recogida) → a dónde se lo llevamos (con la dirección guardada) → "¿Algo que deba saber el repartidor al recoger? (a nombre de quién está, si ya está pagado)" (RN-124; se salta si ya lo dijo) → quién paga → si se cobra algo además del envío y cuánto → nombre del cliente si es nuevo → resumen. *(1.11: el orden es el de RN-152.)*
   - En Recibir, quien recibe es el cliente: su nombre y el teléfono de su WhatsApp van como destinatario sin preguntarlos. Si el cliente no sabe el teléfono de quien entrega, lo dice y el bot sigue sin él (confirmado por el dueño el 2026-12-18).
   - Quien entrega se guarda en la hoja (`contacto_recogida_nombre`, `contacto_recogida_telefono`) y pasa a los campos del mismo nombre del pedido.
-- **RN-106.** El resumen dice el sentido con sus palabras. Enviar: "👤 Recibe: nombre, teléfono". Recibir: "👤 Entrega: nombre, teléfono" y "📍 Te lo llevamos a: …". Lo demás no cambia (RN-42, RN-74, RN-79).
+- **RN-106.** El resumen dice el sentido con sus palabras. Enviar: "👤 Recibe: nombre, teléfono". Recibir: "👤 Entrega: nombre, teléfono" y "📍 Te lo llevamos a: …". Lo demás no cambia (RN-42, RN-74, RN-79). *(1.11: ver RN-157.)*
 
 **Después de confirmar**
 
@@ -437,6 +438,63 @@ Sigue valiendo todo lo de la etapa 7b: la pausa de 2 horas al contestar, "Devolv
 - **RN-148.** El audio y su texto se borran a los 90 días con `whatsapp:purgar-mensajes` (RN-30, RN-98). En el chat queda "(audio borrado)".
 - **RN-149.** **Interruptor por flotilla** "Entender los audios de los clientes" (`audios_whatsapp`, `Si`/`No`, sin fijar `No`), en Configuración → WhatsApp, solo AdminCliente, con auditoría. Apagado, el audio no se manda a Gemini y el bot contesta la frase de siempre ("Por ahora solo leo mensajes de texto y ubicaciones…").
 - **RN-150.** Cada audio guarda cuántos segundos duró (`audio_segundos`), para medir el costo por flotilla. Gemini cobra 32 tokens por segundo de audio; con `gemini-3.5-flash-lite` (0.30 USD por millón de tokens de audio en el plan de pago, consultado el 2026-12-19) un minuto cuesta menos de un milésimo de dólar. En el plan de pago Google no usa los audios para entrenar.
+
+### Preguntas claras según quién envía (versión 1.11, D34)
+
+**Orden**
+
+- **RN-151.** Reemplaza el orden **Enviar** de RN-105. Una pregunta por mensaje; lo que el cliente ya dijo se salta.
+  - Primero quien recibe: qué se envía (RN-64) → nombre de quien recibe → su dirección (entrega) → su teléfono.
+  - Luego el cliente: quién le da el paquete al repartidor (RN-153; si es otra persona, su nombre y su teléfono) → nombre del cliente si es nuevo → dónde se recoge.
+  - Al final, como hoy: quién paga → si se cobra algo además del envío (RN-37) y cuánto → resumen.
+  - La dirección guardada (RN-40) se ofrece en la recogida solo si el cliente lo entrega él mismo. Si lo entrega otra persona se pregunta "¿Dónde pasamos con {nombre}?".
+- **RN-152.** Reemplaza el orden **Recibir** de RN-105.
+  - Primero quien manda: qué le traemos → nombre de quien lo manda (persona o negocio) → su teléfono (puede no saberlo) → su dirección (recogida) → qué debe saber el repartidor al recoger (RN-124).
+  - Luego el cliente: nombre del cliente si es nuevo → a dónde se lo llevamos (con la dirección guardada).
+  - Al final, como hoy: quién paga → si se cobra algo además del envío y cuánto → resumen.
+  - Cambia respecto a 1.9: las indicaciones de recogida pasan antes de la dirección del cliente, para terminar con quien manda antes de pasar al cliente.
+
+**Quién entrega al enviar**
+
+- **RN-153.** En **Enviar**, el bot pregunta "¿Tú le das el paquete al repartidor o alguien más?" con dos botones: **🙋 Yo lo entrego** y **👤 Otra persona** (hasta 20 caracteres, sección 7). Escribir "yo", "yo mismo" o "lo tiene mi hermana Rosa" vale como tocar el botón. La respuesta se guarda en la hoja en `whatsapp_solicitudes.quien_entrega` (`CLIENTE` u `OTRA`; nombre propuesto).
+  - **Yo lo entrego:** no se pregunta nada más; la recogida es con el cliente.
+  - **Otra persona:** se pregunta su nombre y su teléfono. Si el cliente no sabe el teléfono, el bot sigue sin él (como en Recibir). Se guardan en `contacto_recogida_nombre` y `contacto_recogida_telefono`, que ya pasan al pedido y ve el repartidor en la recogida: no hace falta APK nueva.
+  - Si el cliente ya lo dijo antes ("lo recogen con mi hermana Rosa en…"), no se pregunta.
+
+**Cómo se pregunta**
+
+- **RN-154.** La primera pregunta sobre el cliente lleva antes una **frase de paso**, una sola vez por hoja, con versiones que se turnan (RN-62): "Ahora vamos contigo 🙂", "Ya casi, solo me faltan tus datos", "Listo con {nombre}; ahora tú". Es frase fija del servidor, no reacción de la IA (RN-135 sigue).
+- **RN-155.** Las preguntas usan el nombre que ya se dio ("¿Dónde vive Juan?"); "quien recibe" o "quien te lo manda" solo cuando no hay nombre. Se borran "¿A nombre de quién va el paquete?" (`destinatario_nombre`) y "Una última cosa: ¿a nombre de quién anoto el pedido?" (`cliente_nombre`). Las frases nuevas o cambiadas en `FrasesBot`:
+
+| Clave | Versiones |
+|---|---|
+| `destinatario_nombre` | "¿Quién va a recibir tu paquete?" · "¿Para quién es el paquete?" · "¿Cómo se llama la persona que lo recibe?" |
+| `entrega` | "¿Y a dónde se lo llevamos a {nombre}? Calle, número y colonia." · "¿Dónde vive {nombre}? Dime calle, número y colonia." · "¿Y la dirección de {nombre}? Con calle, número y colonia." |
+| `destinatario_telefono` | "¿Me pasas el número de {nombre}? Así el repartidor le avisa cuando llegue." · "¿A qué número le marcamos a {nombre} si hace falta?" |
+| `quien_entrega` (nueva) | "¿Tú le das el paquete al repartidor o alguien más?" · "¿El paquete lo entregas tú o alguien más?" |
+| `entregador_nombre` (nueva) | "¿Cómo se llama quien lo va a entregar?" · "¿Quién le da el paquete al repartidor?" |
+| `entregador_telefono` (nueva) | "¿Tienes el número de {nombre}? Si no lo sabes, dime "no sé"." |
+| `recogida_otra` (nueva) | "¿Dónde pasamos con {nombre}? Calle, número y colonia." |
+| `remitente_nombre` | "¿Quién te lo manda? Puede ser una persona o un negocio." · "¿Con quién pasamos por él? Dime el nombre de la persona o del negocio." |
+| `remitente_telefono` | "¿Tienes el número de {nombre}? Si no, no pasa nada." · "¿Me pasas el teléfono de {nombre}, por si el repartidor necesita llamarle? Si no lo tienes, no pasa nada." |
+| `paso_al_cliente` (nueva) | las de RN-154 |
+| `cliente_nombre` | "¿Cómo te llamas?" · "¿Y tú cómo te llamas, para anotarte?" |
+
+**Teléfono del cliente y resumen**
+
+- **RN-156.** El teléfono del cliente **no se pregunta** (decisión del dueño): se usa el de su WhatsApp. El resumen lo dice en una línea: "📞 El repartidor te marca a este número de WhatsApp." Si el cliente pide que le marquen a otro número, va como indicación para el repartidor (RN-123). La pregunta `cliente_telefono` queda solo para una conversación sin teléfono (no pasa con Meta).
+- **RN-157.** Resumen de **Enviar**: "👤 Recibe: nombre, teléfono"; si lo entrega otra persona, además "🙋 Entrega: nombre, teléfono"; y la línea del teléfono de RN-156. **Recibir** suma solo la línea de RN-156. Lo demás no cambia (RN-106).
+- **RN-158.** La IA recibe en su llamada (RN-22: una sola) la pregunta en curso y el sentido. Con sentido `ENVIAR`, "lo entrega mi hermana Rosa" o "lo tiene Rosa" es quien entrega, no quien recibe. Un "yo" a la pregunta de RN-153 es `CLIENTE`. Los nombres no se pasan de un papel a otro.
+
+**Componentes (1.11)**
+
+- Migración de tenant: `whatsapp_solicitudes.quien_entrega` (nullable) y `paso_al_cliente_dicho` (boolean, para RN-154).
+- `ExtraccionPedido`: campo `entrega_el_cliente` (`si`/`no`/`no_dicho`); al preguntar quién entrega, un nombre suelto es de quien entrega aunque la IA lo ponga como quien recibe.
+- `FrasesBot`: frases de RN-155.
+- `ConversacionWhatsappService`: `pasosParaEnviar` y `pasosParaRecibir` con el orden nuevo, botones de RN-153 y frase de paso.
+- `ExtractorPedidoIA`: instrucción de RN-158.
+- Resumen: líneas de RN-157.
+- Pruebas: `WhatsappAsistenteTest` (orden y frases).
 
 ## 7. Datos de Meta verificados
 
@@ -615,6 +673,14 @@ La etapa 6 se prueba con una flotilla de prueba en LIVE y el número de prueba, 
 69. *(1.10)* Con el interruptor apagado, un audio recibe "Por ahora solo leo mensajes de texto y ubicaciones" y no se llama a Gemini.
 70. *(1.10)* A los 90 días el audio y su texto se borran y el chat dice "(audio borrado)".
 71. *(1.10)* Solo el AdminCliente cambia el interruptor, y el cambio queda en la auditoría.
+
+72. *(1.11)* Ningún mensaje del bot dice "a nombre de quién".
+73. *(1.11)* Al enviar sin datos previos, el orden es: qué se envía → nombre de quien recibe → su dirección → su teléfono → "¿Tú le das el paquete al repartidor o alguien más?" → nombre del cliente (si es nuevo) → recogida → quién paga → cobro → resumen.
+74. *(1.11)* Con "Yo lo entrego" no se pregunta nombre ni teléfono de quien entrega, y se ofrece la dirección guardada. Con "Otra persona" se preguntan su nombre y su teléfono, el resumen trae "🙋 Entrega: …" y el pedido lleva ese contacto de recogida.
+75. *(1.11)* "Mando un pastel a Juan, lo entrega mi hermana Rosa" no pregunta quién entrega; Rosa queda como quien entrega y Juan como quien recibe.
+76. *(1.11)* Al recibir, las indicaciones de recogida se preguntan antes que la dirección del cliente.
+77. *(1.11)* La frase de paso sale una sola vez por hoja, justo antes de la primera pregunta sobre el cliente; si no hay ninguna pregunta sobre él (ya lo dijo todo), no sale.
+78. *(1.11)* El bot nunca pregunta el teléfono del cliente con WhatsApp, y el resumen dice que el repartidor le marca a ese número.
 
 ## 11. Pendientes del usuario
 

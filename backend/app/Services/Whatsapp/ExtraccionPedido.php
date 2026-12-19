@@ -129,6 +129,7 @@ final readonly class ExtraccionPedido
         public string $entregaLugar = '',
         public string $entregaZona = '',
         public int $opcionElegida = 0,
+        public string $entregaElCliente = self::NO_DICHO,
     ) {}
 
     /**
@@ -170,6 +171,7 @@ final readonly class ExtraccionPedido
                 ],
                 'remitente_nombre' => $texto('Nombre de quien entrega el paquete en la recogida (persona o negocio). Vacío si el mensaje no lo menciona.'),
                 'remitente_telefono' => $texto('Teléfono de quien entrega el paquete en la recogida, solo dígitos. Vacío si el mensaje no lo menciona.'),
+                'entrega_el_cliente' => $siNo('Solo con <sentido> enviar: si si el cliente dice que él mismo le da el paquete al repartidor ("yo", "yo lo entrego", "yo mismo", "aquí estoy yo"); no si dice que lo entrega otra persona ("mi hermana", "lo tiene Rosa"); no_dicho en otro caso o con <sentido> recibir.'),
                 'opcion_elegida' => [
                     'type' => 'integer',
                     'description' => 'Si en <pregunta> el negocio ofreció opciones numeradas y el cliente elige una ("la 2", "la primera", "la de Tecnológico"), su número. 0 en otro caso.',
@@ -202,7 +204,7 @@ final readonly class ExtraccionPedido
                 'descripcion_paquete', 'reaccion', 'pregunta_frecuente', 'cuando', 'fecha', 'hora', 'sentido',
                 'remitente_nombre', 'remitente_telefono', 'recogida_entre_calles', 'recogida_lugar', 'recogida_zona',
                 'recogida_indicaciones', 'entrega_entre_calles', 'entrega_lugar', 'entrega_zona', 'entrega_indicaciones',
-                'opcion_elegida',
+                'opcion_elegida', 'entrega_el_cliente',
             ],
             'additionalProperties' => false,
         ];
@@ -268,6 +270,7 @@ final readonly class ExtraccionPedido
             entregaLugar: $texto('entrega_lugar'),
             entregaZona: $texto('entrega_zona'),
             opcionElegida: is_int($datos['opcion_elegida'] ?? null) && $datos['opcion_elegida'] > 0 && $datos['opcion_elegida'] <= 10 ? $datos['opcion_elegida'] : 0,
+            entregaElCliente: $opcion('entrega_el_cliente', [self::SI, self::NO]),
         );
     }
 

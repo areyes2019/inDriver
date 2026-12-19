@@ -36,6 +36,10 @@ class ExtractorPedidoIA
           la recogida y "destinatario" es otra persona) o recibe algo (él es quien recibe y
           "remitente" es la persona o negocio que entrega en la recogida). Si no viene, deduce el
           sentido del mensaje solo si queda claro.
+        - Con <sentido> enviar, a veces el paquete no lo entrega el cliente sino otra persona ("lo
+          entrega mi hermana Rosa", "lo tiene Rosa"): esa persona es el remitente (remitente_nombre),
+          nunca quien recibe. Si se le preguntó quién entrega el paquete y contesta "yo", es
+          entrega_el_cliente = si. No pases un nombre de un papel a otro.
         - Separa cada dirección en partes: la calle, el número, la colonia y la ciudad van en
           *_direccion; las calles de cruce en *_entre_calles; el nombre de un negocio en *_lugar,
           con su pista de zona en *_zona; y todo lo que orienta o instruye al repartidor ("al lado de

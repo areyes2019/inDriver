@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'recogida_texto', 'recogida_direccion', 'recogida_lat', 'recogida_lng', 'id_direccion_ofrecida',
     'quien_paga', 'cobro_producto', 'importe_producto', 'importe_envio', 'cotizado_en', 'tarifa_nocturna', 'km', 'cliente_telefono', 'id_pedido',
     'sentido', 'contacto_recogida_nombre', 'contacto_recogida_telefono', 'recogida_referencias', 'entrega_referencias',
-    'indicaciones_preguntadas', 'opciones',
+    'indicaciones_preguntadas', 'opciones', 'quien_entrega', 'paso_al_cliente_dicho',
 ])]
 class WhatsappSolicitud extends Model
 {
@@ -37,6 +37,12 @@ class WhatsappSolicitud extends Model
 
     /** RN-104: el cliente quiere que le traigan algo; él es quien recibe. */
     public const RECIBIR = 'RECIBIR';
+
+    /** spec tenant/031 v1.11, RN-153: al enviar, el cliente le da el paquete al repartidor. */
+    public const ENTREGA_CLIENTE = 'CLIENTE';
+
+    /** RN-153: al enviar, el paquete lo entrega otra persona. */
+    public const ENTREGA_OTRA = 'OTRA';
 
     /** RN-45. */
     public const HORAS_DE_VIDA = 2;
@@ -62,6 +68,7 @@ class WhatsappSolicitud extends Model
             'km' => 'float',
             'pide_hora' => 'boolean',
             'indicaciones_preguntadas' => 'boolean',
+            'paso_al_cliente_dicho' => 'boolean',
             'opciones' => 'array',
         ];
     }
@@ -90,6 +97,12 @@ class WhatsappSolicitud extends Model
     public function recibe(): bool
     {
         return $this->sentido === self::RECIBIR;
+    }
+
+    /** RN-153: al enviar, quien le da el paquete al repartidor es otra persona. */
+    public function entregaOtraPersona(): bool
+    {
+        return ! $this->recibe() && $this->quien_entrega === self::ENTREGA_OTRA;
     }
 
     public function tieneRecogida(): bool

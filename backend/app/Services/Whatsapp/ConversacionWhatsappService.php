@@ -68,6 +68,11 @@ class ConversacionWhatsappService
 
     public const BOTON_OPCION_NO = 'opcion_no';
 
+    /** spec tenant/031 v1.11, RN-153: al enviar, quién le da el paquete al repartidor. */
+    public const BOTON_YO_ENTREGO = 'entrega_cliente';
+
+    public const BOTON_OTRA_ENTREGA = 'entrega_otra';
+
     /** RN-107: un envío entregado sigue activo este tiempo, para pegarle lo que escriba el cliente. */
     private const HORAS_ENVIO_ACTIVO = 2;
 
@@ -759,6 +764,15 @@ class ConversacionWhatsappService
                 $solicitud->indicaciones_preguntadas = true;
             }
 
+            // spec 031 v1.11, RN-154: la frase de paso va una vez, con la primera pregunta sobre el cliente.
+            $pasoAlCliente = $avisos === [] && ! $solicitud->paso_al_cliente_dicho && $this->esPasoDelCliente($solicitud, $paso)
+                ? $this->frases->decir('paso_al_cliente', ['nombre' => $this->nombreDeLaOtraPersona($solicitud)], $this->recientesDelBot)
+                : null;
+
+            if ($pasoAlCliente !== null) {
+                $solicitud->paso_al_cliente_dicho = true;
+            }
+
             $solicitud->save();
 
             $partes = array_filter([
@@ -771,6 +785,10 @@ class ConversacionWhatsappService
 
             // Un aviso ya pregunta por su dato; la pregunta solo se agrega si no hay aviso (RN-136).
             if ($avisos === []) {
+                if ($pasoAlCliente !== null) {
+                    $partes[] = $pasoAlCliente;
+                }
+
                 $partes[] = $this->frases->decir($clave, $variables, $this->recientesDelBot);
             }
 
@@ -778,7 +796,8 @@ class ConversacionWhatsappService
                 array_shift($partes);
             }
 
-            return new RespuestaBot(implode(' ', $partes));
+            // RN-153: "¿tú lo entregas?" lleva sus dos botones.
+            return new RespuestaBot(implode(' ', $partes), $paso === 'quien_entrega' ? $this->botonesQuienEntrega() : []);
         }
 
         if ($solicitud->importe_envio === null && ! $this->cotizar($solicitud)) {
@@ -830,8 +849,8 @@ class ConversacionWhatsappService
         }
 
         $orden = $solicitud->recibe()
-            ? ['hora', 'contacto_recogida_telefono', 'recogida', 'entrega', 'destinatario_telefono', 'cliente_telefono']
-            : ['hora', 'destinatario_telefono', 'entrega', 'recogida', 'contacto_recogida_telefono', 'cliente_telefono'];
+            ? ['hora', 'contacto_recogida_telefono', 'recogida', 'cliente_telefono', 'entrega', 'destinatario_telefono']
+            : ['hora', 'entrega', 'destinatario_telefono', 'contacto_recogida_telefono', 'cliente_telefono', 'recogida'];
 
         foreach ($orden as $dato) {
             if (isset($avisos[$dato])) {
@@ -967,16 +986,16 @@ class ConversacionWhatsappService
         }
 
         $pasos = $recibe
-            ? $this->pasosParaRecibir($solicitud, $cliente)
-            : $this->pasosParaEnviar($solicitud, $cliente);
+            ? $this->pasosParaRecibir($solicitud, $conversacion, $cliente)
+            : $this->pasosParaEnviar($solicitud, $conversacion, $cliente);
 
         if ($pasos !== null) {
             return $pasos;
         }
 
-        // En "Recibir" quien paga se pregunta frente a quien entrega; en "Enviar", frente a quien recibe.
+        // En "Recibir" quien paga se pregunta frente a quien lo manda; en "Enviar", frente a quien recibe.
         $nombre = $recibe
-            ? ['nombre' => $solicitud->contacto_recogida_nombre ?: 'quien te lo entrega']
+            ? ['nombre' => $solicitud->contacto_recogida_nombre ?: 'quien te lo manda']
             : ['nombre' => $solicitud->destinatario_nombre ?? 'quien recibe'];
         $sufijo = $recibe ? '_recibir' : '';
 
@@ -1000,7 +1019,19 @@ class ConversacionWhatsappService
             return ['importe_producto', 'importe_producto'.$sufijo, $nombre];
         }
 
-        // RN-13 y RN-39: el cliente nuevo se registra antes del resumen.
+        // RN-13 y RN-39: el cliente nuevo se registra antes del resumen. En la versión 1.11 ya se
+        // preguntó al pasar a sus datos (RN-151 y RN-152); esto queda por si algo lo saltó.
+        return $this->pasosDelClienteNuevo($solicitud, $conversacion, $cliente);
+    }
+
+    /**
+     * RN-39 y RN-156: el nombre del cliente nuevo. Su teléfono sale del WhatsApp y solo se pregunta
+     * en una conversación que no lo trae.
+     *
+     * @return array{0: string, 1: string, 2: array<string, string>}|null
+     */
+    private function pasosDelClienteNuevo(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): ?array
+    {
         if ($cliente === null && $conversacion->telefono === null && $solicitud->cliente_telefono === null) {
             return ['cliente_telefono', 'cliente_telefono', []];
         }
@@ -1013,11 +1044,13 @@ class ConversacionWhatsappService
     }
 
     /**
-     * RN-105, "Enviar": nombre, teléfono y dirección de quien recibe; luego dónde se recoge.
+     * spec 031 v1.11, RN-151, "Enviar": primero quien recibe (nombre, dirección y teléfono); luego
+     * el cliente: quién le da el paquete al repartidor (RN-153), su nombre si es nuevo y dónde se
+     * recoge.
      *
      * @return array{0: string, 1: string, 2: array<string, string>}|null
      */
-    private function pasosParaEnviar(WhatsappSolicitud $solicitud, ?Cliente $cliente): ?array
+    private function pasosParaEnviar(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): ?array
     {
         $nombre = ['nombre' => $solicitud->destinatario_nombre ?? 'quien recibe'];
 
@@ -1025,30 +1058,57 @@ class ConversacionWhatsappService
             return ['destinatario_nombre', 'destinatario_nombre', []];
         }
 
-        if ($solicitud->destinatario_telefono === null) {
-            return ['destinatario_telefono', 'destinatario_telefono', $nombre];
-        }
-
         if (! $solicitud->tieneEntrega()) {
             return ['entrega', 'entrega', $nombre];
         }
 
+        if ($solicitud->destinatario_telefono === null) {
+            return ['destinatario_telefono', 'destinatario_telefono', $nombre];
+        }
+
+        if ($solicitud->quien_entrega === null) {
+            return ['quien_entrega', 'quien_entrega', []];
+        }
+
+        $entregador = ['nombre' => $solicitud->contacto_recogida_nombre ?: 'quien lo entrega'];
+
+        if ($solicitud->entregaOtraPersona()) {
+            if ($solicitud->contacto_recogida_nombre === null) {
+                return ['contacto_recogida_nombre', 'entregador_nombre', []];
+            }
+
+            // Vacío: el cliente no lo sabe y se sigue sin él.
+            if ($solicitud->contacto_recogida_telefono === null) {
+                return ['contacto_recogida_telefono', 'entregador_telefono', $entregador];
+            }
+        }
+
+        $delCliente = $this->pasosDelClienteNuevo($solicitud, $conversacion, $cliente);
+
+        if ($delCliente !== null) {
+            return $delCliente;
+        }
+
         if (! $solicitud->tieneRecogida()) {
-            return $this->ofrecerGuardada($solicitud, $cliente, 'recogida') ?? ['recogida', 'recogida', []];
+            // La dirección guardada es del cliente: solo se ofrece si él lo entrega.
+            return $solicitud->entregaOtraPersona()
+                ? ['recogida', 'recogida_otra', $entregador]
+                : ($this->ofrecerGuardada($solicitud, $cliente, 'recogida') ?? ['recogida', 'recogida', []]);
         }
 
         return null;
     }
 
     /**
-     * RN-105, "Recibir": nombre, teléfono y dirección de quien entrega; a dónde se lo llevamos; y
-     * una vez, qué debe saber el repartidor al recoger (RN-124). Quien recibe es el cliente.
+     * spec 031 v1.11, RN-152, "Recibir": primero quien lo manda (nombre, teléfono, dirección y qué
+     * debe saber el repartidor al recoger, RN-124); luego el cliente: su nombre si es nuevo y a dónde
+     * se lo llevamos. Quien recibe es el cliente.
      *
      * @return array{0: string, 1: string, 2: array<string, string>}|null
      */
-    private function pasosParaRecibir(WhatsappSolicitud $solicitud, ?Cliente $cliente): ?array
+    private function pasosParaRecibir(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): ?array
     {
-        $nombre = ['nombre' => $solicitud->contacto_recogida_nombre ?: 'quien te lo entrega'];
+        $nombre = ['nombre' => $solicitud->contacto_recogida_nombre ?: 'quien te lo manda'];
 
         if ($solicitud->contacto_recogida_nombre === null) {
             return ['contacto_recogida_nombre', 'remitente_nombre', []];
@@ -1063,15 +1123,45 @@ class ConversacionWhatsappService
             return ['recogida', 'recogida_recibir', $nombre];
         }
 
-        if (! $solicitud->tieneEntrega()) {
-            return $this->ofrecerGuardada($solicitud, $cliente, 'entrega') ?? ['entrega', 'entrega_recibir', []];
-        }
-
         if (! $solicitud->indicaciones_preguntadas && ($solicitud->recogida_referencias ?? '') === '') {
             return ['indicaciones_recogida', 'indicaciones_recogida', []];
         }
 
+        $delCliente = $this->pasosDelClienteNuevo($solicitud, $conversacion, $cliente);
+
+        if ($delCliente !== null) {
+            return $delCliente;
+        }
+
+        if (! $solicitud->tieneEntrega()) {
+            return $this->ofrecerGuardada($solicitud, $cliente, 'entrega') ?? ['entrega', 'entrega_recibir', []];
+        }
+
         return null;
+    }
+
+    /** RN-154: los pasos que preguntan por el propio cliente, no por la otra persona. */
+    private function esPasoDelCliente(WhatsappSolicitud $solicitud, string $paso): bool
+    {
+        $delCliente = $solicitud->recibe()
+            ? ['cliente_telefono', 'cliente_nombre', 'entrega', 'entrega_ofrecida']
+            : ['quien_entrega', 'contacto_recogida_nombre', 'contacto_recogida_telefono', 'cliente_telefono', 'cliente_nombre', 'recogida', 'recogida_ofrecida'];
+
+        return $solicitud->sentido !== null && in_array($paso, $delCliente, true);
+    }
+
+    /** RN-154: quien recibe (al enviar) o quien lo manda (al recibir), para "Listo con {nombre}". */
+    private function nombreDeLaOtraPersona(WhatsappSolicitud $solicitud): string
+    {
+        return (string) ($solicitud->recibe()
+            ? ($solicitud->contacto_recogida_nombre ?: 'quien te lo manda')
+            : ($solicitud->destinatario_nombre ?? 'quien recibe'));
+    }
+
+    /** @return array<string, string> */
+    private function botonesQuienEntrega(): array
+    {
+        return [self::BOTON_YO_ENTREGO => '🙋 Yo lo entrego', self::BOTON_OTRA_ENTREGA => '👤 Otra persona'];
     }
 
     /**
@@ -1115,14 +1205,29 @@ class ConversacionWhatsappService
             $cambio = true;
         }
 
-        if ($e->destinatarioNombre !== '') {
+        // Al preguntar quién entrega, un nombre suelto es de esa persona aunque la IA lo ponga como
+        // quien recibe (spec 031 v1.11, RN-158).
+        $remitenteNombre = $e->remitenteNombre !== '' ? $e->remitenteNombre
+            : ($solicitud->paso === 'contacto_recogida_nombre' ? $e->destinatarioNombre : '');
+
+        if ($e->destinatarioNombre !== '' && $solicitud->paso !== 'contacto_recogida_nombre') {
             $solicitud->destinatario_nombre = $e->destinatarioNombre;
             $cambio = true;
         }
 
-        if ($e->remitenteNombre !== '') {
-            $solicitud->contacto_recogida_nombre = mb_substr($e->remitenteNombre, 0, 255);
+        // Al preguntar su nombre, el cliente no está diciendo quién entrega.
+        if ($remitenteNombre !== '' && $solicitud->paso !== 'cliente_nombre') {
+            $solicitud->contacto_recogida_nombre = mb_substr($remitenteNombre, 0, 255);
             $cambio = true;
+
+            // RN-153: al enviar, nombrar a quien entrega ya contesta "¿tú lo entregas?".
+            if (! $solicitud->recibe()) {
+                $solicitud->quien_entrega = WhatsappSolicitud::ENTREGA_OTRA;
+            }
+        }
+
+        if (! $solicitud->recibe() && $e->entregaElCliente !== ExtraccionPedido::NO_DICHO && $remitenteNombre === '') {
+            $cambio = $this->anotarQuienEntrega($solicitud, $e->entregaElCliente === ExtraccionPedido::SI) || $cambio;
         }
 
         // RN-120 y RN-130: "la 2", "la primera" responde las opciones que se ofrecieron.
@@ -1216,6 +1321,28 @@ class ConversacionWhatsappService
         }
 
         return $cambio;
+    }
+
+    /**
+     * RN-153: si el paquete lo entrega el cliente o alguien más. Si lo entrega él, se olvida a la
+     * otra persona que se hubiera anotado.
+     */
+    private function anotarQuienEntrega(WhatsappSolicitud $solicitud, bool $elCliente): bool
+    {
+        $quien = $elCliente ? WhatsappSolicitud::ENTREGA_CLIENTE : WhatsappSolicitud::ENTREGA_OTRA;
+
+        if ($solicitud->quien_entrega === $quien) {
+            return false;
+        }
+
+        $solicitud->quien_entrega = $quien;
+
+        if ($elCliente) {
+            $solicitud->contacto_recogida_nombre = null;
+            $solicitud->contacto_recogida_telefono = null;
+        }
+
+        return true;
     }
 
     /** "no", "nada", "ninguna", "así está bien": no hay nada que agregar. */
@@ -1634,10 +1761,14 @@ class ConversacionWhatsappService
                 : []),
             "📦 Recoger en: {$solicitud->recogida_direccion}",
             ...($recibe ? ["👤 Entrega: {$quienEntrega}{$telefonoEntrega}"] : []),
+            // spec 031 v1.11, RN-157: al enviar, solo si lo entrega otra persona.
+            ...($solicitud->entregaOtraPersona() ? ["🙋 Entrega: {$quienEntrega}{$telefonoEntrega}"] : []),
             ...(($solicitud->recogida_referencias ?? '') !== '' ? ["📝 Al recoger: {$solicitud->recogida_referencias}"] : []),
             ($recibe ? '📍 Te lo llevamos a: ' : '📍 Entregar en: ').$solicitud->entrega_direccion,
             ...(($solicitud->entrega_referencias ?? '') !== '' ? ["📝 Al entregar: {$solicitud->entrega_referencias}"] : []),
             ...($recibe ? [] : ["👤 Recibe: {$solicitud->destinatario_nombre}, {$solicitud->destinatario_telefono}"]),
+            // RN-156: el teléfono del cliente es el de su WhatsApp.
+            $this->frases->decir('telefono_del_cliente'),
             $lineaEnvio,
             // spec tenant/045, RN-79.
             ...($solicitud->tarifa_nocturna ? ['🌙 '.$this->frases->decir('incluye_tarifa_nocturna')] : []),
@@ -1704,6 +1835,21 @@ class ConversacionWhatsappService
             $solicitud->sentido = $boton === self::BOTON_RECIBIR ? WhatsappSolicitud::RECIBIR : WhatsappSolicitud::ENVIAR;
 
             return $this->avanzar($solicitud, $conversacion, $cliente, '', false, []);
+        }
+
+        // spec 031 v1.11, RN-153: "Yo lo entrego" / "Otra persona".
+        if ($boton === self::BOTON_YO_ENTREGO || $boton === self::BOTON_OTRA_ENTREGA) {
+            if ($solicitud === null) {
+                return $this->texto('sin_pendiente');
+            }
+
+            if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO) {
+                return $this->texto('pulsa_boton');
+            }
+
+            $cambio = ! $solicitud->recibe() && $this->anotarQuienEntrega($solicitud, $boton === self::BOTON_YO_ENTREGO);
+
+            return $this->avanzar($solicitud, $conversacion, $cliente, '', $cambio, []);
         }
 
         // RN-110: el cliente dice si lo que escribió era un envío nuevo o sobre el que va en curso.
@@ -1888,8 +2034,9 @@ class ConversacionWhatsappService
             'telefono_solicitante' => $recibe ? ($solicitud->destinatario_telefono ?? $telefonoCliente) : $solicitud->destinatario_telefono,
             'descripcion_paquete' => $solicitud->descripcion_paquete,
             // RN-123 y RN-127: lo que el repartidor ve en cada punto.
-            'contacto_recogida_nombre' => $recibe ? $solicitud->contacto_recogida_nombre : null,
-            'contacto_recogida_telefono' => $recibe && $solicitud->contacto_recogida_telefono !== '' ? $solicitud->contacto_recogida_telefono : null,
+            // spec 031 v1.11, RN-153: al enviar, quien entrega va solo si es otra persona.
+            'contacto_recogida_nombre' => $recibe || $solicitud->entregaOtraPersona() ? $solicitud->contacto_recogida_nombre : null,
+            'contacto_recogida_telefono' => ($recibe || $solicitud->entregaOtraPersona()) && $solicitud->contacto_recogida_telefono !== '' ? $solicitud->contacto_recogida_telefono : null,
             'referencias_recogida' => $solicitud->recogida_referencias !== '' ? $solicitud->recogida_referencias : null,
             'referencias_entrega' => $solicitud->entrega_referencias !== '' ? $solicitud->entrega_referencias : null,
             'direccion_recogida' => mb_substr((string) $solicitud->recogida_direccion, 0, 255),
@@ -2091,6 +2238,11 @@ class ConversacionWhatsappService
             'Teléfono de quien recibe' => $solicitud->destinatario_telefono,
             'Entrega' => $solicitud->entrega_direccion ?? $solicitud->entrega_texto,
             'Recogida' => $solicitud->recogida_direccion ?? $solicitud->recogida_texto,
+            'Quien le da el paquete al repartidor' => match ($solicitud->recibe() ? null : $solicitud->quien_entrega) {
+                WhatsappSolicitud::ENTREGA_CLIENTE => 'el cliente mismo',
+                WhatsappSolicitud::ENTREGA_OTRA => 'otra persona',
+                default => null,
+            },
             'Quien entrega en la recogida' => $solicitud->contacto_recogida_nombre,
             'Teléfono de quien entrega' => $solicitud->contacto_recogida_telefono,
             'Indicaciones al recoger' => $solicitud->recogida_referencias,
