@@ -7,6 +7,7 @@ namespace App\Services\Cliente;
 use App\Services\CotizacionPedidoService;
 use App\Support\HoraOperacion;
 use App\Support\HorarioAtencion;
+use App\Support\Programacion;
 use Carbon\CarbonInterface;
 use Illuminate\Validation\ValidationException;
 
@@ -16,12 +17,6 @@ use Illuminate\Validation\ValidationException;
  */
 class CotizacionApp
 {
-    /** RN-28: un programado va al menos 30 minutos en el futuro. */
-    public const MINUTOS_MINIMOS_PROGRAMADO = 30;
-
-    /** Hasta cuántos días adelante se puede programar. */
-    public const DIAS_MAXIMOS_PROGRAMADO = 7;
-
     public function __construct(
         private readonly CotizacionPedidoService $cotizacion,
         private readonly SelloCotizacion $sellos,
@@ -46,7 +41,7 @@ class CotizacionApp
     }
 
     /**
-     * RN-28 y RN-29. Un programado fuera de tiempo o de horario es un error de captura (422 con el
+     * RN-28 y RN-29 (v1.9). Un programado fuera de tiempo o de horario es un error de captura (422 con el
      * campo); "lo antes posible" con la flotilla cerrada devuelve el motivo `FUERA_DE_HORARIO`.
      *
      * @param  array<string, mixed>  $datos
@@ -59,25 +54,8 @@ class CotizacionApp
             return $horario->abiertoAhora() ? null : 'FUERA_DE_HORARIO';
         }
 
-        $momento = HoraOperacion::momento((string) $datos['fecha'], (string) $datos['hora']);
-
-        if ($momento->lt(now()->addMinutes(self::MINUTOS_MINIMOS_PROGRAMADO))) {
-            throw ValidationException::withMessages([
-                'hora' => 'Elige una hora al menos 30 minutos después de ahora.',
-            ]);
-        }
-
-        if ($momento->gt(now()->addDays(self::DIAS_MAXIMOS_PROGRAMADO))) {
-            throw ValidationException::withMessages([
-                'fecha' => 'Puedes programar hasta 7 días adelante.',
-            ]);
-        }
-
-        if (! $horario->abiertoEn($momento)) {
-            throw ValidationException::withMessages([
-                'hora' => 'Elige una hora dentro del horario: '.$horario->texto().'.',
-            ]);
-        }
+        // v1.9: solo hoy o mañana, de 15 en 15, al menos 15 minutos después y dentro del horario.
+        Programacion::validar((string) $datos['fecha'], substr((string) $datos['hora'], 0, 5), 'fecha', 'hora');
 
         return null;
     }

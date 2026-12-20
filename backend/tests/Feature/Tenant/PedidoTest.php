@@ -840,3 +840,106 @@ it('still lets an old pedido with a badly written receiver phone be edited', fun
         ->assertOk()
         ->assertJsonPath('nombre_solicitante', 'Mario S.');
 });
+
+/*
+| spec tenant/006 (versión 2026-12-20): programar solo hoy o mañana, de 15 en 15, al menos 15 minutos
+| después, dentro del horario de atención y con la ventana de la flotilla.
+*/
+
+function pedidoHorario(Tenant $tenant, string $abre, string $cierra): void
+{
+    tenancy()->initialize($tenant);
+    ConfiguracionTenant::establecer(ConfiguracionTenant::HORARIO_ATENCION, json_encode(array_fill_keys(range(1, 7), [$abre, $cierra])));
+    tenancy()->end();
+}
+
+function pedidoProgramado(string $hora, string $dia = 'hoy'): array
+{
+    $local = now()->setTimezone(config('app.timezone_operacion'));
+
+    return [
+        'lo_antes_posible' => false,
+        'fecha_servicio' => match ($dia) {
+            'hoy' => $local->toDateString(),
+            'manana' => $local->copy()->addDay()->toDateString(),
+            default => $local->copy()->addDays(2)->toDateString(),
+        },
+        'hora_desde' => $hora,
+    ];
+}
+
+it('lists the hours of today and tomorrow inside the horario, from 15 minutes after now', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoHorario($tenant, '08:00', '20:00');
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(12, 7));
+
+    $respuesta = $this->actingAs($admin, 'usuario')
+        ->getJson('/api/v1/t/cafe-luna/pedidos/horas-programables')
+        ->assertOk()
+        ->assertJson(['anticipacion_min' => 15, 'ventana_min' => 60, 'abierto_ahora' => true]);
+
+    $hoy = collect($respuesta->json('dias.0.horas'))->pluck('hora');
+    $manana = collect($respuesta->json('dias.1.horas'))->pluck('hora');
+
+    expect($respuesta->json('dias.0.clave'))->toBe('hoy')
+        ->and($hoy->first())->toBe('12:30')
+        ->and($hoy->last())->toBe('19:45')
+        ->and($manana->first())->toBe('08:00')
+        ->and($manana->count())->toBe(48)
+        ->and($respuesta->json('ahora_ms'))->toBe(now()->getTimestampMs());
+});
+
+it('creates a programado with the end hour of the fleet window, without asking for it', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoFingirRuta();
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(12, 0));
+
+    $sello = $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo(pedidoProgramado('12:15')))
+        ->assertOk()
+        ->json('sello');
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosDelCalculo($sello, pedidoProgramado('12:15')))
+        ->assertCreated()
+        ->assertJsonPath('hora_desde', '12:15')
+        ->assertJsonPath('hora_hasta', '13:15');
+});
+
+it('does not program the day after tomorrow, minutes off the quarter or outside the horario', function (string $hora, string $dia, string $campo) {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoFingirRuta();
+    pedidoHorario($tenant, '08:00', '20:00');
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(12, 0));
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo(pedidoProgramado($hora, $dia)))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([$campo]);
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos(pedidoProgramado($hora, $dia)))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([$campo]);
+})->with([
+    'pasado mañana' => ['10:00', 'pasado', 'fecha_servicio'],
+    'a las 13:10' => ['13:10', 'hoy', 'hora_desde'],
+    'después de cerrar' => ['20:15', 'hoy', 'hora_desde'],
+    'antes de abrir mañana' => ['07:45', 'manana', 'hora_desde'],
+]);
+
+it('does not take a lo antes posible outside the horario', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+    pedidoFingirRuta();
+    pedidoHorario($tenant, '08:00', '20:00');
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(21, 0));
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos/calcular', pedidoCalculo())
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['lo_antes_posible']);
+});

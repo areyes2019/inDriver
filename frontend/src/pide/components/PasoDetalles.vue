@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { api } from '../api'
 import { useAsistenteStore } from '../stores/asistente'
 import { useMarcaStore } from '../stores/marca'
+import { useHorasProgramables } from '@/composables/useHorasProgramables'
+import { cuantoFalta, type ClaveDia } from '@/lib/horasProgramables'
 import CampoTexto from './CampoTexto.vue'
 import TarjetasQuienPaga from './TarjetasQuienPaga.vue'
 
@@ -11,24 +14,78 @@ const asistente = useAsistenteStore()
 const marca = useMarcaStore()
 const b = computed(() => asistente.b)
 
-const abierto = computed(() => marca.marca?.abiertoAhora ?? true)
-if (!abierto.value) asistente.b.loAntesPosible = false
+/**
+ * RN-28 (v1.9): solo hoy o mañana, de 15 en 15, al menos 15 minutos después y dentro del horario.
+ * Las horas y la hora oficial vienen del servidor; la lista se actualiza sola.
+ */
+const horas = useHorasProgramables(() => api.horasProgramables(marca.slug))
+horas.iniciar()
 
-const hoy = new Date()
-const iso = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const fechaMinima = iso(hoy)
-const fechaMaxima = iso(new Date(hoy.getTime() + 7 * 86_400_000))
+const abierto = computed(() => horas.datos.value?.abiertoAhora ?? marca.marca?.abiertoAhora ?? true)
+watch(
+  abierto,
+  (siAbierto) => {
+    if (!siAbierto) asistente.b.loAntesPosible = false
+  },
+  { immediate: true },
+)
 
-/** RN-28: al menos 30 minutos en el futuro. */
-const errorHora = computed(() => {
-  const d = b.value
-  if (d.loAntesPosible || !d.fecha || !d.hora) return null
-  const elegida = new Date(`${d.fecha}T${d.hora}:00`).getTime()
-  return elegida < Date.now() + 30 * 60_000
-    ? 'Elige una hora al menos 30 minutos después de ahora'
-    : null
+const hoy = computed(() => horas.dia('hoy'))
+const manana = computed(() => horas.dia('manana'))
+const diaElegido = computed<ClaveDia>(() =>
+  manana.value && b.value.fecha === manana.value.fecha ? 'manana' : 'hoy',
+)
+const horasDelDia = computed(() => horas.dia(diaElegido.value)?.horas ?? [])
+const opcionesDia = computed(() => [
+  { clave: 'hoy' as const, texto: 'Hoy', hay: (hoy.value?.horas.length ?? 0) > 0 },
+  { clave: 'manana' as const, texto: 'Mañana', hay: (manana.value?.horas.length ?? 0) > 0 },
+])
+
+const avisoHora = ref<string | null>(null)
+
+function elegirDia(clave: ClaveDia): void {
+  const dia = horas.dia(clave)
+  if (!dia) return
+  asistente.b.fecha = dia.fecha
+  asistente.b.hora = ''
+  avisoHora.value = null
+}
+
+function etiquetaHora(hora: string, inicioMs: number): string {
+  return diaElegido.value === 'hoy'
+    ? `${hora} (${cuantoFalta(inicioMs, horas.ahoraMs.value)})`
+    : hora
+}
+
+// Al programar, la fecha siempre es la de hoy o la de mañana; un borrador viejo se corrige. Sin
+// horas para hoy, queda mañana.
+watch(
+  [() => horas.datos.value, () => b.value.loAntesPosible],
+  () => {
+    if (!horas.datos.value || b.value.loAntesPosible) return
+    const valida = [hoy.value?.fecha, manana.value?.fecha].includes(b.value.fecha)
+    const sinHorasHoy = !opcionesDia.value[0]!.hay
+    if (!valida || (sinHorasHoy && diaElegido.value === 'hoy')) {
+      elegirDia(sinHorasHoy ? 'manana' : 'hoy')
+    }
+  },
+  { immediate: true },
+)
+
+// Mejora 3: si la hora elegida ya no está en la lista (pasó el tiempo), se vacía y se avisa.
+watch(horasDelDia, (lista) => {
+  if (b.value.hora !== '' && !lista.some((h) => h.hora === b.value.hora)) {
+    asistente.b.hora = ''
+    avisoHora.value = 'Esa hora ya no está disponible, elige otra'
+  }
 })
+
+watch(
+  () => b.value.hora,
+  (hora) => {
+    if (hora !== '') avisoHora.value = null
+  },
+)
 </script>
 
 <template>
@@ -87,27 +144,48 @@ const errorHora = computed(() => {
         Ahora estamos cerrados ({{ marca.marca?.horario }}). Puedes programarlo.
       </p>
 
-      <div v-if="!b.loAntesPosible" class="mt-4 grid grid-cols-2 gap-3">
-        <label class="block">
-          <span class="mb-1.5 block text-sm font-semibold">Día</span>
-          <input
-            v-model="asistente.b.fecha"
-            type="date"
-            :min="fechaMinima"
-            :max="fechaMaxima"
-            class="min-h-14 w-full rounded-2xl bg-white px-3 text-base ring-1 ring-linea outline-none focus:ring-2 focus:ring-morado-500"
-          />
-        </label>
+      <div v-if="!b.loAntesPosible" class="mt-4 space-y-3">
+        <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Día">
+          <button
+            v-for="opcion in opcionesDia"
+            :key="opcion.clave"
+            type="button"
+            role="radio"
+            :aria-checked="diaElegido === opcion.clave"
+            :disabled="!opcion.hay"
+            class="min-h-12 rounded-2xl bg-white font-semibold ring-1 disabled:opacity-45"
+            :class="
+              diaElegido === opcion.clave
+                ? 'text-morado-700 ring-2 ring-morado-600'
+                : 'text-tinta ring-linea'
+            "
+            @click="elegirDia(opcion.clave)"
+          >
+            {{ opcion.texto }}
+          </button>
+        </div>
         <label class="block">
           <span class="mb-1.5 block text-sm font-semibold">Hora</span>
-          <input
+          <select
             v-model="asistente.b.hora"
-            type="time"
-            step="900"
             class="min-h-14 w-full rounded-2xl bg-white px-3 text-base ring-1 ring-linea outline-none focus:ring-2 focus:ring-morado-500"
-          />
+          >
+            <option value="" disabled>
+              {{ horasDelDia.length > 0 ? 'Elige una hora' : 'Sin horas disponibles' }}
+            </option>
+            <option v-for="h in horasDelDia" :key="h.hora" :value="h.hora">
+              {{ etiquetaHora(h.hora, h.inicioMs) }}
+            </option>
+          </select>
         </label>
-        <p v-if="errorHora" class="col-span-2 text-sm text-peligro" role="alert">{{ errorHora }}</p>
+        <p v-if="avisoHora" class="text-sm text-peligro" role="alert">{{ avisoHora }}</p>
+        <p
+          v-else-if="horas.fallo.value && !horas.datos.value"
+          class="text-sm text-peligro"
+          role="alert"
+        >
+          No pudimos cargar las horas. Revisa tu conexión.
+        </p>
       </div>
     </section>
   </div>

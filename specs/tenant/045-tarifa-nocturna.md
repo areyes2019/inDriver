@@ -7,7 +7,7 @@
 | ID | SPEC-045 |
 | Módulo | Configuración / Tarifas |
 | Versión | 1.1 |
-| Estado | Aprobada el 2026-12-15 (16 asunciones, 5 adiciones técnicas y la decisión del cargo extra). Implementada el 2026-12-15 (ver §13); sin desplegar. Versión 1.1 aprobada el 2026-12-17 (RN-17 bis: el Panel cotiza con la ruta medida por el servidor) |
+| Estado | Aprobada el 2026-12-15 (16 asunciones, 5 adiciones técnicas y la decisión del cargo extra). Implementada el 2026-12-15 (ver §13); sin desplegar. Versión 1.1 aprobada el 2026-12-17 (RN-17 bis: el Panel cotiza con la ruta medida por el servidor). Nota del 2026-12-20: programados solo hoy o mañana, de 15 en 15 (spec 006 versión 2026-12-20); sin cambio de reglas aquí |
 | Depende de | SPEC tenant/006 (fórmula del total, redondeo y máquina de estados), SPEC tenant/015 (tarifas del tenant), SPEC tenant/022 (cargo extra por cambio de destino), SPEC tenant/030 (comisiones), SPEC tenant/031 (pedidos por WhatsApp), SPEC tenant/035 (app de clientes), SPEC tenant/044 (promociones) |
 | Modifica | SPEC tenant/015 (sección "Cambios por la spec 045"), SPEC tenant/006 (sección "Cambios por la spec 045"), SPEC tenant/031 → 1.6, SPEC tenant/035 → 1.7 |
 | Reemplaza | — |
@@ -114,6 +114,10 @@ kilómetros incluidos son los mismos que de día."
   - "Lo antes posible": la hora en que se cotiza.
   - Programado: `fecha_servicio` + `hora_desde`. Si la ventana cruza el cambio de horario, no
     importa: decide el inicio.
+  - *Nota del 2026-12-20 (spec 006 versión 2026-12-20):* ahora la hora se elige de una lista de Hoy o
+    Mañana, de 15 en 15. Cambiar el día o la hora borra el cálculo del Panel y la cotización de la
+    app, y en WhatsApp olvida el precio si cambia de día a noche (RN-13): el precio siempre se vuelve a
+    calcular con la hora nueva.
 
 ### Cálculo
 

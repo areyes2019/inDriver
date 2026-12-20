@@ -154,6 +154,8 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
                 // ventana "Nuevo envío". Se repite cada vez que cambia la ruta o el horario, así que va
                 // en el bucket de lectura.
                 Route::post('/pedidos/calcular', [PedidoController::class, 'calcular']);
+                // spec tenant/006 (versión 2026-12-20): las horas de hoy y mañana para programar.
+                Route::get('/pedidos/horas-programables', [PedidoController::class, 'horasProgramables']);
 
                 // Bandeja de WhatsApp (spec tenant/031, etapa 7b): se relee sola con cada aviso del
                 // socket, igual que el Panel, así que va en el mismo bucket de lectura.
@@ -290,6 +292,8 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
     // App de clientes (spec tenant/035). Token propio (`cliente-token`), nunca la sesión del Panel.
     Route::prefix('cliente')->group(function () {
         Route::get('/marca', [ClienteMarcaController::class, 'show'])->middleware('throttle:cliente-publico');
+        // spec tenant/035 v1.9: las horas de hoy y mañana para programar, con la hora del servidor.
+        Route::get('/horas-programables', [ClienteMarcaController::class, 'horasProgramables'])->middleware('throttle:cliente-publico');
         Route::get('/marca/archivos/{archivo}', [ClienteMarcaArchivoController::class, 'show'])
             ->middleware('throttle:cliente-marca')
             ->name('cliente.marca.archivo');

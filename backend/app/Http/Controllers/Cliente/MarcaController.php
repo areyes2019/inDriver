@@ -9,6 +9,7 @@ use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\ZonaServicio;
 use App\Support\HorarioAtencion;
 use App\Support\MarcaFlotilla;
+use App\Support\Programacion;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -44,6 +45,12 @@ class MarcaController extends Controller
             'horario' => $horario->texto(),
             'abierto_ahora' => $horario->abiertoAhora(),
         ]);
+    }
+
+    /** spec tenant/035 v1.9, RN-28: la hora del servidor y las horas que se pueden programar. */
+    public function horasProgramables(): JsonResponse
+    {
+        return response()->json(Programacion::disponibles());
     }
 
     /**

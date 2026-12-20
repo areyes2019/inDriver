@@ -12,6 +12,8 @@ import UiModalidadPagoSelector, {
   type ModalidadPago,
 } from '@/components/ui/UiModalidadPagoSelector.vue'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
+import { useHorasProgramables } from '@/composables/useHorasProgramables'
+import { cuantoFalta, type ClaveDia, type HorasProgramablesApi } from '@/lib/horasProgramables'
 
 /**
  * Ventana "Nuevo envío" (spec tenant/006, versión 2026-12-17). Reemplaza al panel deslizante Nueva
@@ -81,9 +83,10 @@ function formInicial() {
     referencias_recogida: '',
     referencias_entrega: '',
     lo_antes_posible: true,
-    fecha_servicio: '',
+    // spec tenant/006 (versión 2026-12-20): solo hoy o mañana, y la hora de la lista. La hora final
+    // la pone el servidor con la ventana de la flotilla.
+    dia: 'hoy' as ClaveDia,
     hora_desde: '',
-    hora_hasta: '',
     modalidad_pago: 'RECEPTOR_PAGA_ENVIO' as ModalidadPago,
     importe_cobro: '0',
   }
@@ -117,11 +120,58 @@ function limpiarErrores() {
   error.value = ''
 }
 
-/** La fecha de hoy del navegador, `AAAA-MM-DD`, para que el calendario no deje elegir días pasados. */
-const hoy = computed(() => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+// --- Horario (spec tenant/006, versión 2026-12-20, RN-NE-08 a RN-NE-11) ---
+
+const horas = useHorasProgramables(async () => {
+  const { data } = await http.get<HorasProgramablesApi>(`/t/${slug}/pedidos/horas-programables`)
+  return data
 })
+
+const abiertoAhora = computed(() => horas.datos.value?.abiertoAhora ?? true)
+const horasDelDia = computed(() => horas.dia(form.dia)?.horas ?? [])
+const hayHorasHoy = computed(() => (horas.dia('hoy')?.horas.length ?? 0) > 0)
+const hayHorasManana = computed(() => (horas.dia('manana')?.horas.length ?? 0) > 0)
+
+function etiquetaHora(hora: string, inicioMs: number): string {
+  return form.dia === 'hoy' ? `${hora} (${cuantoFalta(inicioMs, horas.ahoraMs.value)})` : hora
+}
+
+// Fuera del horario no hay "lo antes posible" (RN-NE-09).
+watch(abiertoAhora, (abierto) => {
+  if (!abierto) form.lo_antes_posible = false
+})
+
+// Sin horas para hoy, queda elegido mañana (RN-NE-10).
+watch([hayHorasHoy, () => horas.datos.value], ([hayHoy]) => {
+  if (!hayHoy && horas.datos.value && form.dia === 'hoy') form.dia = 'manana'
+})
+
+const opcionesDia = computed(() => [
+  { clave: 'hoy' as const, texto: 'Hoy', hay: hayHorasHoy.value },
+  { clave: 'manana' as const, texto: 'Mañana', hay: hayHorasManana.value },
+])
+
+// Mejora 3: si la hora elegida ya no está en la lista (pasó el tiempo), se vacía y se avisa. Al
+// cambiar de día solo se vacía (abajo), sin aviso.
+watch([horasDelDia, () => form.dia], ([lista, dia], [, diaAntes]) => {
+  if (dia !== diaAntes) return
+  if (form.hora_desde !== '' && !lista.some((h) => h.hora === form.hora_desde)) {
+    form.hora_desde = ''
+    fieldErrors.hora_desde = 'Esa hora ya no está disponible, elige otra.'
+  }
+})
+
+watch(
+  () => form.dia,
+  () => {
+    form.hora_desde = ''
+  },
+)
+
+/** La fecha que corresponde a "hoy" o "mañana" para el servidor. */
+function fechaElegida(): string | null {
+  return horas.dia(form.dia)?.fecha ?? null
+}
 
 // --- Cliente frecuente (NE-10) ---
 
@@ -298,7 +348,7 @@ watch(
     entrega.value.lat,
     entrega.value.lng,
     form.lo_antes_posible,
-    form.fecha_servicio,
+    form.dia,
     form.hora_desde,
   ],
   () => {
@@ -312,31 +362,20 @@ const puedeCalcular = computed(
   () =>
     coordenadas(recogida.value) !== null &&
     coordenadas(entrega.value) !== null &&
-    (form.lo_antes_posible || (form.fecha_servicio !== '' && form.hora_desde !== '')) &&
+    (form.lo_antes_posible || form.hora_desde !== '') &&
     !calculando.value,
 )
 
-/** RN-NE-04, revisado también en el navegador para no gastar una consulta a Google en balde. */
+/** RN-NE-04 y RN-NE-10: la lista ya solo trae horas válidas; el servidor lo revisa otra vez. */
 function horarioValido(): boolean {
-  if (form.lo_antes_posible) return true
-
-  if (!form.fecha_servicio) {
-    fieldErrors.fecha_servicio = 'Indica la fecha del servicio o marca "Lo antes posible".'
-    return false
-  }
-  if (!form.hora_desde || !form.hora_hasta) {
-    fieldErrors.hora_desde = 'Indica la hora desde y hasta, o marca "Lo antes posible".'
-    return false
-  }
-  if (form.hora_hasta <= form.hora_desde) {
-    fieldErrors.hora_hasta = 'La hora hasta debe ser posterior a la hora desde.'
+  if (form.lo_antes_posible) {
+    if (abiertoAhora.value) return true
+    fieldErrors.lo_antes_posible = 'Ahora estamos fuera del horario de atención. Programa el envío.'
     return false
   }
 
-  const inicio = new Date(`${form.fecha_servicio}T${form.hora_desde}`)
-  if (inicio.getTime() < Date.now() + 15 * 60 * 1000) {
-    fieldErrors.hora_desde =
-      'El envío programado debe empezar al menos 15 minutos después de ahora.'
+  if (!form.hora_desde || fechaElegida() === null) {
+    fieldErrors.hora_desde = 'Elige la hora del envío o marca "Lo antes posible".'
     return false
   }
   return true
@@ -361,9 +400,8 @@ async function calcular() {
       recogida: coordenadas(recogida.value),
       entrega: coordenadas(entrega.value),
       lo_antes_posible: form.lo_antes_posible,
-      fecha_servicio: form.lo_antes_posible ? null : form.fecha_servicio,
+      fecha_servicio: form.lo_antes_posible ? null : fechaElegida(),
       hora_desde: form.lo_antes_posible ? null : form.hora_desde,
-      hora_hasta: form.lo_antes_posible ? null : form.hora_hasta,
     })
     calculo.value = {
       distancia_km: Number(data.distancia_km),
@@ -439,13 +477,14 @@ async function agendar() {
   try {
     await http.post(`/t/${slug}/pedidos`, {
       ...form,
+      // "Hoy" o "mañana" viaja como fecha_servicio; `undefined` no se manda.
+      dia: undefined,
       // Con cliente registrado se usa su teléfono: el solicitante capturado no aplica (spec 046, RN-03).
       nombre_contratante: form.id_cliente === null ? form.nombre_contratante.trim() || null : null,
       telefono_contratante:
         form.id_cliente === null ? form.telefono_contratante.trim() || null : null,
-      fecha_servicio: form.lo_antes_posible ? null : form.fecha_servicio,
+      fecha_servicio: form.lo_antes_posible ? null : fechaElegida(),
       hora_desde: form.lo_antes_posible ? null : form.hora_desde,
-      hora_hasta: form.lo_antes_posible ? null : form.hora_hasta,
       referencias_recogida: form.referencias_recogida.trim() || null,
       referencias_entrega: form.referencias_entrega.trim() || null,
       direccion_recogida: recogida.value.direccion,
@@ -498,10 +537,12 @@ watch(
   () => props.abierto,
   async (visible) => {
     if (visible) {
+      horas.iniciar()
       window.addEventListener('keydown', onKeydown)
       await prepararMapa()
       if (!clienteElegido.value) buscadorRef.value?.focus()
     } else {
+      horas.detener()
       window.removeEventListener('keydown', onKeydown)
     }
   },
@@ -779,37 +820,71 @@ const claseCampo =
             </span>
           </div>
 
-          <!-- Horario -->
-          <label class="flex items-center gap-2">
-            <input
-              v-model="form.lo_antes_posible"
-              type="checkbox"
-              class="rounded border-gray-300"
-            />
-            <span class="text-sm font-semibold text-heading">Lo antes posible</span>
-          </label>
+          <!-- Horario (spec tenant/006, versión 2026-12-20) -->
+          <div>
+            <label class="flex items-center gap-2">
+              <input
+                v-model="form.lo_antes_posible"
+                type="checkbox"
+                class="rounded border-gray-300 disabled:opacity-50"
+                :disabled="!abiertoAhora"
+              />
+              <span class="text-sm font-semibold text-heading">Lo antes posible</span>
+            </label>
+            <p v-if="!abiertoAhora" class="mt-1 text-xs text-body">
+              Fuera del horario de atención ({{ horas.datos.value?.horario }}): solo se puede
+              programar.
+            </p>
+            <span v-if="fieldErrors.lo_antes_posible" class="mt-1 block text-xs text-red-600">
+              {{ fieldErrors.lo_antes_posible }}
+            </span>
+          </div>
 
-          <div v-if="!form.lo_antes_posible" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label class="block">
-              <span class="mb-1 block text-sm font-semibold text-heading">Fecha</span>
-              <input v-model="form.fecha_servicio" type="date" :min="hoy" :class="claseCampo" />
+          <div v-if="!form.lo_antes_posible" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <span class="mb-1 block text-sm font-semibold text-heading">Día</span>
+              <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Día del envío">
+                <button
+                  v-for="opcion in opcionesDia"
+                  :key="opcion.clave"
+                  type="button"
+                  role="radio"
+                  :aria-checked="form.dia === opcion.clave"
+                  :disabled="!opcion.hay"
+                  class="rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus:ring-2 focus:ring-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+                  :class="
+                    form.dia === opcion.clave
+                      ? 'border-transparent bg-accent-soft text-accent'
+                      : 'border-default text-heading hover:bg-black/5'
+                  "
+                  @click="form.dia = opcion.clave"
+                >
+                  {{ opcion.texto }}
+                </button>
+              </div>
               <span v-if="fieldErrors.fecha_servicio" class="mt-1 block text-xs text-red-600">
                 {{ fieldErrors.fecha_servicio }}
               </span>
-            </label>
+            </div>
             <label class="block">
-              <span class="mb-1 block text-sm font-semibold text-heading">Hora desde</span>
-              <input v-model="form.hora_desde" type="time" :class="claseCampo" />
+              <span class="mb-1 block text-sm font-semibold text-heading">Hora</span>
+              <select v-model="form.hora_desde" :class="claseCampo">
+                <option value="" disabled>
+                  {{ horasDelDia.length > 0 ? 'Elige una hora' : 'Sin horas disponibles' }}
+                </option>
+                <option v-for="h in horasDelDia" :key="h.hora" :value="h.hora">
+                  {{ etiquetaHora(h.hora, h.inicioMs) }}
+                </option>
+              </select>
             </label>
-            <label class="block">
-              <span class="mb-1 block text-sm font-semibold text-heading">Hora hasta</span>
-              <input v-model="form.hora_hasta" type="time" :class="claseCampo" />
-            </label>
+            <span v-if="fieldErrors.hora_desde" class="block text-xs text-red-600 sm:col-span-2">
+              {{ fieldErrors.hora_desde }}
+            </span>
             <span
-              v-if="fieldErrors.hora_desde || fieldErrors.hora_hasta"
-              class="block text-xs text-red-600 sm:col-span-3"
+              v-else-if="horas.fallo.value && !horas.datos.value"
+              class="block text-xs text-red-600 sm:col-span-2"
             >
-              {{ fieldErrors.hora_desde || fieldErrors.hora_hasta }}
+              No se pudieron cargar las horas. Cierra y vuelve a abrir la ventana.
             </span>
           </div>
 

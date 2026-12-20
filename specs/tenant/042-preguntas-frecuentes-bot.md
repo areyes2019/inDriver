@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-042 |
 | Módulo | Pedidos / Canal WhatsApp: respuestas a preguntas frecuentes |
-| Versión | 1.5 |
-| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043). 1.2 del 2026-12-15: pregunta `como_funciona` (qué es el servicio en general). 1.3 del 2026-12-15: "Inf" / "Información" contesta `como_funciona` con las ventajas. 1.4, reescrita el 2026-12-15: sin pregunta de cierre cuando el cliente se despide (D-09, RN-04). 1.5 del 2026-12-16: pregunta `horario` con horario fijo de 8:00 a 20:00 (D-10, RN-13) y respuesta de `agendar` al día con los programados de spec 031 v1.3 (D-11, RN-14) |
+| Versión | 1.6 |
+| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043). 1.2 del 2026-12-15: pregunta `como_funciona` (qué es el servicio en general). 1.3 del 2026-12-15: "Inf" / "Información" contesta `como_funciona` con las ventajas. 1.4, reescrita el 2026-12-15: sin pregunta de cierre cuando el cliente se despide (D-09, RN-04). 1.5 del 2026-12-16: pregunta `horario` con horario fijo de 8:00 a 20:00 (D-10, RN-13) y respuesta de `agendar` al día con los programados de spec 031 v1.3 (D-11, RN-14). 1.6 del 2026-12-20: la respuesta de `agendar` dice 15 minutos de anticipación en lugar de media hora (spec 031 v1.13, RN-14) |
 | Depende de | SPEC tenant/031 (pedidos por WhatsApp; D17, D23, D28, RN-22 a RN-24, RN-61 a RN-63, RN-77) |
 | Reemplaza | — |
 
@@ -104,7 +104,9 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 - **RN-14.** *(Versión 1.5)* Nueva respuesta de `agendar`, que se suma a sus ejemplos "¿puedo programar un envío?" y "¿lo pueden recoger mañana temprano?":
   > Sí 🗓️ Puedes programar tu envío para hoy o para mañana: mientras armamos tu pedido, dime a qué hora lo necesitas, por ejemplo "mañana a las 4 de la tarde". Necesito al menos media hora de anticipación. Para otro día, comunícate con la flotilla al {telefono_flotilla}.
 
-  Solo dice lo que valida spec 031, RN-67 (hoy o mañana, 30 minutos mínimo). No menciona el horario: si la hora queda fuera de `horario_atencion`, el bot ya lo dice al validar.
+  *(Versión 1.6)* "Necesito al menos media hora de anticipación." cambia a "Necesito al menos 15 minutos de anticipación.", porque spec 031 v1.13 (RN-161) baja la anticipación a 15 minutos en todo el sistema. El resto del texto no cambia.
+
+  Solo dice lo que valida spec 031, RN-67 (hoy o mañana, 30 minutos mínimo; 15 desde la 1.13). No menciona el horario: si la hora queda fuera de `horario_atencion`, el bot ya lo dice al validar.
 
 ## 7. Cambios en archivos
 

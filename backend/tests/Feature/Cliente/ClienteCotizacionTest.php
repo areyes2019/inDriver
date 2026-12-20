@@ -151,20 +151,25 @@ it('does not quote without a real street route or without rates (RN-21, RN-26)',
     cotizar($this, cotizacionValida())->assertUnprocessable()->assertJsonPath('motivo', 'SIN_TARIFAS');
 });
 
-it('only quotes a scheduled order at least 30 minutes ahead (RN-28)', function () {
-    $pronto = now()->addMinutes(10)->setTimezone(config('app.timezone_operacion'));
-    cotizar($this, cotizacionValida([
-        'lo_antes_posible' => false,
-        'fecha' => $pronto->format('Y-m-d'),
-        'hora' => $pronto->format('H:i'),
-    ]))->assertUnprocessable()->assertJsonValidationErrors(['hora']);
+it('only quotes today or tomorrow, on the quarter hour, from 15 minutes ahead (RN-28, v1.9)', function () {
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(12, 0));
+    $hoy = now()->setTimezone(config('app.timezone_operacion'));
+    $programado = fn (string $fecha, string $hora) => cotizacionValida(['lo_antes_posible' => false, 'fecha' => $fecha, 'hora' => $hora]);
 
-    $luego = now()->addHours(3)->setTimezone(config('app.timezone_operacion'));
-    cotizar($this, cotizacionValida([
-        'lo_antes_posible' => false,
-        'fecha' => $luego->format('Y-m-d'),
-        'hora' => $luego->format('H:i'),
-    ]))->assertOk();
+    cotizar($this, $programado($hoy->toDateString(), '12:10'))->assertUnprocessable()->assertJsonValidationErrors(['hora']);
+    cotizar($this, $programado($hoy->copy()->addDays(2)->toDateString(), '10:00'))->assertUnprocessable()->assertJsonValidationErrors(['fecha']);
+    cotizar($this, $programado($hoy->toDateString(), '12:15'))->assertOk();
+    cotizar($this, $programado($hoy->copy()->addDay()->toDateString(), '23:45'))->assertOk();
+});
+
+it('gives the hours to program with the server time', function () {
+    $this->travelTo(now()->setTimezone(config('app.timezone_operacion'))->setTime(23, 40));
+
+    $respuesta = $this->getJson('/api/v1/t/moto-celaya/cliente/horas-programables')->assertOk();
+
+    expect($respuesta->json('dias.0.horas'))->toBe([])
+        ->and($respuesta->json('dias.1.horas.0.hora'))->toBe('00:00')
+        ->and($respuesta->json('dias.1.horas'))->toHaveCount(96);
 });
 
 it('seals the price for this client and fleet only, for ten minutes (RN-23, RN-24)', function () {

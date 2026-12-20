@@ -16,7 +16,6 @@ use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Services\Cliente\ConciliacionClientesService;
-use App\Services\Cliente\CotizacionApp;
 use App\Services\CotizacionPedidoService;
 use App\Services\CreacionPedidoService;
 use App\Services\GeocodificadorService;
@@ -31,6 +30,7 @@ use App\Services\Seguimiento\SeguimientoEnlaceService;
 use App\Services\TarifaService;
 use App\Support\HoraOperacion;
 use App\Support\HorarioAtencion;
+use App\Support\Programacion;
 use App\Support\TelefonoMexicano;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -1411,9 +1411,15 @@ class ConversacionWhatsappService
             return true;
         }
 
-        $problema = $e->cuando === ExtraccionPedido::CUANDO_VAGO
+        // spec 031 v1.13, RN-160: una hora suelta ("a las 2:10") se lleva al siguiente cuarto de hora,
+        // nunca hacia atrás, y el resumen muestra la hora que quedó.
+        $elegida = $e->cuando === ExtraccionPedido::CUANDO_VAGO
+            ? null
+            : Programacion::redondearHaciaAdelante($e->fecha, $e->hora);
+
+        $problema = $elegida === null
             ? ['hora_exacta', []]
-            : $this->problemaConLaHora($e->fecha, $e->hora);
+            : $this->problemaConLaHora($elegida['fecha'], $elegida['hora']);
 
         if ($problema !== null) {
             $solicitud->pide_hora = true;
@@ -1422,8 +1428,8 @@ class ConversacionWhatsappService
             return false;
         }
 
-        $solicitud->fecha_servicio = $e->fecha;
-        $solicitud->hora_desde = $e->hora;
+        $solicitud->fecha_servicio = $elegida['fecha'];
+        $solicitud->hora_desde = $elegida['hora'];
 
         return true;
     }
@@ -1441,7 +1447,8 @@ class ConversacionWhatsappService
             return ['hora_pasada', []];
         }
 
-        if ($momento->lt(now()->addMinutes(CotizacionApp::MINUTOS_MINIMOS_PROGRAMADO))) {
+        // spec 031 v1.13, RN-161: al menos 15 minutos, como en el Panel y la app.
+        if ($momento->lt(now()->addMinutes(Programacion::ANTICIPACION_MINUTOS))) {
             return ['hora_muy_pronto', []];
         }
 
@@ -2060,13 +2067,12 @@ class ConversacionWhatsappService
         }
 
         $fecha = (string) $solicitud->fecha_servicio;
-        $desde = HoraOperacion::momento($fecha, (string) $solicitud->hora_desde);
-        $hasta = $desde->copy()->addMinutes(HorarioAtencion::ventanaMinutos());
+        $desde = HoraOperacion::momento($fecha, (string) $solicitud->hora_desde)->format('H:i');
 
         return [
             'fecha_servicio' => $fecha,
-            'hora_desde' => $desde->format('H:i'),
-            'hora_hasta' => $hasta->isSameDay($desde) ? $hasta->format('H:i') : '23:59',
+            'hora_desde' => $desde,
+            'hora_hasta' => Programacion::horaHasta($fecha, $desde),
             'lo_antes_posible' => false,
         ];
     }

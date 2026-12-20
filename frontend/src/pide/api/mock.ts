@@ -258,6 +258,34 @@ export const apiSimulada: ApiCliente = {
     }
   },
 
+  async horasProgramables() {
+    await espera(150)
+    // Prototipo: de 8:00 a 22:00, de 15 en 15, con el reloj del navegador.
+    const ahora = Date.now()
+    const dias = (['hoy', 'manana'] as const).map((clave, i) => {
+      const inicio = new Date()
+      inicio.setHours(0, 0, 0, 0)
+      inicio.setDate(inicio.getDate() + i)
+      const horas = []
+      for (let m = 8 * 60; m < 22 * 60; m += 15) {
+        const momento = inicio.getTime() + m * 60_000
+        if (momento < ahora + 15 * 60_000) continue
+        const hora = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+        horas.push({ hora, inicio_ms: momento })
+      }
+      const fecha = `${inicio.getFullYear()}-${String(inicio.getMonth() + 1).padStart(2, '0')}-${String(inicio.getDate()).padStart(2, '0')}`
+      return { clave, fecha, horas }
+    })
+    return {
+      ahora_ms: ahora,
+      anticipacion_min: 15,
+      ventana_min: 60,
+      abierto_ahora: !controlesPrototipo.fueraDeHorario,
+      horario: 'Todos los días de 8:00 a 22:00',
+      dias,
+    }
+  },
+
   async pedirCodigo(_slug, email, registro) {
     await espera(700)
     if (controlesPrototipo.appApagada) return { ok: false, motivo: 'NO_DISPONIBLE' }

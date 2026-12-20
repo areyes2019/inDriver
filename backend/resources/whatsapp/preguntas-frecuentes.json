@@ -54,7 +54,7 @@
       "id": "agendar",
       "pregunta": "¿Puedo agendar un envío para más tarde?",
       "ejemplos": ["¿me lo pueden recoger mañana?", "¿lo pueden llevar a las 5?", "¿puedo programar un envío?", "¿lo pueden recoger mañana temprano?"],
-      "respuesta": "Sí 🗓️ Puedes programar tu envío para hoy o para mañana: mientras armamos tu pedido, dime a qué hora lo necesitas, por ejemplo \"mañana a las 4 de la tarde\". Necesito al menos media hora de anticipación. Para otro día, comunícate con la flotilla al {telefono_flotilla}."
+      "respuesta": "Sí 🗓️ Puedes programar tu envío para hoy o para mañana: mientras armamos tu pedido, dime a qué hora lo necesitas, por ejemplo \"mañana a las 4 de la tarde\". Necesito al menos 15 minutos de anticipación. Para otro día, comunícate con la flotilla al {telefono_flotilla}."
     },
     {
       "id": "horario",

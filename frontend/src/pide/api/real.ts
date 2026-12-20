@@ -14,6 +14,7 @@ import type {
   SolicitudPedido,
 } from './tipos'
 import { useMarcaStore } from '../stores/marca'
+import type { HorasProgramablesApi } from '@/lib/horasProgramables'
 
 /**
  * API real de la app de clientes (spec tenant/035, sección 8). Va entrando por fases:
@@ -120,6 +121,12 @@ export const apiReal: ApiCliente = {
       abiertoAhora: datos.abierto_ahora,
     }
     return marca
+  },
+
+  async horasProgramables(slug) {
+    const { estado, datos } = await llamar<HorasProgramablesApi>(slug, '/horas-programables')
+    if (estado !== 200) throw new Error(`No se pudieron cargar las horas (${estado})`)
+    return datos
   },
 
   async pedirCodigo(slug, email, registro): Promise<ResultadoCodigo> {

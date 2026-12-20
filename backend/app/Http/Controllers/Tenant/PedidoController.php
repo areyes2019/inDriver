@@ -22,6 +22,8 @@ use App\Services\RutaService;
 use App\Services\SelloCalculoPanel;
 use App\Services\TarifaService;
 use App\Support\HoraOperacion;
+use App\Support\HorarioAtencion;
+use App\Support\Programacion;
 use App\Support\SaldoViajesTenant;
 use App\Support\TelefonoMexicano;
 use Illuminate\Http\JsonResponse;
@@ -34,9 +36,6 @@ use Illuminate\Validation\ValidationException;
 
 class PedidoController extends Controller
 {
-    /** Un programado empieza al menos este tiempo después de ahora (spec tenant/006, NE-09). */
-    public const MINUTOS_ANTICIPACION_PROGRAMADO = 15;
-
     /** Lo que dice el Panel cuando "Calcular envío" no puede dar un precio (spec tenant/006, NE-05). */
     private const MENSAJES_CALCULO = [
         CotizacionPedidoService::SIN_RUTA => 'No encontramos una ruta por calles entre los dos puntos.',
@@ -201,7 +200,7 @@ class PedidoController extends Controller
     {
         $this->validarPuedeCrearPedido($request);
         $this->validarTarifasConfiguradas();
-        $data = $this->validarDatos($request);
+        $data = $this->validarDatos($request, creando: true);
 
         // spec tenant/006: qué se envía es obligatorio al crear, no al editar, porque los pedidos de
         // antes del 2026-12-14 no lo tienen.
@@ -212,7 +211,7 @@ class PedidoController extends Controller
             'descripcion_paquete.max' => 'Qué se envía no puede pasar de 150 caracteres.',
         ])['descripcion_paquete']);
 
-        $this->validarInicioFuturo($data);
+        $data = $this->validarProgramacion($data);
 
         // spec tenant/006, NE-11: quien recibe necesita un teléfono mexicano de 10 dígitos, como en la
         // app y en WhatsApp. Solo al crear: un envío viejo con un teléfono mal escrito se sigue editando.
@@ -267,7 +266,6 @@ class PedidoController extends Controller
             'lo_antes_posible' => ['sometimes', 'boolean'],
             'fecha_servicio' => ['nullable', 'date'],
             'hora_desde' => ['nullable', 'date_format:H:i'],
-            'hora_hasta' => ['nullable', 'date_format:H:i'],
         ], [
             'recogida.*.required' => 'Elige la dirección de recogida.',
             'entrega.*.required' => 'Elige la dirección de entrega.',
@@ -281,11 +279,9 @@ class PedidoController extends Controller
             'lo_antes_posible' => $request->boolean('lo_antes_posible'),
             'fecha_servicio' => $datos['fecha_servicio'] ?? null,
             'hora_desde' => $datos['hora_desde'] ?? null,
-            'hora_hasta' => $datos['hora_hasta'] ?? null,
         ];
 
-        $this->validarHorario($data);
-        $this->validarInicioFuturo($data);
+        $data = $this->validarProgramacion($data);
 
         $resultado = $this->cotizacion->cotizar(
             ['lat' => $data['latitud_recogida'], 'lng' => $data['longitud_recogida']],
@@ -324,6 +320,15 @@ class PedidoController extends Controller
                 $resultado->nocturna,
             ),
         ]);
+    }
+
+    /**
+     * spec tenant/006 (versión 2026-12-20), RN-NE-08 y RN-NE-10: la hora del servidor y las horas
+     * que se pueden programar hoy y mañana, para la lista de "Nuevo envío".
+     */
+    public function horasProgramables(): JsonResponse
+    {
+        return response()->json(Programacion::disponibles());
     }
 
     public function update(Request $request, Pedido $pedido): JsonResponse
@@ -524,59 +529,52 @@ class PedidoController extends Controller
     }
 
     /**
-     * Un programado necesita fecha y horas, y "hasta" después de "desde". Las mismas reglas que
-     * `validarDatos()`, para "Calcular envío", que no pasa por ahí.
+     * spec tenant/006 (versión 2026-12-20), RN-NE-08 a RN-NE-11: "lo antes posible" solo dentro del
+     * horario de atención; un programado solo hoy o mañana, de 15 en 15, al menos 15 minutos después
+     * de ahora y dentro del horario (`Programacion`). La hora final ya no la captura nadie: es la
+     * hora elegida más la ventana de la flotilla. Lo usan "Calcular envío" y "Agendar envío".
      *
      * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
      *
      * @throws ValidationException
      */
-    private function validarHorario(array $data): void
+    private function validarProgramacion(array $data): array
     {
         if ($data['lo_antes_posible']) {
-            return;
+            $horario = HorarioAtencion::deLaFlotilla();
+
+            if (! $horario->abiertoAhora()) {
+                throw ValidationException::withMessages([
+                    'lo_antes_posible' => 'Ahora estamos fuera del horario de atención ('.$horario->texto().'). Programa el envío.',
+                ]);
+            }
+
+            return $data;
         }
 
         if (empty($data['fecha_servicio'])) {
             throw ValidationException::withMessages([
-                'fecha_servicio' => 'Indica la fecha del servicio o marca "Lo antes posible".',
+                'fecha_servicio' => 'Elige hoy o mañana, o marca "Lo antes posible".',
             ]);
         }
 
-        if (empty($data['hora_desde']) || empty($data['hora_hasta'])) {
+        if (empty($data['hora_desde'])) {
             throw ValidationException::withMessages([
-                'hora_desde' => 'Indica el horario del servicio o marca "Lo antes posible".',
+                'hora_desde' => 'Elige la hora del envío o marca "Lo antes posible".',
             ]);
         }
 
-        if ($data['hora_hasta'] <= $data['hora_desde']) {
-            throw ValidationException::withMessages([
-                'hora_hasta' => 'La hora hasta debe ser posterior a la hora desde.',
-            ]);
-        }
-    }
+        $fecha = Carbon::parse((string) $data['fecha_servicio'])->toDateString();
+        $hora = substr((string) $data['hora_desde'], 0, 5);
 
-    /**
-     * spec tenant/006, NE-09: un programado empieza al menos 15 minutos después de ahora. Uno en el
-     * pasado nunca se publicaría (`pedidos:publicar-agendados` descarta lo que ya cerró).
-     *
-     * @param  array<string, mixed>  $data
-     *
-     * @throws ValidationException
-     */
-    private function validarInicioFuturo(array $data): void
-    {
-        if ($data['lo_antes_posible'] || empty($data['fecha_servicio']) || empty($data['hora_desde'])) {
-            return;
-        }
+        Programacion::validar($fecha, $hora, 'fecha_servicio', 'hora_desde');
 
-        $inicio = HoraOperacion::momento(Carbon::parse((string) $data['fecha_servicio'])->toDateString(), (string) $data['hora_desde']);
+        $data['fecha_servicio'] = $fecha;
+        $data['hora_desde'] = $hora;
+        $data['hora_hasta'] = Programacion::horaHasta($fecha, $hora);
 
-        if ($inicio->lt(now()->addMinutes(self::MINUTOS_ANTICIPACION_PROGRAMADO))) {
-            throw ValidationException::withMessages([
-                'hora_desde' => 'El envío programado debe empezar al menos '.self::MINUTOS_ANTICIPACION_PROGRAMADO.' minutos después de ahora.',
-            ]);
-        }
+        return $data;
     }
 
     /**
@@ -632,7 +630,7 @@ class PedidoController extends Controller
         }
     }
 
-    private function validarDatos(Request $request): array
+    private function validarDatos(Request $request, bool $creando = false): array
     {
         $data = $request->validate([
             'id_cliente' => ['nullable', 'integer', 'exists:clientes,id_cliente'],
@@ -669,13 +667,15 @@ class PedidoController extends Controller
 
         $loAntesPosible = $request->boolean('lo_antes_posible');
 
-        if (! $loAntesPosible) {
-            if (empty($data['fecha_servicio'])) {
-                throw ValidationException::withMessages([
-                    'fecha_servicio' => 'Indica la fecha del servicio o marca "Lo antes posible".',
-                ]);
-            }
+        if (! $loAntesPosible && empty($data['fecha_servicio'])) {
+            throw ValidationException::withMessages([
+                'fecha_servicio' => 'Indica la fecha del servicio o marca "Lo antes posible".',
+            ]);
+        }
 
+        // Al crear, la hora final la pone el servidor (`validarProgramacion`). Editar sigue pidiendo
+        // las dos horas: los envíos que ya existen se respetan como están (spec 006, RN-NE-12).
+        if (! $loAntesPosible && ! $creando) {
             if (empty($data['hora_desde']) || empty($data['hora_hasta'])) {
                 throw ValidationException::withMessages([
                     'hora_desde' => 'Indica el horario del servicio o marca "Lo antes posible".',

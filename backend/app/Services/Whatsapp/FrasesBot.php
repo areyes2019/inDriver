@@ -240,7 +240,7 @@ class FrasesBot
             'Uy, esa hora ya pasó. ¿Para qué hora lo dejamos?',
         ],
         'hora_muy_pronto' => [
-            'Para programarlo necesito al menos media hora. ¿A qué hora lo quieres? Si es para ya, dime "lo antes posible".',
+            'Para programarlo necesito al menos 15 minutos. ¿A qué hora lo quieres? Si es para ya, dime "lo antes posible".',
         ],
         'hora_muy_lejos' => [
             'Por aquí solo puedo programar envíos para hoy o mañana, dentro de las próximas 24 horas. ¿A qué hora lo quieres?',

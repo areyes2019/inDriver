@@ -1174,11 +1174,38 @@ it('no acepta una hora que no se puede, dice por qué y la vuelve a preguntar', 
         ->and(solicitud()->pide_hora)->toBeFalse();
 })->with([
     'ya pasó' => [paraLas('08:30'), 'Esa hora ya pasó'],
-    'en menos de media hora' => [paraLas('09:20'), 'al menos media hora'],
     'a más de 24 horas' => [paraLas('09:00', '2026-12-16'), 'para hoy o mañana'],
     'pasado mañana' => [paraLas('09:00', '2026-12-17'), 'para hoy o mañana'],
     'fuera del horario' => [paraLas('21:00'), 'A esa hora no estamos dando servicio'],
 ]);
+
+it('lleva una hora suelta al siguiente cuarto de hora y lo dice en el resumen (spec 031 v1.13, RN-160)', function (string $hora, string $queda) {
+    lasNueveEnCelaya();
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto(paraLas($hora)));
+
+    $resumen = clienteEscribe($this->conversacion, ['texto' => "Para las {$hora}"]);
+
+    expect($resumen->texto)->toContain("Programado para hoy a las {$queda}")
+        ->and(substr((string) solicitud()->hora_desde, 0, 5))->toBe($queda);
+})->with([
+    'a las 14:10' => ['14:10', '14:15'],
+    'a las 14:16' => ['14:16', '14:30'],
+    'en punto' => ['14:00', '14:00'],
+]);
+
+it('pide al menos 15 minutos, contando la hora ya redondeada (spec 031 v1.13, RN-161)', function () {
+    config(['app.timezone_operacion' => 'America/Mexico_City']);
+    $this->travelTo(Carbon::parse('2026-12-15 09:07', 'America/Mexico_City'));
+    Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
+    iaDevuelve(pedidoCompleto(paraLas('09:12')), paraLas('09:22'));
+
+    $pregunta = clienteEscribe($this->conversacion, ['texto' => 'Para las 9:12']);
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'A las 9:22']);
+
+    expect($pregunta->texto)->toContain('al menos 15 minutos')
+        ->and($resumen->texto)->toContain('Programado para hoy a las 09:30');
+});
 
 it('acepta mañana dentro de las 24 horas', function () {
     lasNueveEnCelaya();
@@ -1209,10 +1236,10 @@ it('si al confirmar la hora ya no sirve, no crea el pedido y pregunta otra', fun
     iaDevuelve(pedidoCompleto(paraLas('11:00')));
     clienteEscribe($this->conversacion, ['texto' => 'Para las 11']);
 
-    $this->travelTo(Carbon::parse('2026-12-15 10:40', 'America/Mexico_City'));
+    $this->travelTo(Carbon::parse('2026-12-15 10:50', 'America/Mexico_City'));
     $respuesta = pulsa($this->conversacion, 'confirmar');
 
-    expect($respuesta->texto)->toContain('al menos media hora')
+    expect($respuesta->texto)->toContain('al menos 15 minutos')
         ->and(Pedido::withoutGlobalScopes()->count())->toBe(0)
         ->and(solicitud()->estado)->toBe(WhatsappSolicitud::ABIERTA)
         ->and(solicitud()->pide_hora)->toBeTrue();

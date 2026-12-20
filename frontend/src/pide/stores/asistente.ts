@@ -136,11 +136,9 @@ export const useAsistenteStore = defineStore('pide-asistente', () => {
   const pasoValido = computed<Record<Paso, boolean>>(() => {
     const d = b.value
     const producto = Number(d.importeProducto)
-    // RN-28: un programado va al menos 30 minutos en el futuro.
-    const horaValida =
-      d.fecha !== '' &&
-      d.hora !== '' &&
-      new Date(`${d.fecha}T${d.hora}:00`).getTime() >= Date.now() + 30 * 60_000
+    // RN-28 (v1.9): la hora sale de la lista del servidor, que solo trae horas válidas y quita
+    // las que van pasando; el servidor lo revisa otra vez al cotizar.
+    const horaValida = d.fecha !== '' && d.hora !== ''
     return {
       1: d.recogida !== null && (!d.entregaOtraPersona || contactoValido(d.contactoRecogida)),
       2: d.entrega !== null && contactoValido(d.recibe),

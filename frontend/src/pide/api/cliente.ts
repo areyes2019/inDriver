@@ -15,6 +15,7 @@ import type {
   SolicitudPedido,
   Cotizacion,
 } from './tipos'
+import type { HorasProgramablesApi } from '@/lib/horasProgramables'
 
 /**
  * Lo que las pantallas le piden al servidor (spec tenant/035, sección 8). En la Fase 2 lo cumple
@@ -23,6 +24,8 @@ import type {
  */
 export interface ApiCliente {
   marca(slug: string): Promise<Marca>
+  /** RN-28 (v1.9): la hora del servidor y las horas de hoy y mañana que se pueden programar. */
+  horasProgramables(slug: string): Promise<HorasProgramablesApi>
 
   /** Código por correo (D6). En "registro" llegan nombre y teléfono; en "entrar", `null`. */
   pedirCodigo(slug: string, email: string, registro: DatosRegistro | null): Promise<ResultadoCodigo>

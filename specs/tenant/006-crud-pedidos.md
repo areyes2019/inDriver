@@ -4,6 +4,11 @@
 > envío"**, con mapa y "Calcular envío". Ver la sección [Ventana "Nuevo envío"](#ventana-nuevo-envío-versión-2026-12-17)
 > al final: donde contradiga lo de arriba, gana ella.
 
+> **Versión 2026-12-20:** al programar solo se elige **Hoy o Mañana** y una **hora de 15 en 15**; ya no
+> se captura "Hora hasta". Las reglas son las mismas en el Panel, la app de clientes y WhatsApp. Ver
+> la sección [Horario: hoy o mañana, de 15 en 15](#horario-hoy-o-mañana-de-15-en-15-versión-2026-12-20)
+> al final: donde contradiga lo de arriba (incluido el punto 6 de la ventana y RN-NE-04), gana ella.
+
 > **Spec unificada**: consolida `tenant/006-crud-pedidos.md` (autoridad principal) y
 > `tenant/011-nueva-entrega.md` (panel deslizante de agendamiento rápido, absorbido aquí). Donde
 > ambas entraban en conflicto, gana 006. Spec abierta: va a seguir cambiando (por ejemplo, cuando se
@@ -1259,3 +1264,90 @@ Sale del primer pedido real por WhatsApp (PED-000047): las indicaciones del clie
 
 1. Un envío del Panel con indicaciones de 500 caracteres se guarda completo; uno de 501 se rechaza con mensaje.
 2. Una nota agregada a un pedido aparece con su hora y su origen, y las anteriores no cambian.
+
+## Horario: hoy o mañana, de 15 en 15 (versión 2026-12-20)
+
+**Historia de usuario.** Casi ningún cliente pide un envío para dentro de 5, 6, 7 u 8 días. Al
+programar basta con **hoy o mañana**, y la hora se elige de **15 en 15 minutos**. Así un restaurante
+que tarda 15 minutos en preparar una comida puede pedir el envío ya o "dentro de 15 minutos".
+
+Aplica en **todo el sistema**: la ventana "Nuevo envío" del Panel, la app de clientes (spec 035 v1.9)
+y el bot de WhatsApp (spec 031 v1.13). La app del repartidor no programa envíos.
+
+### Decisiones
+
+| ID | Decisión |
+|---|---|
+| HP-01 | Solo **Hoy** y **Mañana**; desaparece el calendario. |
+| HP-02 | La hora sale de una **lista de 15 en 15** (:00, :15, :30, :45). Desaparece "Hora hasta". |
+| HP-03 | Anticipación mínima de **15 minutos en todas partes** (antes la app y WhatsApp pedían 30). |
+| HP-04 | La lista solo trae horas **dentro del horario de atención** de la flotilla, en todas partes. Sin horario configurado, la flotilla atiende las 24 horas. |
+| HP-05 | La hora final es la elegida más la **ventana de la flotilla** (`ventana_programado_min`, 60 por defecto), como ya hacían la app y WhatsApp. Si pasaría de medianoche, se corta en 23:59. |
+| HP-06 | Fuera del horario de atención, "Lo antes posible" aparece apagado en el Panel, como en la app (spec 035, RN-29). |
+| HP-07 | La publicación no cambia: un programado sale a los repartidores 15 minutos antes de su hora (spec 024). Uno "dentro de 15 minutos" se publica casi al crearse. |
+| HP-08 | Los envíos ya agendados para dentro de 3 días o más se respetan como están. Editar un envío (`PUT /pedidos/{id}`) no cambia. |
+
+Adiciones técnicas aprobadas: (1) el servidor revisa las mismas reglas por su cuenta; (2) la hora es la
+del servidor en la zona de la flotilla, no la de la computadora; (3) la lista se actualiza sola y una
+hora que ya pasó se quita con aviso; (4) cambiar el día o la hora vuelve a pedir el cálculo (tarifa
+nocturna, spec 045); (5) WhatsApp redondea hacia adelante (spec 031, RN-160).
+
+### Ventana "Nuevo envío"
+
+El punto 6 de la ventana queda así:
+
+- **Lo antes posible**, marcado por defecto. Fuera del horario de atención está apagado y debajo dice
+  "Fuera del horario de atención (horario): solo se puede programar."
+- Desmarcado: **Día**, con dos botones **Hoy** y **Mañana** (Hoy elegido), y **Hora**, una lista.
+  - Con Hoy, cada hora dice cuánto falta: "13:30 (en 23 min)". Con Mañana, solo la hora.
+  - Sin horas para hoy (ya cerró, o faltan menos de 15 minutos para cerrar), **Hoy** aparece apagado
+    y queda elegido **Mañana**.
+  - Cambiar de día vacía la hora.
+- La lista se pide al abrir la ventana y cada 5 minutos mientras está abierta. Cada 30 segundos se
+  quitan las horas que ya no cumplen los 15 minutos; si la elegida desaparece, el campo se vacía y
+  dice "Esa hora ya no está disponible, elige otra."
+- Cambiar "lo antes posible", el día o la hora borra el cálculo (ya pasaba con la fecha y la hora).
+
+### Reglas
+
+- **RN-NE-08.** `Programacion` (`app/Support/Programacion.php`) es la única fuente de las reglas de un
+  programado, para el Panel, la app y WhatsApp: hoy o mañana en `app.timezone_operacion`, minutos en
+  :00/:15/:30/:45, al menos `ANTICIPACION_MINUTOS` (15) después de ahora y dentro de
+  `HorarioAtencion::abiertoEn`. Reemplaza `PedidoController::MINUTOS_ANTICIPACION_PROGRAMADO` y
+  `CotizacionApp::MINUTOS_MINIMOS_PROGRAMADO` / `DIAS_MAXIMOS_PROGRAMADO`.
+- **RN-NE-09.** `POST /pedidos/calcular` y `POST /pedidos` rechazan "lo antes posible" fuera del
+  horario de atención con `422` en `lo_antes_posible`.
+- **RN-NE-10.** `GET /t/{slug}/pedidos/horas-programables` (rol operativo, bucket de lectura del Panel)
+  responde `ahora_ms`, `anticipacion_min`, `ventana_min`, `abierto_ahora`, `horario` y `dias`: `hoy` y
+  `manana`, cada uno con su `fecha` y sus `horas` (`hora`, `inicio_ms`) ya filtradas por horario y
+  anticipación. La pantalla calcula el desfase entre su reloj y `ahora_ms` y filtra con la hora del
+  servidor.
+- **RN-NE-11.** Al crear, el navegador ya no manda `hora_hasta`; el servidor la pone con
+  `Programacion::horaHasta`. Un error de día va en `fecha_servicio` ("Solo se puede programar para hoy
+  o mañana."); uno de hora, en `hora_desde` ("Elige una hora de la lista (de 15 en 15 minutos).",
+  "Esa hora ya no está disponible, elige otra." o "Elige una hora dentro del horario: …").
+- **RN-NE-12.** `PUT /pedidos/{id}` sigue pidiendo `hora_desde` y `hora_hasta` y no aplica estas
+  reglas: los envíos que ya existen se respetan.
+
+### Frontend
+
+- `lib/horasProgramables.ts`: lectura de la respuesta, horas vigentes y "en 23 min". Pruebas en
+  `lib/__tests__/horasProgramables.test.ts`.
+- `composables/useHorasProgramables.ts`: pide la lista, la recarga cada 5 minutos y filtra cada 30
+  segundos. Lo usan `NuevoEnvioModal.vue` y `PasoDetalles.vue` de la app.
+
+### Criterios de aceptación
+
+1. Al desmarcar "Lo antes posible" aparecen **Hoy**, **Mañana** y la lista de horas; no hay
+   calendario ni "Hora hasta".
+2. A las 13:07, con horario de 8:00 a 20:00, la primera hora de hoy es "13:30 (en 23 min)" y la última
+   19:45; mañana va de 08:00 a 19:45.
+3. Después de las 19:45, Hoy está apagado y queda Mañana.
+4. Con la ventana abierta, una hora que ya no cumple los 15 minutos desaparece sola; si era la
+   elegida, se vacía con aviso.
+5. Fuera del horario, "Lo antes posible" está apagado y el servidor lo rechaza.
+6. Un envío programado a las 12:15 guarda `hora_hasta` 13:15 (ventana de 60).
+7. El servidor rechaza pasado mañana, una hora como 13:10, una hora con menos de 15 minutos de
+   anticipación y una fuera del horario, aunque se manden a mano.
+8. Cambiar el día o la hora borra el cálculo y hay que volver a calcular.
+9. Editar un envío viejo con fecha lejana sigue funcionando.

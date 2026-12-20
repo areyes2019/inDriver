@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-035 |
 | Módulo | Pedidos / Canal App de clientes |
-| Versión | 1.8 |
-| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28; 1.5: instalar se puede siempre, también con la app apagada, 2026-12-14; 1.6: la posición del repartidor también sirve al seguimiento por enlace de WhatsApp, spec 043, 2026-12-14; 1.7: tarifa nocturna, spec 045, 2026-12-15; 1.8: la sesión de Places caduca a los 3 minutos sin teclear, 2026-12-17) |
+| Versión | 1.9 |
+| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28; 1.5: instalar se puede siempre, también con la app apagada, 2026-12-14; 1.6: la posición del repartidor también sirve al seguimiento por enlace de WhatsApp, spec 043, 2026-12-14; 1.7: tarifa nocturna, spec 045, 2026-12-15; 1.8: la sesión de Places caduca a los 3 minutos sin teclear, 2026-12-17; 1.9: programar solo hoy o mañana, de 15 en 15 y con 15 minutos de anticipación, spec 006 versión 2026-12-20) |
 | Depende de | SPEC-005 (multi-tenant), SPEC-006 (pedidos, tarifa y máquina de estados), SPEC-015 (tarifas y saldo, RN-C5), SPEC-016 (geocerca), SPEC-020 (oferta y aceptación), SPEC-021 (live tracking), SPEC-024 (publicación), SPEC-025 (TEST/LIVE), SPEC-026 (cola), SPEC-028 (microservicio GPS), SPEC-031 (pedidos por WhatsApp), SPEC-034 (modo automático) |
 | Plan de implementación | [`035-app-clientes-plan.md`](035-app-clientes-plan.md) |
 
@@ -36,6 +36,16 @@
 | Mapa | Ruta y tiempo estimado en el teléfono, con límites de recálculo y tokens de sesión de Places (RN-43, RN-45, RN-48) |
 | Avisos | Varios dispositivos, aislados por flotilla, se desvinculan al cerrar sesión, se envían después de guardar y sin duplicados (RN-50 a RN-54) |
 | Pedidos | 4 columnas nuevas para contacto de recogida y referencias |
+
+### Cambios de la versión 1.9
+
+| Tema | Cambio |
+|---|---|
+| Programados | "Programar" ya no tiene calendario: dos botones **Hoy** y **Mañana** y una lista de horas de 15 en 15 dentro del horario de atención. Sin horas para hoy, Hoy aparece apagado y queda Mañana (RN-28) |
+| Anticipación | 15 minutos en lugar de 30, igual que en el Panel y WhatsApp (spec 006 versión 2026-12-20, HP-03) |
+| Hora oficial | Las horas y la hora actual las da el servidor (`GET /cliente/horas-programables`, pública); la lista se actualiza sola cada 30 segundos y se vuelve a pedir cada 5 minutos. Si la hora elegida ya no está, se vacía con aviso (RN-28) |
+| Servidor | `CotizacionApp` usa `Programacion` (spec 006, RN-NE-08): rechaza pasado mañana (`fecha`), minutos fuera del cuarto de hora, menos de 15 minutos y fuera de horario (`hora`). Desaparece el límite de 7 días |
+| Precio | Sin cambio: cambiar el día o la hora ya borraba la cotización y se vuelve a cotizar en el paso 4 (RN-24, tarifa nocturna) |
 
 ### Cambios de la versión 1.8
 
@@ -560,7 +570,8 @@ Todos bajo `/api/t/{slug}` con el middleware `tenant.slug`, como el resto del si
 - **RN-27.** Las tres modalidades y sus reglas son las del Panel (spec 006): el importe del producto
   solo existe con `RECEPTOR_PAGA_ENVIO_PRODUCTOS` y el servidor lo fuerza a 0 en las demás. En esa
   modalidad, el resumen avisa la regla de regreso si el comprador no paga (spec 031, RN-09).
-- **RN-28.** Un pedido programado se guarda con `hora_desde` = la hora elegida y `hora_hasta` =
+- **RN-28.** *(1.9: solo hoy o mañana, de 15 en 15 y al menos 15 minutos después; ver "Cambios de la
+  versión 1.9". Donde este texto diga 30 minutos, gana la 1.9.)* Un pedido programado se guarda con `hora_desde` = la hora elegida y `hora_hasta` =
   `hora_desde` + `ventana_programado_min` (60 por defecto). Se publica 15 minutos antes de
   `hora_desde` (spec 024). La hora debe quedar dentro de `horario_atencion` y al menos 30 minutos
   en el futuro.
@@ -820,6 +831,10 @@ modo TEST, el bot y los avisos de WhatsApp, los eventos y canales actuales, y `p
 23. Una versión nueva de la app muestra "Hay una versión nueva" y no rompe la sesión en curso.
 24. Ninguna respuesta de `/api` queda guardada en la caché del service worker.
 25. `panda_express` funciona sin cambios con pedidos de la app.
+26. *(1.9)* "Programar" muestra Hoy y Mañana y una lista de horas de 15 en 15 dentro del horario; a
+    las 13:07 la primera de hoy es "13:30 (en 23 min)".
+27. *(1.9)* Se puede programar con 15 minutos de anticipación; pasado mañana o una hora fuera de la
+    lista se rechaza en el servidor.
 
 ## 13. Pruebas automáticas
 

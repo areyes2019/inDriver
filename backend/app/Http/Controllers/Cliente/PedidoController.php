@@ -16,7 +16,7 @@ use App\Services\CotizacionPedidoService;
 use App\Services\PedidoEstadoService;
 use App\Services\TarifaService;
 use App\Support\HoraOperacion;
-use App\Support\HorarioAtencion;
+use App\Support\Programacion;
 use App\Support\TelefonoMexicano;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -247,15 +247,11 @@ class PedidoController extends Controller
         $agenda = ['fecha_servicio' => HoraOperacion::hoy(), 'hora_desde' => null, 'hora_hasta' => null];
 
         if (! $asap) {
-            // RN-28: la ventana de la flotilla. Una ventana que pasaría de medianoche se corta en
-            // 23:59, porque `hora_hasta` se guarda sin fecha y tiene que quedar después de `hora_desde`.
-            $desde = HoraOperacion::momento($datos['fecha'], $datos['hora']);
-            $hasta = $desde->copy()->addMinutes(HorarioAtencion::ventanaMinutos());
-
+            // RN-28: la ventana de la flotilla, cortada en 23:59 si pasaría de medianoche.
             $agenda = [
                 'fecha_servicio' => $datos['fecha'],
                 'hora_desde' => $datos['hora'],
-                'hora_hasta' => $hasta->isSameDay($desde) ? $hasta->format('H:i') : '23:59',
+                'hora_hasta' => Programacion::horaHasta((string) $datos['fecha'], (string) $datos['hora']),
             ];
         }
 
