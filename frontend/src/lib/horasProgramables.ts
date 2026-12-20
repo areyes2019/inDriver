@@ -71,6 +71,13 @@ export function horasVigentes(
   return horas.filter((h) => h.inicioMs >= minimo)
 }
 
+/** `HH:MM` de 24 horas a "6:15 pm"; medianoche es "12:00 am" y mediodía "12:00 pm". */
+export function horaAmPm(hora: string): string {
+  const [h = 0, m = 0] = hora.split(':').map(Number)
+  const sufijo = h < 12 ? 'am' : 'pm'
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${sufijo}`
+}
+
 /** "en 23 min", "en 1 h" o "en 2 h 15 min". */
 export function cuantoFalta(inicioMs: number, ahoraMs: number): string {
   const minutos = Math.max(0, Math.round((inicioMs - ahoraMs) / 60_000))

@@ -13,7 +13,12 @@ import UiModalidadPagoSelector, {
 } from '@/components/ui/UiModalidadPagoSelector.vue'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import { useHorasProgramables } from '@/composables/useHorasProgramables'
-import { cuantoFalta, type ClaveDia, type HorasProgramablesApi } from '@/lib/horasProgramables'
+import {
+  cuantoFalta,
+  horaAmPm,
+  type ClaveDia,
+  type HorasProgramablesApi,
+} from '@/lib/horasProgramables'
 
 /**
  * Ventana "Nuevo envío" (spec tenant/006, versión 2026-12-17). Reemplaza al panel deslizante Nueva
@@ -133,7 +138,9 @@ const hayHorasHoy = computed(() => (horas.dia('hoy')?.horas.length ?? 0) > 0)
 const hayHorasManana = computed(() => (horas.dia('manana')?.horas.length ?? 0) > 0)
 
 function etiquetaHora(hora: string, inicioMs: number): string {
-  return form.dia === 'hoy' ? `${hora} (${cuantoFalta(inicioMs, horas.ahoraMs.value)})` : hora
+  return form.dia === 'hoy'
+    ? `${horaAmPm(hora)} (${cuantoFalta(inicioMs, horas.ahoraMs.value)})`
+    : horaAmPm(hora)
 }
 
 // Fuera del horario no hay "lo antes posible" (RN-NE-09).

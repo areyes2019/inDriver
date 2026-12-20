@@ -5,7 +5,7 @@ import { api } from '../api'
 import { useAsistenteStore } from '../stores/asistente'
 import { useMarcaStore } from '../stores/marca'
 import { useHorasProgramables } from '@/composables/useHorasProgramables'
-import { cuantoFalta, type ClaveDia } from '@/lib/horasProgramables'
+import { cuantoFalta, horaAmPm, type ClaveDia } from '@/lib/horasProgramables'
 import CampoTexto from './CampoTexto.vue'
 import TarjetasQuienPaga from './TarjetasQuienPaga.vue'
 
@@ -53,8 +53,8 @@ function elegirDia(clave: ClaveDia): void {
 
 function etiquetaHora(hora: string, inicioMs: number): string {
   return diaElegido.value === 'hoy'
-    ? `${hora} (${cuantoFalta(inicioMs, horas.ahoraMs.value)})`
-    : hora
+    ? `${horaAmPm(hora)} (${cuantoFalta(inicioMs, horas.ahoraMs.value)})`
+    : horaAmPm(hora)
 }
 
 // Al programar, la fecha siempre es la de hoy o la de mañana; un borrador viejo se corrige. Sin

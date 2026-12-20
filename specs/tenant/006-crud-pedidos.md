@@ -1299,7 +1299,9 @@ El punto 6 de la ventana queda así:
 - **Lo antes posible**, marcado por defecto. Fuera del horario de atención está apagado y debajo dice
   "Fuera del horario de atención (horario): solo se puede programar."
 - Desmarcado: **Día**, con dos botones **Hoy** y **Mañana** (Hoy elegido), y **Hora**, una lista.
-  - Con Hoy, cada hora dice cuánto falta: "13:30 (en 23 min)". Con Mañana, solo la hora.
+  - Las horas se ven con am y pm: "1:30 pm", "12:00 am" (medianoche). Por dentro se siguen
+    mandando y guardando en 24 horas (`13:30`).
+  - Con Hoy, cada hora dice cuánto falta: "1:30 pm (en 23 min)". Con Mañana, solo la hora.
   - Sin horas para hoy (ya cerró, o faltan menos de 15 minutos para cerrar), **Hoy** aparece apagado
     y queda elegido **Mañana**.
   - Cambiar de día vacía la hora.
@@ -1340,8 +1342,8 @@ El punto 6 de la ventana queda así:
 
 1. Al desmarcar "Lo antes posible" aparecen **Hoy**, **Mañana** y la lista de horas; no hay
    calendario ni "Hora hasta".
-2. A las 13:07, con horario de 8:00 a 20:00, la primera hora de hoy es "13:30 (en 23 min)" y la última
-   19:45; mañana va de 08:00 a 19:45.
+2. A las 13:07, con horario de 8:00 a 20:00, la primera hora de hoy es "1:30 pm (en 23 min)" y la
+   última "7:45 pm"; mañana va de "8:00 am" a "7:45 pm".
 3. Después de las 19:45, Hoy está apagado y queda Mañana.
 4. Con la ventana abierta, una hora que ya no cumple los 15 minutos desaparece sola; si era la
    elegida, se vacía con aviso.

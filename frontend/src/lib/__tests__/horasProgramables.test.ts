@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cuantoFalta, horasVigentes, leerHorasProgramables } from '../horasProgramables.ts'
+import {
+  cuantoFalta,
+  horaAmPm,
+  horasVigentes,
+  leerHorasProgramables,
+} from '../horasProgramables.ts'
 
 const MIN = 60_000
 const ahora = Date.UTC(2026, 11, 20, 19, 7) // 13:07 en Celaya
@@ -51,4 +56,11 @@ test('dice cuánto falta en palabras cortas', () => {
   assert.equal(cuantoFalta(ahora + 23 * MIN, ahora), 'en 23 min')
   assert.equal(cuantoFalta(ahora + 60 * MIN, ahora), 'en 1 h')
   assert.equal(cuantoFalta(ahora + 135 * MIN, ahora), 'en 2 h 15 min')
+})
+
+test('muestra la hora con am y pm', () => {
+  assert.equal(horaAmPm('18:15'), '6:15 pm')
+  assert.equal(horaAmPm('09:30'), '9:30 am')
+  assert.equal(horaAmPm('00:00'), '12:00 am')
+  assert.equal(horaAmPm('12:45'), '12:45 pm')
 })

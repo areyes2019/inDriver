@@ -832,7 +832,7 @@ modo TEST, el bot y los avisos de WhatsApp, los eventos y canales actuales, y `p
 24. Ninguna respuesta de `/api` queda guardada en la caché del service worker.
 25. `panda_express` funciona sin cambios con pedidos de la app.
 26. *(1.9)* "Programar" muestra Hoy y Mañana y una lista de horas de 15 en 15 dentro del horario; a
-    las 13:07 la primera de hoy es "13:30 (en 23 min)".
+    las 13:07 la primera de hoy es "1:30 pm (en 23 min)" (horas con am y pm).
 27. *(1.9)* Se puede programar con 15 minutos de anticipación; pasado mañana o una hora fuera de la
     lista se rechaza en el servidor.
 
