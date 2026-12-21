@@ -1,0 +1,507 @@
+# SPEC-050 — Agente de logística (especificación maestra)
+
+**Metadatos**
+
+| Campo | Valor |
+|---|---|
+| ID | SPEC-050 |
+| Módulo | WhatsApp / Despacho / IA |
+| Versión | 1.0 |
+| Estado | **Borrador para aprobación** (2026-12-21). Contiene la auditoría del sistema actual y el plan. Sin código, sin migraciones, sin despliegue. Decisiones comerciales de §5.2: C-01..C-11 y C-13 aprobadas por el dueño el 2026-12-21; C-12 pospuesta hasta la Fase 5 |
+| Depende de | SPEC tenant/031 (bot de WhatsApp), 042 (preguntas frecuentes), 044 (promociones), 045 (tarifa nocturna), 046 (modificar ruta con autorización), 048 (envío de comida), 049 (agente de ventas), 034 (modo automático), 035 (motor de cotización compartido), 020 (oferta), 006 (pedidos y máquina de estados), 047 (Panel y bandeja), 013 (aviso de privacidad) |
+| Modifica | Si se aprueba: 031 (nota de versión: enrutador clásico/agente), 049 (D-01 queda reemplazada para las flotillas con el agente), 034 (D1, solo si se aprueba la Fase 5), 047 (traza del agente en la bandeja) |
+| Reemplaza | — (el bot clásico de la 031 se conserva como respaldo; ver §11) |
+
+---
+
+> **Nombres:** las clases, tablas, columnas, claves y herramientas nuevas son propuestas. Pueden
+> cambiar al programarlas.
+
+> **Producción:** nada de esta spec se despliega sin autorización expresa del dueño. Todo sale con
+> el interruptor apagado en todas las flotillas. Con el interruptor apagado, el bot se ve y se
+> comporta **exactamente como hoy**.
+
+> **Origen:** solicitud del dueño del 2026-12-21: evolucionar el bot de una conversación guiada a un
+> agente de logística con razonamiento, herramientas, memoria, eventos y autonomía controlada.
+> Antecedentes: el análisis del agente con herramientas del 2026-12-17 (quedó en pausa) y la
+> decisión D-01 de la spec 049 (el 2026-12-20 se eligió mantener el bot actual).
+
+## 1. Historia de usuario
+
+Como cliente que escribe por WhatsApp a la flotilla, quiero que me atienda alguien que entienda lo
+que necesito aunque lo diga desordenado, que busque por su cuenta lo que haga falta (mis direcciones,
+el estado de mi envío, el precio, si hay motos) y que solo me pregunte lo que de verdad falta, para
+pedir y seguir mis envíos sin un interrogatorio paso por paso.
+
+Como dueño de una flotilla, quiero que ese agente nunca invente precios, nunca cree un envío sin la
+confirmación del cliente y nunca tome una decisión de dinero u operación que yo no haya autorizado,
+y poder ver todo lo que hizo y apagarlo en cualquier momento.
+
+**Ejemplo.** Ana escribe: "Hola, ¿me mandas una moto a la casa de siempre por un pastel? Va para mi
+mamá a la misma dirección de la otra vez, que llegue antes de las 5". Hoy el bot extrae datos y luego
+pregunta paso por paso. El agente consulta las direcciones guardadas y el último envío de Ana. Anota
+la recogida y la entrega en la hoja, cotiza con el motor de siempre y revisa que las 5 de la tarde esté
+dentro del horario. Solo pregunta lo que falta ("¿Quién paga el envío, tú o tu mamá?"). Después le
+muestra el resumen que arma el servidor, con el precio y el botón **Confirmar**. El envío se crea
+únicamente cuando Ana toca ese botón, igual que hoy.
+
+## 2. Objetivo
+
+1. Cambiar el "cerebro" de los mensajes de texto libre. Hoy hay una sola llamada que extrae datos y
+   un servidor que elige el siguiente paso. Después habrá un ciclo de razonamiento con herramientas,
+   donde la IA decide qué consultar y qué preguntar.
+2. **Laravel sigue siendo la única autoridad**: precios, validación de direcciones, horarios,
+   creación de envíos, estados y dinero siguen en los servicios que ya existen. La IA solo los usa
+   por medio de herramientas con permisos.
+3. No romper nada: las mismas rutas, apps, webhook, plantillas, flotillas y botones. El bot clásico
+   queda como respaldo automático.
+4. Preparar, en fases posteriores y solo con autorización, la atención de eventos operativos
+   (envíos sin repartidor, incidencias) con autonomía por niveles.
+
+## 3. Alcance
+
+**Dentro de la v1 (Fases 1 a 4):**
+
+- Enrutador por flotilla **clásico | agente** para los mensajes de texto libre de WhatsApp.
+- Ciclo del agente (razonar → usar herramienta → observar → responder) con Claude por la API de
+  Mensajes, desde Laravel, en la cola de WhatsApp.
+- Herramientas de lectura, de borrador (hoja) y de atención (§8), todas sobre servicios existentes.
+- Memoria en tres capas sobre tablas existentes y una tabla nueva de trazas (§9).
+- Topes de vueltas, tiempo y costo, y respaldo automático al bot clásico (§10).
+- Traza visible en la bandeja del Panel e interruptor en Configuración.
+- Conjunto de evaluación sin conexión y pruebas automáticas (§13).
+
+**Fuera de la v1 (fases posteriores, cada una con autorización propia):**
+
+- Fase 5: agente operativo que escucha eventos y **propone** acciones en las notas del envío.
+- Fase 6: acciones operativas autónomas con límites (reofertar, reasignar, avisar).
+- Retiro del bot clásico (§11, Fase 7).
+- Envío de comida (048), envío de prueba y cotización comercial (049) por medio del agente: en la v1
+  siguen en el flujo clásico (§7.3).
+- App de repartidores, app de clientes, microservicio GPS en Go: sin cambios.
+
+## 4. Auditoría del sistema actual
+
+Revisión del 2026-12-21 sobre la rama `feature/smart-driver` (último commit 085ecbe: incluye 048 v1.1 y 049 v1.2).
+
+### 4.1 Panorama
+
+| Área | Lo que hay hoy |
+|---|---|
+| Plataforma | Laravel 13, PHP 8.3, Pest. Multi-flotilla con `stancl/tenancy` 3.10: **una base de datos por flotilla** (DatabaseTenancyBootstrapper, Cache, Filesystem, Queue). Base central con `tenants`, `whatsapp_numeros`, `admin_central`, `configuracion_global`, colas y caché |
+| IA | `anthropic-ai/sdk` ^1.6 (oficial de PHP). **Una sola llamada por mensaje**, sin herramientas, con salida por esquema JSON (`outputConfig.format`), `effort: low`, modelo `claude-haiku-5-5` (`WHATSAPP_IA_MODELO`) — `ExtractorPedidoIA`. Gemini (`gemini-3.5-flash-lite`, HTTP directo) **solo** transcribe audios (031 D33), apagado y sin `GEMINI_API_KEY` en producción |
+| WhatsApp | Webhook único `/api/v1/webhooks/whatsapp` → `ReceptorWebhook` guarda en la base de la flotilla dueña del número y encola `ProcesarMensajeWhatsapp` (cola `whatsapp`, 3 intentos, 120 s). `WhatsappClient` (Graph API) envía texto, botones, listas y plantillas. Varios números y apps de Meta con verificación de firma múltiple |
+| Conversación | `ConversacionWhatsappService` (**3,884 líneas**, ~120 métodos privados): saludo, BAJA/ALTA, pausa por persona, promociones, enlaces de Maps, audios, envío activo, ventas (049), visita nueva, hoja, pasos por sentido (enviar, recibir, comida, cotizar), resumen, botones, confirmación, cancelación. `FrasesBot` (749 líneas) con frases fijas y variantes. `VentasWhatsappService` para lo comercial |
+| Estados de la conversación | Hoja `whatsapp_solicitudes`: estado ABIERTA, CONFIRMANDO, CONFIRMADA, CANCELADA, DESCARTADA. Sentido ENVIAR, RECIBIR, COMIDA. Modo REAL, SIMULACION, COTIZACION. `paso`. Vida de 2 h (real) o 7 días (comercial). Conversación `whatsapp_conversaciones`: pausa del bot (2 h), pide persona, pide llamada, ventana de 24 h, ficha comercial (5 estados) y paso comercial |
+| Intenciones | Enumeradas en `ExtraccionPedido` (pedido, confirmar, cancelar, saludo o charla, despedida, pregunta frecuente o no frecuente, dónde va mi envío, persona, llamada, compra por encargo, etc.) más 4 comerciales (049). Botones atendidos sin IA (031 RN-32) |
+| Cotización y tarifas | `CotizacionPedidoService` es **el único motor de cotización** (bot, app de clientes y Panel; 035 RN-20). `TarifaService` aplica la fórmula de día o de noche (045) y el redondeo a $5. `PromocionService` (044) nunca toca `importe_envio` |
+| Geolocalización | `GeocodificadorService` (Geocoding, solo resultados precisos), `LugaresGoogleService` (Places Text Search y Nearby), `RutaService` (Directions, distancia por calle y polilínea), `UbicadorDirecciones` (combina las tres para el bot), `EnlaceMapas` (resuelve enlaces de Maps sin IA). Navigation SDK en la app del repartidor (041) |
+| Envíos | `CreacionPedidoService` (único camino de creación, con candado para hojas no reales), `PedidoEstadoService` (máquina de estados y liquidación), `OfertaPedidoService` (oferta y carrera entre repartidores), `CambioEnvioService` (cancelar, reprogramar), `ModificacionRutaService` (046, con autorización del cliente), `PedidoNotaService`, `TrackingService`, `SeguimientoEnlaceService` |
+| Repartidores | `DisponibilidadService`, `ConductorEstado`, saldo y comisiones, FCM, app Android `panda_expess` (APK única, 036) |
+| Automatización | `ModoAutomaticoService` (034): reglas fijas cada minuto, **sin IA (D1)**, bitácora `automatico_bitacora`. Tareas programadas en `routes/console.php`: agendados, vencimientos, purgas y los **workers de cola, que el propio `schedule:run` lanza cada minuto** (`--max-time=55`; no hay supervisor) |
+| Eventos y tiempo real | 26 eventos en `app/Events/Tenant` (PedidoCreado, PedidoRequiereAsignacionManual, PedidoSinConfirmar, PedidoCerradoPorIncidencia, PedidoDevuelto, ConductorDesconectadoPorInactividad, ConversacionWhatsappActualizada, etc.), transmitidos por Reverb a `tenant.{slug}.panel` y `tenant.{slug}.conductores`. **Un solo listener** (`EnviarPushSiEsCritico`). Observers: `PedidoObserver`, `WhatsappBandejaObserver` |
+| Memoria | Sin historial en la IA (031 D18): recibe la hoja y la última pregunta. `whatsapp_mensajes` guarda todo y se purga a 90 días. Ficha comercial en la conversación (049 D-07). Cliente, direcciones guardadas y pedidos por flotilla |
+| Permisos | Guards `admin` (central) y `usuario` (flotilla). Roles AdminCliente, Despachador y Conductor (`rol.tenant`), espectador de solo lectura, throttles por grupo. Clientes por código de acceso (035) |
+| Pruebas | Pruebas Pest (SQLite en memoria); **259 del bot de WhatsApp (todas en verde el 2026-12-21, 1,052 aserciones)** en 7 archivos. La IA se simula con `mock(ExtractorPedidoIA)` y Google con `Http::fake` (`WhatsappBotAyudantes.php`) |
+| Documentación | Specs numeradas en `specs/` y `specs/tenant/`, con metadatos, decisiones D-nn, reglas RN-nn, pruebas, etapas y criterios. Versiones como notas dentro de la misma spec |
+
+### 4.2 Clasificación de componentes
+
+**A. Reutilizable sin modificaciones** (el agente los llama tal cual desde sus herramientas):
+
+| Componente | Uso en el agente |
+|---|---|
+| `WhatsappWebhookController`, `ReceptorWebhook`, `WhatsappNumero` | Entrada de mensajes y ruteo por número |
+| `WhatsappClient`, `PlantillasWhatsapp`, `AvisarEstadoPedido` | Salida de mensajes y avisos |
+| `CotizacionPedidoService`, `TarifaService`, `ResultadoCotizacion` | Herramienta `cotizar` y precio del resumen |
+| `GeocodificadorService`, `LugaresGoogleService`, `RutaService`, `UbicadorDirecciones`, `EnlaceMapas` | Herramienta `ubicar_direccion` y la hoja |
+| `CreacionPedidoService` (con su candado) | Sigue creando el envío solo desde el botón Confirmar |
+| `PedidoEstadoService`, `OfertaPedidoService`, `DisponibilidadService`, `TrackingService`, `SeguimientoEnlaceService` | Lectura de estado, disponibilidad y enlace de seguimiento |
+| `PromocionService`, `PedidoNotaService`, `ConciliacionClientesService` | Promociones (detectadas antes del agente), notas en el envío y teléfonos |
+| `ModificacionRutaService`, `CambioEnvioService` | Solo lectura en la v1 (las solicitudes siguen siendo de una persona) |
+| `AudiosWhatsapp`, `TranscriptorAudio` | El audio llega al agente ya como texto (031 RN-143) |
+| `HorarioAtencion`, `Programacion`, `HoraOperacion`, `TelefonoMexicano` | Horarios y horas programables |
+| Tenancy (stancl), modelos de la flotilla, eventos, Reverb, middleware de roles | Sin cambios |
+
+**B. Reutilizable con adaptaciones:**
+
+| Componente | Adaptación |
+|---|---|
+| `ProcesarMensajeWhatsapp` | Llama al enrutador (§7). El `timeout` y los reintentos se revisan para el ciclo del agente |
+| `ConfiguracionTenant` | Claves nuevas `agente_logistica` y `agente_nivel` (§12) |
+| `WhatsappConversacion`, `WhatsappSolicitud` | Sin columnas nuevas en la v1. La hoja sigue siendo la memoria de trabajo |
+| `PreguntasFrecuentes` (JSON 042) | Se expone como herramienta en lugar de ir completa en las instrucciones |
+| `VentasWhatsappService` | `textoDePrecios()` alimenta la herramienta `ver_tarifas` (respeta 049 D-04) |
+| `FrasesBot` | Se conservan las frases de BAJA/ALTA, cliente inactivo, persona, solo texto y errores. Las reacciones y variantes (D17, D23) no las usa el agente |
+| `ModoAutomaticoService` | El agente consulta `activo()` para no prometer atención de una persona cuando nadie está en el Panel (como hoy 031 RN-145) |
+| Bandeja del Panel (047) y `WhatsappBandejaObserver` | Etiqueta "🤖 Agente" y traza de herramientas en "Ver detalle" |
+| `routes/console.php` (workers) | Posible segundo worker de la cola `whatsapp` con candado por conversación (§10.4) |
+| `config/services.php` | `anthropic.modelo_agente` aparte de `modelo_whatsapp` |
+
+**C. Requiere refactorización** (sin cambiar comportamiento, antes de cualquier IA nueva):
+
+| Componente | Por qué | Cómo |
+|---|---|---|
+| `ConversacionWhatsappService` | Lo que el agente necesita (anotar datos en la hoja, ubicar un punto, aplicar hora, cotizar la hoja, armar el resumen, confirmar) son métodos privados mezclados con el flujo de pasos | Extraer, **moviendo código, sin reescribirlo**: `HojaEnvioService` (aplicar, aplicarPunto, aplicarHora, aplicarCuando, anotarIndicaciones, quien paga, cobro, limpiarPunto, cotizar, faltantes), `ResumenEnvioService` (resumen, resumenDeComida, botones del resumen) y `ConfirmacionEnvioService` (confirmar y sus efectos). `ConversacionWhatsappService` los usa y conserva su comportamiento. Lo protegen las 259 pruebas actuales |
+
+**D. Requiere nueva implementación:**
+
+| Componente | Responsabilidad |
+|---|---|
+| `EnrutadorConversacion` | Decide clásico o agente por mensaje (§7) |
+| `AgenteLogisticaService` | El ciclo de razonamiento con herramientas y los topes (§6) |
+| `Agente\Herramientas\*` y `RegistroHerramientas` | Una clase por herramienta: esquema estricto, nivel de permiso y ejecución sobre un servicio existente (§8) |
+| `ContextoAgente` | Arma la memoria que recibe el agente (§9) |
+| `PoliticaAutonomia` | Qué herramientas puede usar cada nivel y flotilla (§10) |
+| Tabla `agente_ejecuciones` + modelo | Traza, tokens, costo, tiempo y resultado de cada ciclo (§9.4) |
+| Comando `agente:purgar-ejecuciones` | Borrado a 90 días, como los mensajes |
+| Conjunto de evaluación y comando `agente:evaluar` | Medición sin conexión antes de encender (§13.3) |
+| Fase 5: `AgenteEscuchaEventos` (listener) y job `AtenderEventoAgente` | Eventos operativos a propuestas (§11) |
+
+**E. Obsoleto, pero no eliminar todavía:**
+
+| Componente | Cuándo podría retirarse |
+|---|---|
+| `ExtractorPedidoIA` y `ExtraccionPedido` (intenciones y esquema) | Siguen siendo el motor del bot clásico y su respaldo. Solo después de la Fase 7 |
+| Pasos fijos `pasosParaEnviar`, `pasosParaRecibir`, `siguientePaso`, `avanzar` y el filtro de reacciones (031 RN-61, RN-135) | Ídem |
+| Variantes y reacciones de `FrasesBot` (031 D17, D23) | Ídem |
+| Restos del modo TEST (envíos TEST ocultos, no borrados) | Fuera de esta spec |
+
+### 4.3 Hallazgos que condicionan el diseño
+
+1. **La sensación de "chatbot" viene de la arquitectura, no del modelo.** 031 D17 (frases fijas),
+   D18 (sin historial), RN-22 (una llamada sin herramientas) y RN-35 (orden fijo de preguntas). Cambiar
+   de modelo sin cambiar esto no cambia la experiencia.
+2. **El punto de enganche es angosto y claro.** En `responder()`, todo lo anterior a la llamada a la
+   IA (BAJA, pausa, inactivo, botones, promociones, enlaces, audios) es lógica del servidor que se
+   conserva. El agente solo reemplaza el tramo "texto libre → extracción → aplicar → siguiente paso".
+3. **Los botones no pasan por la IA** (RN-32). Confirmar, Cancelar y el resumen siguen siendo del
+   servidor. Esto da la garantía más fuerte: el agente **no puede** crear un envío.
+4. **Hay tres decisiones aprobadas que esta spec contradiría**: 049 D-01 (se eligió el bot actual el
+   2026-12-20), 031 D18 (sin historial) y 034 D1 (automático sin IA). Ver §5.2.
+5. **Infraestructura chica.** Droplet de 2 GB, un worker por cola lanzado por el scheduler cada
+   minuto, cola en base de datos. El ciclo del agente tarda más que una sola llamada, y los mensajes
+   de distintos clientes esperan uno tras otro.
+6. **No hay entorno de pruebas** (decisión del dueño). La validación en vivo se hace con flotillas de
+   prueba e interruptores.
+
+## 5. Decisiones
+
+### 5.1 Decisiones técnicas que resuelvo yo (salvo objeción)
+
+| # | Decisión | Motivo |
+|---|---|---|
+| T-01 | El ciclo del agente corre **en Laravel**, en el job de la cola `whatsapp`, con la **API de Mensajes** y el SDK de PHP que ya está instalado. Sin paquetes nuevos | Las herramientas deben correr dentro de la base de la flotilla (tenancy). Así el control queda en el servidor y no se agrega una dependencia |
+| T-02 | **Ciclo manual** (`while stopReason === 'tool_use'`), no el *tool runner* beta | Hace falta revisar el permiso de cada llamada antes de ejecutarla, anotar la traza y cortar por tope. El manual es el patrón recomendado para eso y no depende de una beta |
+| T-03 | Herramientas con esquema **estricto** (`strict: true`, `additionalProperties: false`) y nombres en español | Las entradas siempre cumplen el esquema. Igual se validan en el servidor |
+| T-04 | Instrucciones y definiciones de herramientas fijas con **caché de prompt**. Todo lo variable (hora, hoja, historial) va en el mensaje, como hoy (`<ahora>` en `ExtractorPedidoIA`) | Costo y latencia. El prefijo fijo se lee de caché en cada vuelta |
+| T-05 | **El texto del cliente siempre es dato**, entre etiquetas, nunca instrucción (031 RN-23). Los resultados de herramientas que traen texto de terceros (Places, notas) también se tratan como dato | Inyección de instrucciones |
+| T-06 | **El dinero nunca sale del modelo.** Precio, distancia, cobros y promociones se muestran solo en textos que arma el servidor (resumen, cotización, tarifas). Si la respuesta del agente trae una cifra con `$` que no vino de una herramienta, se descarta y se usa el respaldo | 006, 035 RN-20 y 049 D-04 |
+| T-07 | **El agente no tiene herramienta para crear, cancelar ni cambiar envíos.** Crear sigue siendo el botón Confirmar → `ConfirmacionEnvioService` (lo de hoy). Cancelar un envío ya creado o cambiar la ruta pasa a una persona | Ver 4.3.3 |
+| T-08 | **Respaldo automático al bot clásico** del mismo mensaje ante error de la API, negativa (`refusal`), respuesta cortada, tope de vueltas o de tiempo, o una respuesta que no pasa los filtros. Se anota en la traza | Nunca silencio (031 RN-24) ni doble respuesta |
+| T-09 | La refactorización (Fase 1) **mueve código sin reescribirlo** y se entrega sola, con las 259 pruebas en verde, antes de cualquier cambio de IA | Es el riesgo más grande y no depende de ninguna decisión comercial |
+| T-10 | Tabla nueva `agente_ejecuciones` (traza). No se crean tablas de conversación, memoria ni clientes: se usan las de hoy | Sin duplicados |
+| T-11 | En la v1 el agente atiende hojas **REAL** de envío o recepción y los mensajes sin hoja. La comida (048), la prueba y la cotización comercial (049) y los pasos de registro siguen en el bot clásico | Reduce el alcance. Esos flujos dependen de botones y se aprobaron hace dos días |
+| T-12 | Candado por conversación (`Cache::lock`) en el job antes de pensar en un segundo worker | Dos mensajes seguidos del mismo cliente no deben procesarse a la vez |
+| T-13 | Las pruebas simulan el cliente de Anthropic con respuestas guionadas (`tool_use` → `end_turn`) y Google con `Http::fake`, como hoy | Pruebas sin costo y repetibles |
+
+### 5.2 Decisiones comerciales que requieren autorización del dueño
+
+| # | Pregunta | Mi recomendación |
+|---|---|---|
+| C-01 | ¿Se adopta el agente con herramientas para el texto libre? Esto reemplaza 049 D-01 en las flotillas donde se encienda y retoma el análisis pausado del 2026-12-17 | Sí, con interruptor por flotilla y el bot clásico de respaldo. **Aprobada por el dueño el 2026-12-21** |
+| C-02 | Modelo y proveedor | **Claude Haiku 5.5** para empezar (ya pagado y probado en el bot). Si la evaluación no alcanza, subir a **Sonnet 5.5**. Gemini sigue solo para audios. Costos en §14. **Aprobada por el dueño el 2026-12-21**: subir a Sonnet solo con su autorización previa; Opus descartado |
+| C-03 | Tope de gasto de IA por flotilla (USD al día). Si se alcanza, el agente pasa al bot clásico hasta el día siguiente | USD 2 al día por flotilla al inicio (≈ 100 conversaciones con Haiku). **Aprobada por el dueño el 2026-12-21**: el tope se cambia por flotilla en Configuración, sin tocar código |
+| C-04 | ¿Puede el agente usar el historial reciente de la plática? Esto cambia 031 D18 | Sí: los mensajes de la visita actual, con un máximo de 20 y dentro de 24 h. Se borran a 90 días como hoy. **Aprobada por el dueño el 2026-12-21**: 031 D18 cambia solo con el agente encendido |
+| C-05 | ¿Puede el agente guardar "hechos" libres del cliente ("su mamá vive en…", "siempre paga él")? | **No en la v1**. Solo los datos estructurados que ya existen (cliente, direcciones, ficha, envíos). Se puede revisar después junto con el aviso de privacidad. **Aprobada por el dueño el 2026-12-21** |
+| C-06 | ¿Qué puede decir el agente por su cuenta? Tiempos de llegada, disponibilidad de motos, disculpas, explicar precios | Puede explicar cómo se cobra (cifras solo del servidor), decir si hay motos en línea (sí/no, sin cuántas ni quiénes), disculparse y decir dónde va un envío con el estado y el enlace existentes. **No** promete tiempos, no ofrece descuentos, cortesías ni compensaciones, y no inventa políticas fuera de las preguntas frecuentes (si no sabe, pasa a persona). **Aprobada por el dueño el 2026-12-21** |
+| C-07 | Compras por encargo ("tráeme algo de la farmacia") | Se mantienen fuera: pasan a persona (031 RN-133). **Aprobada por el dueño el 2026-12-21** |
+| C-08 | Aviso de privacidad (013): mencionar que una IA de un tercero procesa los mensajes y que se usa historial | Actualizarlo antes de encender en una flotilla real. **Aprobada por el dueño el 2026-12-21**: el aviso ya nombra a Anthropic y los 90 días; solo cambian dos líneas de proveedores (Anthropic: "interpretar y responder los mensajes de WhatsApp con un asistente automático"; Google: "…y transcribir audios de WhatsApp") y la fecha, antes de encender en cualquier flotilla, moto-panda incluida |
+| C-09 | ¿Se pueden usar conversaciones reales (sin nombres ni teléfonos) para el conjunto de evaluación? | Sí, anonimizadas, sin salir del servidor ni del repositorio privado. **Aprobada por el dueño el 2026-12-21**: nombres, teléfonos y direcciones exactas se cambian por datos inventados; se completan con pláticas inventadas; antes de subirlas se comprueba que el repositorio de GitHub sea privado (si no, se guardan fuera); cada corrida pasa por Anthropic y se avisa al dueño antes |
+| C-10 | Flotilla de la primera prueba en vivo | moto-panda, que ya es la flotilla de pruebas del dueño, y luego las demás una por una. **Aprobada por el dueño el 2026-12-21**: dos semanas de revisión diaria con resumen al dueño; después moto-celaya y las demás, cada una con autorización expresa; requisitos previos: aviso de privacidad (C-08) y evaluación sin conexión (C-09). Comida (048) y prueba/cotización (049) siguen en el clásico (T-11) |
+| C-11 | Fase 5: ¿el agente puede escuchar eventos operativos (envío sin repartidor, devuelto, cerrado por incidencia) y **proponer** acciones como nota en el envío? Cambia 034 D1 solo en la parte de "proponer" | Sí, solo propuestas. Decidir después de la v1. **Aprobada en principio por el dueño el 2026-12-21**: solo sugerencias escritas en las notas, sin ejecutar nada; se construye después de las dos semanas de la v1 en moto-panda y con su confirmación previa; el modo automático sigue con reglas fijas |
+| C-12 | Fase 6: ¿qué acciones operativas puede hacer solo y con qué límites (reofertar, quitar a un repartidor, avisar al cliente de un retraso con plantilla)? | Decidir después de 2 semanas de propuestas en la Fase 5. **Pospuesta por el dueño el 2026-12-21**: hasta entonces el agente no ejecuta ninguna acción operativa |
+| C-13 | ¿Los datos de la conversación pueden guardarse fuera del servidor (agentes administrados de Anthropic, que conservan el historial de la sesión hasta que se borra)? | **No**: API de Mensajes desde Laravel (T-01). Así se conserva el borrado a 90 días. **Aprobada por el dueño el 2026-12-21** (opción A) |
+
+## 6. Arquitectura
+
+### 6.1 Flujo de un mensaje
+
+```
+Meta ──webhook──▶ ReceptorWebhook ──▶ whatsapp_mensajes ──▶ cola whatsapp
+                                                              │
+                                                ProcesarMensajeWhatsapp (tenant)
+                                                              │
+                                ConversacionWhatsappService::atender (sin cambios hasta la IA)
+                                 BAJA/ALTA · pausa · inactivo · botones · promoción · enlace · audio
+                                                              │ texto libre
+                                                   EnrutadorConversacion
+                                    ┌─────────────────────────┴─────────────────────────┐
+                              clásico (hoy)                                        agente
+                     ExtractorPedidoIA + pasos fijos                   AgenteLogisticaService
+                                                                ContextoAgente → Claude ⇄ herramientas
+                                                                 PoliticaAutonomia · topes · filtros
+                                                                              │ falla / tope
+                                                                              └──▶ clásico (respaldo)
+                                                              │
+                                 RespuestaBot (texto + botones del servidor) ──▶ WhatsappClient
+                                                              │
+                                            agente_ejecuciones (traza) · eventos Reverb (bandeja)
+```
+
+### 6.2 Los cinco pilares
+
+| Pilar | Cómo se cumple | Dónde vive |
+|---|---|---|
+| 1. Razonamiento autónomo | Ciclo de Claude con pensamiento adaptativo, esfuerzo bajo o medio. Decide qué consultar, qué anotar y qué preguntar | `AgenteLogisticaService` |
+| 2. Herramientas | 14 herramientas en la v1 sobre servicios existentes, con niveles de permiso | `Agente\Herramientas\*` |
+| 3. Memoria persistente | Hoja (trabajo), mensajes de la visita (conversación), cliente, direcciones, envíos y ficha (persistente), y trazas (operativa) | Tablas actuales + `agente_ejecuciones` |
+| 4. Eventos | v1: el mensaje entrante. Fase 5: eventos de pedido → propuestas | Job actual; listener nuevo en la Fase 5 |
+| 5. Autonomía controlada | Niveles por flotilla, lista de herramientas por nivel, acciones de efecto solo con botón o persona, topes, respaldo, interruptor | `PoliticaAutonomia`, `ConfiguracionTenant` |
+
+### 6.3 El ciclo
+
+1. `ContextoAgente` arma el mensaje: `<ahora>`, flotilla (nombre, horario y si el modo automático
+   está activo), `<cliente>` (si existe), `<hoja>` (si hay), `<envio_activo>` (si hay), `<historial>`
+   (C-04) y `<mensaje>`.
+2. Se llama a Claude con instrucciones fijas en caché, las herramientas del nivel de la flotilla y
+   `max_tokens` acotado.
+3. Si `stopReason === 'tool_use'`, para cada llamada: `PoliticaAutonomia` la autoriza, se valida la
+   entrada, se ejecuta dentro de la flotilla y se devuelve el resultado (`is_error: true` si falla).
+   Todas las respuestas a herramientas van juntas en un solo mensaje.
+4. Se repite hasta `end_turn`, con **un máximo de 6 vueltas y 45 segundos**.
+5. La respuesta final pasa por los filtros: no tiene cifras que no vinieron de una herramienta, no
+   usa "usted", no supera 600 caracteres y no tiene etiquetas internas.
+6. Si una herramienta de presentación (`mostrar_resumen`, `mostrar_cotizacion`, `mostrar_tarifas`)
+   se usó, el mensaje sale con **el texto y los botones del servidor**, y lo del agente queda como
+   frase breve antes.
+7. Se guarda la traza. Cualquier falla en 2-5 manda el mismo mensaje al bot clásico (T-08).
+
+## 7. Enrutador
+
+### 7.1 Reglas
+
+- `agente_logistica = No` (por omisión) → bot clásico en todo. Es **idéntico a hoy**.
+- `agente_logistica = Si` → el texto libre va al agente, salvo en los casos de §7.3.
+- Los botones siempre van a los manejadores del servidor (031 RN-32), con o sin agente.
+- Todo lo que hoy ocurre antes de la IA en `responder()` sigue igual y en el mismo orden.
+
+### 7.2 Tope de gasto
+
+Si la flotilla pasó el tope del día (C-03) o la API está caída (3 fallas seguidas en 5 minutos), el
+enrutador manda todo al clásico y lo anota una vez por día en la traza.
+
+### 7.3 Se quedan en el clásico en la v1
+
+- La hoja es de comida (`sentido = COMIDA`), prueba (`SIMULACION`) o cotización comercial
+  (`COTIZACION`).
+- La conversación está en un paso de registro (`paso_comercial`).
+- La flotilla tiene el agente de ventas encendido y la persona es un contacto nuevo (bienvenida
+  comercial, 049).
+
+## 8. Herramientas
+
+Niveles: **L** lectura (no cambia nada), **B** borrador (solo escribe en la hoja de la
+conversación), **P** presentación (manda un texto armado por el servidor), **A** atención (efecto
+acotado y reversible). En la v1 no hay herramientas de nivel **O** (operación).
+
+| Herramienta | Nivel | Qué hace | Servicio existente |
+|---|---|---|---|
+| `ver_cliente` | L | Nombre, negocio, direcciones guardadas (etiqueta y colonia) y últimos 5 envíos del cliente que escribe | `Cliente`, `DireccionCliente`, `Pedido` |
+| `ver_envio` | L | Estado, hora y enlace de seguimiento de un envío **del mismo cliente** (por folio o el activo) | `Pedido`, `SeguimientoEnlaceService` |
+| `ubicar_direccion` | L | Busca un punto sin anotarlo: candidatos, si está en zona y si es preciso | `UbicadorDirecciones` |
+| `cotizar` | L | Distancia, minutos y precio entre dos puntos ya ubicados, con nocturna | `CotizacionPedidoService` |
+| `ver_tarifas` | L | Texto de tarifas de la flotilla | `VentasWhatsappService::textoDePrecios` |
+| `ver_horario` | L | Horario de atención y horas programables de hoy y mañana | `HorarioAtencion`, `Programacion` |
+| `buscar_respuesta` | L | Respuesta aprobada a una pregunta frecuente por id | `PreguntasFrecuentes` |
+| `hay_repartidores` | L | Sí/no hay repartidores en línea (sin nombres ni ubicaciones) | `OfertaPedidoService::hayConductoresDisponibles` |
+| `anotar_en_hoja` | B | Anota o corrige datos: sentido, puntos (con ubicación), nombres, teléfono, qué se envía, quién paga, cobro, cuándo e indicaciones. Devuelve lo anotado, avisos y lo que falta | `HojaEnvioService` (extraído) |
+| `usar_direccion_guardada` | B | Pone en la hoja una dirección guardada del cliente | `HojaEnvioService` |
+| `descartar_hoja` | B | Descarta la hoja abierta (el cliente ya no quiere) | Lógica actual de `cancelar` |
+| `mostrar_resumen` | P | Si la hoja está completa y cotizada, manda el resumen del servidor con Confirmar/Corregir | `ResumenEnvioService` |
+| `anotar_en_envio` | A | Agrega una nota al envío activo del cliente (031 RN-107) | `PedidoNotaService` |
+| `pasar_a_persona` | A | Marca la conversación para una persona (o pide la llamada) con el motivo | `pedirPersona`, `pedirLlamada` |
+
+Reglas de todas las herramientas:
+
+- Se ejecutan dentro de la flotilla del mensaje. **Ninguna recibe identificadores de otra
+  conversación o cliente**: el cliente siempre es el de la conversación.
+- Devuelven datos mínimos: sin teléfonos de repartidores, sin datos de otros clientes ni
+  comisiones.
+- Lo que no hace ninguna herramienta (crear, cancelar o cambiar envíos, pagos, promociones,
+  registro de clientes) el agente lo dice y ofrece `pasar_a_persona`, o el botón correspondiente.
+- La promoción se sigue detectando en el servidor antes del agente (044 RN-10 a RN-14).
+
+## 9. Memoria
+
+| Capa | Contenido | Dónde | Vida |
+|---|---|---|---|
+| 9.1 Trabajo | El envío que se está armando | `whatsapp_solicitudes` (hoy) | 2 h como hoy |
+| 9.2 Conversación | Mensajes de la visita actual, máximo 20, máximo 24 h (C-04) | `whatsapp_mensajes` (hoy) | 90 días como hoy |
+| 9.3 Persistente | Cliente, negocio, direcciones guardadas, últimos envíos, ficha comercial | `clientes`, `direcciones_clientes`, `pedidos`, `whatsapp_conversaciones` (hoy) | Como hoy |
+| 9.4 Operativa | Cada ciclo: origen, modelo, herramientas llamadas (nombre, entrada resumida, éxito o error, ms), resultado (respondió, respaldo, tope, error), tokens de entrada, de caché y de salida, costo estimado en USD y duración | **`agente_ejecuciones`** (nueva, por flotilla) | 90 días |
+
+`agente_ejecuciones`: `id_ejecucion`, `id_conversacion` (nulable), `id_mensaje` (nulable),
+`origen` (`whatsapp` | `evento`), `modelo`, `resultado`, `pasos` (JSON), `tokens_entrada`,
+`tokens_cache`, `tokens_salida`, `costo_usd`, `ms`, `created_at`. Solo agrega: no modifica tablas
+existentes.
+
+## 10. Autonomía controlada
+
+### 10.1 Niveles por flotilla (`agente_nivel`)
+
+| Nivel | Herramientas | Fase |
+|---|---|---|
+| 0 | Agente apagado (bot clásico) | Hoy |
+| 1 | L + B + P + A (§8). Crear envío solo con botón | v1 |
+| 2 | 1 + propuestas operativas como nota del envío (C-11) | 5 |
+| 3 | 2 + acciones operativas con límites (C-12) | 6 |
+
+### 10.2 Topes
+
+- 6 vueltas y 45 s por mensaje. Máximo 12 llamadas a herramientas por mensaje y 3 a Google.
+- Tope de USD por flotilla al día (C-03), con el costo calculado de `usage` en cada respuesta.
+- Si la misma herramienta falla 2 veces en un mensaje, se usa el respaldo.
+
+### 10.3 Filtros de salida
+
+Los de T-06 y §6.3 paso 5. Además se reutiliza la regla de no saludar dos veces (031 RN-36) y la de
+no prometer atención de una persona en modo automático (031 RN-145).
+
+### 10.4 Concurrencia y cola
+
+- Candado por conversación (T-12).
+- Si la espera de la cola `whatsapp` supera 20 s en el p90 durante la prueba, se agrega un segundo
+  worker de esa cola en `routes/console.php`. Esto requiere desplegar, así que se autoriza aparte.
+
+### 10.5 Apagado
+
+El interruptor en Configuración → WhatsApp (solo AdminCliente) apaga el agente al instante. Nada
+queda a medias, porque la hoja es la misma para los dos motores.
+
+## 11. Estrategia de migración
+
+| Fase | Entrega | Cambia lo que ve el cliente | Requiere |
+|---|---|---|---|
+| 0 | Esta auditoría y la spec | No | Aprobación |
+| 1 | Refactorización de `ConversacionWhatsappService` en `HojaEnvioService`, `ResumenEnvioService` y `ConfirmacionEnvioService`. Solo mueve código | No | "Ejecuta". Puede ir antes de C-01 |
+| 2 | Herramientas y `PoliticaAutonomia`, probadas sin IA | No | C-01 |
+| 3 | `AgenteLogisticaService`, `ContextoAgente`, enrutador, `agente_ejecuciones`, filtros, respaldo, interruptor y traza en el Panel. Apagado. Evaluación sin conexión | No (apagado) | C-01..C-09 |
+| 4 | Despliegue apagado. Encendido en moto-panda. Revisión diaria de trazas durante 2 semanas | Sí, en una flotilla | C-10, despliegue autorizado |
+| 5 | Listener de eventos → propuestas como nota | Solo en el Panel | C-11 |
+| 6 | Acciones operativas con límites | Sí | C-12 |
+| 7 | Retiro de los pasos fijos del clásico, **solo** si el agente cumplió §15 en todas las flotillas encendidas durante 30 días y con una alternativa probada para comida y ventas | — | Autorización expresa |
+
+Cada fase termina con sus pruebas en verde y con lo que el dueño debe ver en el sistema.
+
+## 12. Datos y configuración
+
+- `ConfiguracionTenant`: `agente_logistica` (`No`|`Si`, por omisión `No`), `agente_nivel` (0 a 3,
+  por omisión 1 al encender) y `agente_tope_usd_dia` (por omisión `2`, editable por el dueño en el Panel, C-03).
+- `config/services.php`: `anthropic.modelo_agente` (`WHATSAPP_AGENTE_MODELO`) y
+  `anthropic.esfuerzo_agente` (por omisión `low`).
+- Migración de flotilla: `agente_ejecuciones`. Sin cambios en tablas existentes.
+- Tarea diaria: `agente:purgar-ejecuciones`.
+- Panel: interruptor, nivel y tope de gasto diario en Configuración → WhatsApp. Etiqueta "🤖" en la bandeja. "Ver detalle"
+  muestra las herramientas usadas y el resultado de cada mensaje (sin tokens). Costo del día en
+  Configuración.
+
+## 13. Pruebas
+
+### 13.1 Regresión
+
+- Todas las pruebas actuales, y en especial las **259 de WhatsApp**, en verde **con el interruptor
+  apagado y sin tocarlas**. Es la prueba de compatibilidad.
+- Fase 1: las mismas pruebas, sin cambios, después de mover el código.
+
+### 13.2 Nuevas (Pest, con el cliente de Anthropic simulado)
+
+1. Cada herramienta: entrada válida e inválida, cliente de otra conversación rechazado y datos
+   mínimos en la salida.
+2. Ciclo: `tool_use` → resultado → `end_turn`. Varias herramientas en una sola vuelta. Error de
+   herramienta con `is_error`.
+3. Topes: 6 vueltas, 45 s y tope de USD → respaldo clásico sin doble respuesta.
+4. `refusal`, `max_tokens`, error de API, JSON inválido → respaldo clásico.
+5. Cifra con `$` inventada en la respuesta → se descarta y se usa el respaldo.
+6. Ninguna secuencia de herramientas crea, cancela ni cambia un `Pedido` (se cuentan las filas
+   antes y después).
+7. `mostrar_resumen` con la hoja incompleta → error a la herramienta, no se manda nada.
+8. Botón Confirmar después de una hoja armada por el agente → mismo pedido que con el clásico.
+9. Enrutador: comida, prueba, cotización comercial, registro y contacto nuevo con ventas → clásico.
+10. BAJA, pausa por persona, cliente inactivo, promoción y enlace de Maps → igual que hoy, con el
+    agente encendido.
+11. Candado por conversación: dos mensajes simultáneos se atienden uno tras otro.
+12. Traza: una fila por mensaje con resultado, tokens y costo.
+13. Interruptor apagado → no se llama a `AgenteLogisticaService`.
+14. Aislamiento: una herramienta no ve datos de otra flotilla.
+
+### 13.3 Evaluación sin conexión (antes de la Fase 4)
+
+- 60 a 100 casos tomados de conversaciones reales anonimizadas (C-09), con lo esperado: datos
+  anotados, siguiente pregunta, si debe pasar a persona y si debe mostrar el resumen.
+- Comando `agente:evaluar` que corre los casos contra la API real con una flotilla de prueba.
+  **Cuesta dinero**: se autoriza cada corrida (estimado < USD 1 con Haiku).
+- Se compara con el bot clásico en los mismos casos.
+
+## 14. Costo y latencia estimados
+
+Estimación, a medir en la Fase 3. Supuestos: prefijo fijo de ~8,000 tokens en caché, ~4,000 tokens
+variables por vuelta, ~400 de salida, 2.5 vueltas por mensaje y 10 mensajes por conversación. Precios
+de la API en USD por millón de tokens.
+
+| Modelo | Por mensaje | Por conversación | Hoy (clásico, 1 llamada) |
+|---|---|---|---|
+| Claude Haiku 5.5 ($0.10 / $0.50) | ≈ USD 0.002 | **≈ USD 0.02** | ≈ USD 0.007 |
+| Claude Sonnet 5.5 ($2 / $10) | ≈ USD 0.03 | ≈ USD 0.32 | — |
+| Claude Opus 5.5 ($4 / $20) | ≈ USD 0.06 | ≈ USD 0.64 | — |
+
+Latencia esperada con Haiku: 4 a 10 s por respuesta (hoy 3 a 5 s), porque hay más llamadas al modelo
+y a Google. Objetivo en §15.
+
+## 15. Criterios de aceptación
+
+1. Con `agente_logistica = No` en todas las flotillas, el comportamiento es idéntico al de hoy y
+   todas las pruebas pasan.
+2. La Fase 1 no cambia ninguna prueba existente.
+3. En la evaluación sin conexión, el agente iguala o supera al clásico en datos anotados correctamente
+   (≥ 95 % de los casos) y en el paso a persona cuando corresponde (100 %).
+4. Cero envíos creados, cancelados o modificados sin el botón del cliente o una persona (prueba 6 y
+   revisión de trazas).
+5. Cero cifras de dinero en respuestas que no vengan de una herramienta.
+6. En la prueba en vivo de 2 semanas: respaldo al clásico < 5 % de los mensajes, p90 de respuesta
+   ≤ 12 s y costo medio por conversación ≤ el estimado de §14 × 1.5.
+7. Cada mensaje atendido por el agente tiene su fila en `agente_ejecuciones`, y el Panel muestra la
+   traza.
+8. El interruptor apaga el agente en el siguiente mensaje, sin perder la hoja.
+
+## 16. Riesgos
+
+| Riesgo | Mitigación |
+|---|---|
+| Regresión al dividir la clase de 3,884 líneas | Fase 1 sola, solo mover código, 259 pruebas sin tocar |
+| El agente inventa o promete (precios, tiempos) | T-06, T-07, filtros de salida, C-06, evaluación |
+| Inyección de instrucciones desde el texto del cliente o de Places | T-05, herramientas acotadas al cliente de la conversación, nada de efecto sin botón |
+| Costo descontrolado | Topes por mensaje y por día, Haiku, caché, traza con costo |
+| Latencia y cola de un solo worker | Topes de tiempo, medición del p90, segundo worker con candado (§10.4) |
+| API de Anthropic caída o lenta | Respaldo clásico automático (que también usa Claude: si la API cae, aplica la frase `ia_fallo` de hoy) |
+| Privacidad: historial y datos enviados a un tercero | C-04, C-05, C-08, C-13, borrado a 90 días |
+| Ventana de 24 h de Meta | Sin cambios: el agente solo contesta mensajes entrantes. Las plantillas siguen siendo del servidor |
+| Dos motores a la vez (clásico y agente) por un tiempo | Una sola hoja y un solo resumen y confirmación compartidos (Fase 1). Enrutador con reglas fijas |
+| Memoria del droplet (2 GB) | El ciclo corre en el mismo worker. No hay procesos nuevos en la v1 |
+| Cambios de comportamiento del modelo | Modelo fijado por configuración y evaluación antes de cambiarlo |
+
+## 17. Asunciones
+
+1. Los clientes siguen pidiendo sobre todo por texto libre, y el valor está en entender mejor ese
+   texto. Los botones no cambian.
+2. El volumen actual es bajo (primer pedido real el 2026-12-18), así que el costo no decide nada en
+   la v1.
+3. La IA sigue siendo Claude por la cuenta actual (`ANTHROPIC_API_KEY` en el servidor).
+4. La flotilla de pruebas del dueño (moto-panda) acepta ver el agente antes que las demás.
+5. Las apps de repartidores y clientes no se tocan en la v1.
+
+## 18. Pendientes del dueño
+
+- Responder C-01 a C-13 (§5.2), una por una.
+- Decidir si la Fase 1 (refactorización sin cambio visible) se ejecuta ya.
+- Revisar el aviso de privacidad (C-08) antes de encender en una flotilla real.
