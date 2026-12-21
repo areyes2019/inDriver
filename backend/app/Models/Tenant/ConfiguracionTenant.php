@@ -126,6 +126,17 @@ class ConfiguracionTenant extends Model
         return static::obtener(self::ENVIO_COMIDA_WHATSAPP, 'No') === 'Si';
     }
 
+    /**
+     * El agente de ventas del bot de WhatsApp (spec tenant/049, RN-01): `No` o `Si`. Sin fijar, `No`:
+     * el bot se comporta como antes de la spec. Lo cambia el administrador de la flotilla.
+     */
+    public const AGENTE_VENTAS_WHATSAPP = 'agente_ventas_whatsapp';
+
+    public static function agenteVentasWhatsapp(): bool
+    {
+        return static::obtener(self::AGENTE_VENTAS_WHATSAPP, 'No') === 'Si';
+    }
+
     public static function avisarQuienRecibe(): bool
     {
         return static::obtener(self::AVISAR_QUIEN_RECIBE, 'No') === 'Si';

@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Events\Tenant\PedidoCreado;
 use App\Models\Tenant\Auditoria;
 use App\Models\Tenant\Pedido;
+use App\Models\Tenant\WhatsappSolicitud;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +27,24 @@ class CreacionPedidoService
     public function __construct(
         private readonly PedidoEstadoService $estados,
     ) {}
+
+    /**
+     * El alta de un pedido que nace de la hoja de WhatsApp. spec tenant/049, RN-32: una hoja de
+     * envío de prueba o de cotización nunca crea un pedido, diga lo que diga la conversación.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  (\Closure(Pedido): void)|null  $alInsertar
+     *
+     * @throws \LogicException Si la hoja no es de un envío real.
+     */
+    public function crearDesdeWhatsapp(WhatsappSolicitud $solicitud, array $data, ?\Closure $alInsertar = null): Pedido
+    {
+        if (! $solicitud->esReal()) {
+            throw new \LogicException("La hoja {$solicitud->id_solicitud} es {$solicitud->modoDeHoja()}: no crea pedidos.");
+        }
+
+        return $this->crear($data, null, $alInsertar);
+    }
 
     /**
      * @param  array<string, mixed>  $data

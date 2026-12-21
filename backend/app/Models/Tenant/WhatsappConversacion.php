@@ -13,7 +13,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['usuario_whatsapp', 'telefono', 'nombre_perfil', 'id_cliente', 'ultimo_mensaje_en', 'pide_persona_en', 'bot_pausado_hasta', 'visitas', 'aviso_numero_en', 'pide_llamada_en'])]
+#[Fillable([
+    'usuario_whatsapp', 'telefono', 'nombre_perfil', 'id_cliente', 'ultimo_mensaje_en', 'pide_persona_en', 'bot_pausado_hasta', 'visitas', 'aviso_numero_en', 'pide_llamada_en',
+    'estado_comercial', 'paso_comercial', 'nombre_contacto', 'nombre_negocio', 'tipo_cliente', 'recogida_direccion', 'recogida_lat', 'recogida_lng',
+    'pruebas_completadas', 'cotizaciones', 'acepta_comerciales',
+])]
 #[ObservedBy([WhatsappBandejaObserver::class])]
 class WhatsappConversacion extends Model
 {
@@ -34,7 +38,50 @@ class WhatsappConversacion extends Model
             'pide_llamada_en' => 'datetime',
             'visitas' => 'integer',
             'id_ultimo_mensaje_leido' => 'integer',
+            'recogida_lat' => 'float',
+            'recogida_lng' => 'float',
+            'pruebas_completadas' => 'integer',
+            'cotizaciones' => 'integer',
+            'acepta_comerciales' => 'boolean',
         ];
+    }
+
+    /** spec tenant/049, RN-48: los estados comerciales que se guardan, en el orden en que avanzan. */
+    public const ESTADO_NUEVO = 'nuevo_contacto';
+
+    public const ESTADO_INFORMADO = 'informado';
+
+    public const ESTADO_EN_PRUEBA = 'demo_en_curso';
+
+    public const ESTADO_PRUEBA_COMPLETADA = 'demo_completada';
+
+    public const ESTADO_INTERESADO = 'interesado';
+
+    public const ESTADOS_COMERCIALES = [
+        self::ESTADO_NUEVO, self::ESTADO_INFORMADO, self::ESTADO_EN_PRUEBA, self::ESTADO_PRUEBA_COMPLETADA, self::ESTADO_INTERESADO,
+    ];
+
+    /** spec tenant/049, RN-36 y RN-37: lo que espera el registro corto. */
+    public const PASO_REGISTRO_NOMBRE = 'registro_nombre';
+
+    public const PASO_REGISTRO_CORREGIR = 'registro_corregir';
+
+    /** spec tenant/049, RN-50 y RN-54. */
+    public const TIPO_RESTAURANTE = 'restaurante';
+
+    public const TIPO_VENDEDOR = 'vendedor';
+
+    public const TIPO_PARTICULAR = 'particular';
+
+    /** spec tenant/049, RN-50: la ficha recuerda dónde recoger. */
+    public function tieneRecogidaRecordada(): bool
+    {
+        return $this->recogida_lat !== null && $this->recogida_lng !== null && trim((string) $this->recogida_direccion) !== '';
+    }
+
+    public function eventosComerciales(): HasMany
+    {
+        return $this->hasMany(WhatsappEventoComercial::class, 'id_conversacion', 'id_conversacion');
     }
 
     /** RN-58: lo que dura la pausa del bot cuando una persona toma la conversación. */

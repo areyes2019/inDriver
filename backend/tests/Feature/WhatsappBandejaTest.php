@@ -429,3 +429,22 @@ it('a los 90 días borra el archivo y el mensaje queda como borrado', function (
         ->borrado->toBeTrue()
         ->archivo->estado->toBe('borrado');
 });
+
+it('marca la etapa comercial de un prospecto y su prueba o cotización abierta (049, RN-55 y RN-56)', function () {
+    $prospecto = conversacionConMensaje('MX.A', 1, ['estado_comercial' => WhatsappConversacion::ESTADO_EN_PRUEBA]);
+    WhatsappSolicitud::create(['id_conversacion' => $prospecto->id_conversacion, 'estado' => WhatsappSolicitud::ABIERTA, 'modo' => WhatsappSolicitud::SIMULACION]);
+    $cliente = Cliente::create(['nombre' => 'Ana', 'telefono' => '4610000000', 'estado' => 'Activo']);
+    conversacionConMensaje('MX.B', 2, ['estado_comercial' => WhatsappConversacion::ESTADO_INFORMADO, 'id_cliente' => $cliente->id_cliente]);
+
+    $lista = collect($this->actingAs($this->despachador, 'usuario')->getJson(bandeja())->assertOk()->json('data'))
+        ->sortBy(fn (array $c) => $c['id_conversacion'] === $prospecto->id_conversacion ? 0 : 1)->values();
+    $detalle = $this->actingAs($this->despachador, 'usuario')->getJson(bandeja("/{$prospecto->id_conversacion}"))->assertOk();
+
+    expect($lista[0]['estado_comercial'])->toBe(WhatsappConversacion::ESTADO_EN_PRUEBA)
+        ->and($lista[0]['hoja_comercial'])->toBe(WhatsappSolicitud::SIMULACION)
+        // Con cliente, la etapa comercial ya no se muestra.
+        ->and($lista[1]['estado_comercial'])->toBeNull()
+        ->and($lista[1]['hoja_comercial'])->toBeNull()
+        ->and($detalle->json('hoja_comercial'))->toBe(WhatsappSolicitud::SIMULACION)
+        ->and($detalle->json('pedidos'))->toBe([]);
+});

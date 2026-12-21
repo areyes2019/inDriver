@@ -103,6 +103,26 @@ class ExtractorPedidoIA
         - Con sentido comida, no anotes qué se envía: lo pone el sistema.
         TXT;
 
+    /** spec tenant/049 §15: solo con el agente de ventas encendido. */
+    private const SISTEMA_VENTAS = <<<'TXT'
+        - Si el cliente quiere probar el servicio, hacer una prueba, una demostración o un envío de
+          prueba, la intención es iniciar_prueba.
+        - Si quiere saber cuánto costaría un envío entre dos lugares sin pedirlo todavía ("quiero
+          cotizar", "¿cuánto me cobras de X a Y?"), la intención es cotizar y anota las direcciones que
+          diga. Si solo pregunta cuánto cobran en general, es la pregunta frecuente precio.
+        - Si dice que quiere registrarse, empezar a usar el servicio o darse de alta, la intención es
+          registrarse.
+        - Si viene <modo>prueba</modo> o <modo>cotizacion</modo> y dice que ya quiere un envío de verdad
+          ("ya quiero mandar uno de verdad", "necesito una moto ya"), la intención es envio_real. Un
+          mensaje que solo sigue la prueba o la cotización no es envio_real.
+        - En tipo_cliente pon restaurante si tiene un negocio de comida, vendedor si vende productos
+          (tienda, redes sociales, catálogo) y particular si el envío es personal. Si no queda claro,
+          no_dicho.
+        - Si <pregunta> pide corregir los datos de registro (nombre, negocio o dirección), pon el nombre
+          de la persona en nombre_cliente, el nombre del negocio en nombre_negocio y la dirección en
+          recogida_direccion, aunque no haya <sentido>.
+        TXT;
+
     public function __construct(
         private readonly Client $cliente,
         private readonly PreguntasFrecuentes $preguntas = new PreguntasFrecuentes,
@@ -114,10 +134,12 @@ class ExtractorPedidoIA
      * @param  string|null  $sentido  spec 031 v1.9, RN-104: "enviar" o "recibir" si ya se sabe.
      * @param  string|null  $envioActivo  RN-107: el folio del envío en curso, si hay.
      * @param  bool  $conComida  spec tenant/048, RN-03: si la flotilla tiene encendido el envío de comida.
+     * @param  bool  $conVentas  spec tenant/049, §15: si la flotilla tiene encendido el agente de ventas.
+     * @param  string|null  $modo  spec tenant/049, §15: "prueba" o "cotizacion" si la hoja lo es.
      *
      * @throws ExtraccionFallida
      */
-    public function extraer(array $hoja, ?string $ultimaPregunta, string $mensaje, ?string $saludo = null, ?string $sentido = null, ?string $envioActivo = null, bool $conComida = false): ExtraccionPedido
+    public function extraer(array $hoja, ?string $ultimaPregunta, string $mensaje, ?string $saludo = null, ?string $sentido = null, ?string $envioActivo = null, bool $conComida = false, bool $conVentas = false, ?string $modo = null): ExtraccionPedido
     {
         $lineasHoja = $hoja === []
             ? 'Todavía no hay datos.'
@@ -131,6 +153,7 @@ class ExtractorPedidoIA
             .'<saludar>'.($saludo ?? 'no')."</saludar>\n"
             .($sentido !== null ? "<sentido>{$sentido}</sentido>\n" : '')
             .($envioActivo !== null ? "<envio_activo>{$envioActivo}</envio_activo>\n" : '')
+            .($conVentas && $modo !== null ? "<modo>{$modo}</modo>\n" : '')
             ."<mensaje>\n{$mensaje}\n</mensaje>";
 
         try {
@@ -138,12 +161,12 @@ class ExtractorPedidoIA
                 model: (string) config('services.anthropic.modelo_whatsapp'),
                 maxTokens: 4000,
                 // La lista no cambia entre mensajes, así que va con las instrucciones (spec tenant/042, D-03).
-                system: self::SISTEMA.($conComida ? "\n".self::SISTEMA_COMIDA : '')
+                system: self::SISTEMA.($conComida ? "\n".self::SISTEMA_COMIDA : '').($conVentas ? "\n".self::SISTEMA_VENTAS : '')
                     ."\n\n<preguntas_frecuentes>\n".$this->preguntas->paraIa()."\n</preguntas_frecuentes>",
                 messages: [['role' => 'user', 'content' => $contenido]],
                 outputConfig: [
                     'effort' => 'low',
-                    'format' => ['type' => 'json_schema', 'schema' => ExtraccionPedido::esquema($conComida)],
+                    'format' => ['type' => 'json_schema', 'schema' => ExtraccionPedido::esquema($conComida, $conVentas)],
                 ],
             );
         } catch (APIException $e) {

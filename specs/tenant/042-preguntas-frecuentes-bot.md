@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-042 |
 | Módulo | Pedidos / Canal WhatsApp: respuestas a preguntas frecuentes |
-| Versión | 1.6 |
-| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043). 1.2 del 2026-12-15: pregunta `como_funciona` (qué es el servicio en general). 1.3 del 2026-12-15: "Inf" / "Información" contesta `como_funciona` con las ventajas. 1.4, reescrita el 2026-12-15: sin pregunta de cierre cuando el cliente se despide (D-09, RN-04). 1.5 del 2026-12-16: pregunta `horario` con horario fijo de 8:00 a 20:00 (D-10, RN-13) y respuesta de `agendar` al día con los programados de spec 031 v1.3 (D-11, RN-14). 1.6 del 2026-12-20: la respuesta de `agendar` dice 15 minutos de anticipación en lugar de media hora (spec 031 v1.13, RN-14) |
+| Versión | 1.7 |
+| Estado | Aprobada el 2026-12-14. 1.1 del 2026-12-14: pregunta `donde_va_mi_envio` con respuesta del servidor (spec 043). 1.2 del 2026-12-15: pregunta `como_funciona` (qué es el servicio en general). 1.3 del 2026-12-15: "Inf" / "Información" contesta `como_funciona` con las ventajas. 1.4, reescrita el 2026-12-15: sin pregunta de cierre cuando el cliente se despide (D-09, RN-04). 1.5 del 2026-12-16: pregunta `horario` con horario fijo de 8:00 a 20:00 (D-10, RN-13) y respuesta de `agendar` al día con los programados de spec 031 v1.3 (D-11, RN-14). 1.6 del 2026-12-20: la respuesta de `agendar` dice 15 minutos de anticipación en lugar de media hora (spec 031 v1.13, RN-14). 1.7 del 2026-12-20 (sin implementar): con el agente de ventas encendido, `precio` contesta las tarifas de la flotilla y `como_funciona` invita a la prueba para prospectos (spec 049; D-12, RN-15) |
 | Depende de | SPEC tenant/031 (pedidos por WhatsApp; D17, D23, D28, RN-22 a RN-24, RN-61 a RN-63, RN-77) |
 | Reemplaza | — |
 
@@ -55,6 +55,7 @@ texto fijo y aprobado, y retoma el pedido donde iba.
 | D-09 | Si el cliente pregunta y en el mismo mensaje se despide ("¿cuánto cuesta? luego te escribo"), el bot contesta la duda y no agrega la pregunta de cierre, para no insistir (spec 031, D28 y RN-77) |
 | D-10 | Versión 1.5 (2026-12-16): muchos clientes preguntan por los horarios ("¿qué horarios tienen?", "¿en qué horario puedo pedir?"). Pregunta nueva `horario` con texto fijo: de 8 de la mañana a 8 de la noche, igual para todas las flotillas y todos los días. Es provisional: más adelante el horario saldrá de una configuración (probablemente `horario_atencion` de spec 035, que ya existe por flotilla). El bot solo informa: no deja de tomar pedidos fuera de ese horario |
 | D-11 | Versión 1.5 (2026-12-16): la respuesta de `agendar` decía "por WhatsApp solo tomamos envíos para lo antes posible", que quedó vieja desde spec 031 v1.3 (D26, programados para hoy o mañana). Se reescribe para invitar a programar y decir los límites que el sistema ya valida (spec 031, RN-67) |
+| D-12 | Versión 1.7 (2026-12-20): con el interruptor `agente_ventas_whatsapp` de la spec 049 encendido, la respuesta de `precio` deja de ser texto fijo sin cifras y la arma el servidor con las tarifas de la configuración de la flotilla (banderazo, km incluidos, km adicional y, si está encendida, la tarifa nocturna). Apagado, todo sigue igual. |
 
 ## 5. Actores y permisos
 
@@ -107,6 +108,11 @@ texto fijo y aprobado, y retoma el pedido donde iba.
   *(Versión 1.6)* "Necesito al menos media hora de anticipación." cambia a "Necesito al menos 15 minutos de anticipación.", porque spec 031 v1.13 (RN-161) baja la anticipación a 15 minutos en todo el sistema. El resto del texto no cambia.
 
   Solo dice lo que valida spec 031, RN-67 (hoy o mañana, 30 minutos mínimo; 15 desde la 1.13). No menciona el horario: si la hora queda fuera de `horario_atencion`, el bot ya lo dice al validar.
+
+- **RN-15.** *(Versión 1.7)* Con el agente de ventas encendido (spec 049, RN-01):
+  - `precio` se contesta con las tarifas de la flotilla (spec 049, RN-12 a RN-15); sin tarifas configuradas, con el texto del archivo. RN-06 no cambia: con las dos direcciones, el precio real.
+  - `como_funciona` de un prospecto sin pedido a medias se contesta con el texto de la spec 049, RN-09, que invita a la prueba con botones. Para un cliente, o con un pedido a medias, sigue RN-11 / RN-12 y RN-04.
+  - Sin pedido a medias, la respuesta lleva los botones de la spec 049 en lugar de la pregunta de cierre de RN-04.
 
 ## 7. Cambios en archivos
 

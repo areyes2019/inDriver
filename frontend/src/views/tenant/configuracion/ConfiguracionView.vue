@@ -14,6 +14,7 @@ import AppClientesConfig from '@/components/tenant/AppClientesConfig.vue'
 import AvisoQuienRecibeConfig from '@/components/tenant/AvisoQuienRecibeConfig.vue'
 import AudiosWhatsappConfig from '@/components/tenant/AudiosWhatsappConfig.vue'
 import EnvioComidaWhatsappConfig from '@/components/tenant/EnvioComidaWhatsappConfig.vue'
+import AgenteVentasWhatsappConfig from '@/components/tenant/AgenteVentasWhatsappConfig.vue'
 import CodigoRegistroConfig from '@/components/tenant/CodigoRegistroConfig.vue'
 import CambiarPasswordForm from '@/components/tenant/CambiarPasswordForm.vue'
 import mapService from '@/services/maps/MapService'
@@ -84,6 +85,7 @@ const avisarQuienRecibe = ref(false)
 // spec tenant/031 v1.10, D33.
 const audiosWhatsapp = ref(false)
 const envioComidaWhatsapp = ref(false)
+const agenteVentasWhatsapp = ref(false)
 // spec tenant/035, RN-60 y RN-61: `null` si la flotilla usa los de MotoPanda.
 const appLogoUrl = ref<string | null>(null)
 const appBannerUrl = ref<string | null>(null)
@@ -119,6 +121,7 @@ async function fetchConfiguracion() {
     avisarQuienRecibe.value = data.avisar_quien_recibe === 'Si'
     audiosWhatsapp.value = data.audios_whatsapp === 'Si'
     envioComidaWhatsapp.value = data.envio_comida_whatsapp === 'Si'
+    agenteVentasWhatsapp.value = data.agente_ventas_whatsapp === 'Si'
     appLogoUrl.value = data.app_logo_url ?? null
     appBannerUrl.value = data.app_banner_url ?? null
   } catch {
@@ -866,6 +869,7 @@ onBeforeUnmount(() => {
           <AvisoQuienRecibeConfig v-model="avisarQuienRecibe" :slug="slug" />
           <AudiosWhatsappConfig v-model="audiosWhatsapp" :slug="slug" />
           <EnvioComidaWhatsappConfig v-model="envioComidaWhatsapp" :slug="slug" />
+          <AgenteVentasWhatsappConfig v-model="agenteVentasWhatsapp" :slug="slug" />
         </div>
 
         <CodigoRegistroConfig v-else-if="pestanaActiva === 'repartidores'" :slug="slug" />

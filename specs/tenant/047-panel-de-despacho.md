@@ -462,6 +462,19 @@ Implementado el 2026-12-20, sin desplegar. El detalle vive en la spec tenant/048
 - El interruptor "Envío de comida por WhatsApp" va en Configuración, junto a "Pasar audios a texto",
   apagado por defecto.
 
+## Cambios por la spec 049 (agente de ventas por WhatsApp, 2026-12-20)
+
+Sin implementar. El detalle vive en la spec tenant/049 §17.
+
+- El interruptor **Agente de ventas por WhatsApp** va en Configuración, junto a "Pasar audios a texto"
+  y "Envío de comida por WhatsApp", apagado por defecto. Solo el AdminCliente lo cambia y queda en la
+  auditoría.
+- En la bandeja "WhatsApp IA", una conversación de un teléfono sin cliente muestra una etiqueta con su
+  estado comercial: "Nuevo", "Informado", "🧪 En prueba", "🧪 Prueba completada" o "Interesado". Con
+  cliente no hay etiqueta nueva.
+- Una hoja de envío de prueba se ve con "🧪 Simulación" y una de cotización con "Cotización"; nunca
+  aparecen como pedidos en la lista, el mapa ni las estadísticas, porque no crean pedidos.
+
 ## 13. Pendientes
 
 - Los íconos por tipo de envío de Viajes en turno (cubiertos, bolsa, documento) llegarán después

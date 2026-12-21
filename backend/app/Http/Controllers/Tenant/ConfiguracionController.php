@@ -198,6 +198,7 @@ class ConfiguracionController extends Controller
             'avisar_quien_recibe' => ConfiguracionTenant::obtener(ConfiguracionTenant::AVISAR_QUIEN_RECIBE, 'No'),
             'audios_whatsapp' => ConfiguracionTenant::obtener(ConfiguracionTenant::AUDIOS_WHATSAPP, 'No'),
             'envio_comida_whatsapp' => ConfiguracionTenant::obtener(ConfiguracionTenant::ENVIO_COMIDA_WHATSAPP, 'No'),
+            'agente_ventas_whatsapp' => ConfiguracionTenant::obtener(ConfiguracionTenant::AGENTE_VENTAS_WHATSAPP, 'No'),
             // spec tenant/044, D-07: solo se lee; lo cambia Moto Panda.
             'promociones' => ConfiguracionTenant::promocionesHabilitadas(),
             'app_logo_url' => MarcaFlotilla::logoUrl(),
@@ -272,6 +273,29 @@ class ConfiguracionController extends Controller
         ]);
 
         return response()->json(['envio_comida_whatsapp' => $data['envio_comida_whatsapp']]);
+    }
+
+    /**
+     * Interruptor del agente de ventas por WhatsApp (spec tenant/049, RN-59).
+     */
+    public function agenteVentasWhatsapp(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'agente_ventas_whatsapp' => ['required', Rule::in(['Si', 'No'])],
+        ]);
+
+        ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_VENTAS_WHATSAPP, $data['agente_ventas_whatsapp']);
+
+        Auditoria::create([
+            'id_usuario' => $request->user('usuario')->id_usuario,
+            'tabla_afectada' => 'configuraciones_tenant',
+            'accion' => 'EDICION',
+            'descripcion' => $data['agente_ventas_whatsapp'] === 'Si'
+                ? 'Se prendió el agente de ventas por WhatsApp'
+                : 'Se apagó el agente de ventas por WhatsApp',
+        ]);
+
+        return response()->json(['agente_ventas_whatsapp' => $data['agente_ventas_whatsapp']]);
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Models\Tenant\PedidoNota;
 use App\Models\Tenant\Promocion;
 use App\Models\Tenant\WhatsappBajaReceptor;
 use App\Models\Tenant\WhatsappConversacion;
+use App\Models\Tenant\WhatsappEventoComercial;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Services\Cliente\ConciliacionClientesService;
@@ -147,6 +148,9 @@ class ConversacionWhatsappService
     /** Lo que escribió el cliente en este turno, sin el enlace de Maps (RN-113). */
     private string $ultimoTextoDelCliente = '';
 
+    /** spec tenant/049, RN-21: los minutos de recorrido de la última cotización. */
+    private ?int $minutosCotizados = null;
+
     public function __construct(
         private readonly ExtractorPedidoIA $extractor,
         private readonly GeocodificadorService $geocodificador,
@@ -162,6 +166,7 @@ class ConversacionWhatsappService
         private readonly UbicadorDirecciones $ubicador,
         private readonly OfertaPedidoService $ofertas,
         private readonly PedidoNotaService $notas,
+        private readonly VentasWhatsappService $ventas,
     ) {}
 
     /**
@@ -328,6 +333,12 @@ class ConversacionWhatsappService
                     $solicitud?->sentido !== null ? mb_strtolower((string) $solicitud->sentido) : null,
                     $activo?->numero_pedido,
                     ConfiguracionTenant::envioComidaWhatsapp(),
+                    $this->ventas->activo(),
+                    match (true) {
+                        $solicitud?->esPrueba() === true => 'prueba',
+                        $solicitud?->esCotizacion() === true => 'cotizacion',
+                        default => null,
+                    },
                 );
             } catch (ExtraccionFallida) {
                 // RN-24: nunca silencio.
@@ -351,6 +362,16 @@ class ConversacionWhatsappService
 
         if ($activo !== null) {
             return $this->sobreEnvioActivo($conversacion, $activo, $extraccion, $texto, $ubicacion, $puntoDelEnlace, $cliente);
+        }
+
+        // spec tenant/049: bienvenida, precios, cotización, prueba, registro y retomar van antes del
+        // flujo de siempre. Puede cerrar una prueba y dejar la visita como nueva (RN-45).
+        if ($extraccion !== null && $this->ventas->activo()) {
+            $comercial = $this->atenderVentas($conversacion, $cliente, $solicitud, $extraccion, $nuevaVisita);
+
+            if ($comercial !== null) {
+                return $comercial;
+            }
         }
 
         if ($nuevaVisita) {
@@ -397,20 +418,24 @@ class ConversacionWhatsappService
             }
         }
 
-        // RN-102 y RN-104: sin sentido no hay preguntas de datos.
-        if ($solicitud->sentido === null) {
+        // RN-102 y RN-104: sin sentido no hay preguntas de datos. spec tenant/049: una cotización no
+        // lo necesita.
+        if ($solicitud->sentido === null && ! $solicitud->esCotizacion()) {
             $solicitud->paso = 'sentido';
             $solicitud->save();
 
             return new RespuestaBot(
                 trim(($duda !== '' ? $duda.' ' : '').$this->frases->decir($duda !== '' ? 'que_necesitas' : 'sentido_otra_vez', [], $this->recientesDelBot)),
-                $this->botonesSentido(),
+                $this->botonesSentido($solicitud),
             );
         }
 
+        // spec tenant/049, RN-21: la cotización en pantalla cuenta como el resumen.
+        $conBotones = $solicitud->estado === WhatsappSolicitud::CONFIRMANDO || $solicitud->paso === 'cotizacion_lista';
+
         if ($duda !== '') {
             // RN-08: con el resumen en pantalla se contesta y se recuerdan los botones.
-            if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO && ! $cambio && $avisos === []) {
+            if ($conBotones && ! $cambio && $avisos === []) {
                 return new RespuestaBot($saludo.$duda.' '.$this->frases->decir('pulsa_boton', [], $this->recientesDelBot));
             }
 
@@ -418,7 +443,7 @@ class ConversacionWhatsappService
         }
 
         // Un "gracias" frente al resumen no cambia nada: se recuerdan los botones.
-        if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO && ! $cambio && $avisos === []) {
+        if ($conBotones && ! $cambio && $avisos === []) {
             return new RespuestaBot(($reaccion !== '' ? $reaccion.' ' : '').$this->frases->decir('pulsa_boton', [], $this->recientesDelBot));
         }
 
@@ -495,6 +520,565 @@ class ConversacionWhatsappService
             null,
             $previos,
         );
+    }
+
+    /**
+     * spec tenant/049: lo comercial de un mensaje escrito. `null` si sigue el flujo de siempre. Puede
+     * cerrar la prueba o cotización abierta y dejar la visita como nueva (RN-45).
+     */
+    private function atenderVentas(WhatsappConversacion $conversacion, ?Cliente $cliente, ?WhatsappSolicitud &$solicitud, ExtraccionPedido $e, bool &$nuevaVisita): ?RespuestaBot
+    {
+        $this->ventas->recordarTipo($conversacion, $e->tipoCliente);
+
+        if ($cliente === null) {
+            $this->ventas->marcarProspecto($conversacion);
+        }
+
+        // RN-36 y RN-37: el registro corto espera el nombre o una corrección.
+        if ($conversacion->paso_comercial !== null) {
+            $registro = $this->seguirRegistro($conversacion, $cliente, $e);
+
+            if ($registro !== null) {
+                return $registro;
+            }
+        }
+
+        if ($solicitud !== null && $solicitud->esComercial()) {
+            return $this->ventasEnHojaComercial($conversacion, $cliente, $solicitud, $e, $nuevaVisita);
+        }
+
+        // RN-04: con un envío real a medias se sigue con él; el precio lo contesta contestarDuda().
+        if ($solicitud !== null) {
+            return null;
+        }
+
+        return $this->ventasSinHoja($conversacion, $cliente, $e);
+    }
+
+    /**
+     * spec tenant/049, RN-23, RN-28, RN-43 a RN-45: un mensaje con una prueba o cotización abierta.
+     */
+    private function ventasEnHojaComercial(WhatsappConversacion $conversacion, ?Cliente $cliente, ?WhatsappSolicitud &$solicitud, ExtraccionPedido $e, bool &$nuevaVisita): ?RespuestaBot
+    {
+        // RN-45: ya quiere un envío de verdad; la prueba o cotización se cierra.
+        if ($e->intencion === ExtraccionPedido::INTENCION_ENVIO_REAL) {
+            $this->ventas->cerrarHoja($solicitud, WhatsappSolicitud::DESCARTADA);
+            $solicitud = null;
+            $nuevaVisita = true;
+
+            return null;
+        }
+
+        // RN-43: regresa otro día (o pide otra prueba con una abierta, RN-28): se le ofrece retomarla.
+        $regresa = $solicitud->paso !== 'retomar'
+            && $solicitud->updated_at !== null
+            && $solicitud->updated_at->lt(now()->subHours(WhatsappSolicitud::HORAS_DE_VIDA));
+
+        if ($regresa || ($e->intencion === ExtraccionPedido::INTENCION_PRUEBA && $solicitud->esPrueba())) {
+            $duda = $this->contestarDuda($e, $solicitud);
+            $solicitud->paso = 'retomar';
+            $solicitud->save();
+            $oferta = $this->ventas->ofrecerRetomar($conversacion, $solicitud);
+
+            return $duda !== '' ? new RespuestaBot($duda."\n\n".$oferta->texto, $oferta->botones) : $oferta;
+        }
+
+        // De la prueba a cotizar, o al revés.
+        if ($e->intencion === ExtraccionPedido::INTENCION_COTIZAR && $solicitud->esPrueba()) {
+            $this->ventas->cerrarHoja($solicitud, WhatsappSolicitud::DESCARTADA);
+
+            return $this->iniciarCotizacion($conversacion, $cliente, $e);
+        }
+
+        if ($e->intencion === ExtraccionPedido::INTENCION_PRUEBA && $solicitud->esCotizacion()) {
+            $this->ventas->cerrarHoja($solicitud, WhatsappSolicitud::DESCARTADA);
+
+            return $this->iniciarPrueba($conversacion, $cliente);
+        }
+
+        // RN-23: frente a la cotización, "sí, pídelo" la vuelve un envío real.
+        if ($solicitud->esCotizacion() && $solicitud->paso === 'cotizacion_lista' && ! $e->traeDatos()
+            && in_array($e->intencion, [ExtraccionPedido::INTENCION_CONFIRMAR, ExtraccionPedido::INTENCION_PEDIDO], true)) {
+            return $this->pedirCotizado($solicitud, $conversacion, $cliente);
+        }
+
+        return null;
+    }
+
+    /**
+     * spec tenant/049, RN-06 a RN-11, RN-15, RN-18, RN-27 y RN-36: un mensaje sin hoja abierta.
+     */
+    private function ventasSinHoja(WhatsappConversacion $conversacion, ?Cliente $cliente, ExtraccionPedido $e): ?RespuestaBot
+    {
+        switch ($e->intencion) {
+            case ExtraccionPedido::INTENCION_PRUEBA:
+                return $this->iniciarPrueba($conversacion, $cliente);
+            case ExtraccionPedido::INTENCION_COTIZAR:
+                return $this->iniciarCotizacion($conversacion, $cliente, $e);
+            case ExtraccionPedido::INTENCION_REGISTRARSE:
+                return $this->comenzar($conversacion, $cliente);
+        }
+
+        // RN-15: los precios con sus botones, a cualquiera que no está armando un envío.
+        if ($e->preguntaFrecuente === self::PREGUNTA_PRECIO && ! $e->traeDatos()) {
+            $precios = $this->ventas->precios();
+
+            if ($precios !== null) {
+                $this->ventas->registrar($conversacion, WhatsappEventoComercial::PIDIO_PRECIOS);
+                $this->ventas->avanzarEstado($conversacion, WhatsappConversacion::ESTADO_INFORMADO);
+
+                return new RespuestaBot($this->conSaludo($conversacion, $precios->texto), $precios->botones);
+            }
+        }
+
+        // RN-08: un cliente sigue con el flujo de siempre. RN-07: quien ya pide un envío, también.
+        if ($cliente !== null || $e->traeDatos() || $e->sentido !== ExtraccionPedido::NO_DICHO
+            || in_array($e->intencion, [ExtraccionPedido::INTENCION_PEDIDO, ExtraccionPedido::INTENCION_DESPEDIDA, ExtraccionPedido::INTENCION_ENVIO_REAL], true)) {
+            return null;
+        }
+
+        // RN-09.
+        if ($e->preguntaFrecuente === 'como_funciona') {
+            $this->ventas->registrar($conversacion, WhatsappEventoComercial::PIDIO_INFORMACION);
+            $this->ventas->avanzarEstado($conversacion, WhatsappConversacion::ESTADO_INFORMADO);
+            $explicacion = $this->ventas->comoFunciona();
+
+            return new RespuestaBot($this->conSaludo($conversacion, $explicacion->texto), $explicacion->botones);
+        }
+
+        // RN-10 y RN-40: otra duda se contesta y se cierra con los botones que tocan.
+        $duda = $this->contestarDuda($e, new WhatsappSolicitud(['id_conversacion' => $conversacion->id_conversacion]));
+
+        if ($duda !== '') {
+            $despuesDePrueba = in_array($conversacion->estado_comercial, [WhatsappConversacion::ESTADO_PRUEBA_COMPLETADA, WhatsappConversacion::ESTADO_INTERESADO], true);
+            $cierre = $despuesDePrueba
+                ? $this->ventas->invitarAComenzar()
+                : new RespuestaBot($this->frases->decir('venta_algo_mas', [], $this->recientesDelBot), $this->ventas->botonesBienvenida());
+
+            return new RespuestaBot($this->conSaludo($conversacion, $duda)."\n\n".$cierre->texto, $cierre->botones);
+        }
+
+        // RN-06: la bienvenida comercial, completa solo si el bot no le ha hablado hace rato.
+        $aviso = $this->avisoNumeroNuevo($conversacion);
+
+        return $this->ventas->bienvenida($this->tocaSaludar($conversacion), $this->recientesDelBot)
+            ->conPrevios(array_values(array_filter([$aviso])));
+    }
+
+    /**
+     * spec tenant/049, RN-36 y RN-37: el nombre o la corrección que espera el registro corto. `null`
+     * si el mensaje habla de otra cosa: el registro se deja.
+     */
+    private function seguirRegistro(WhatsappConversacion $conversacion, ?Cliente $cliente, ExtraccionPedido $e): ?RespuestaBot
+    {
+        $paso = $conversacion->paso_comercial;
+
+        if ($cliente !== null || $e->preguntaFrecuente !== '' || in_array($e->intencion, [
+            ExtraccionPedido::INTENCION_PRUEBA, ExtraccionPedido::INTENCION_COTIZAR, ExtraccionPedido::INTENCION_DESPEDIDA,
+            ExtraccionPedido::INTENCION_ENVIO_REAL, ExtraccionPedido::INTENCION_SIN_RESPUESTA,
+        ], true)) {
+            $conversacion->update(['paso_comercial' => null]);
+
+            return null;
+        }
+
+        $texto = trim($this->ultimoTextoDelCliente);
+
+        if ($paso === WhatsappConversacion::PASO_REGISTRO_NOMBRE) {
+            $nombre = $e->nombreCliente !== '' ? $e->nombreCliente
+                : (mb_strlen($texto) <= 60 && preg_match('/\d/', $texto) !== 1 ? $texto : '');
+
+            if ($nombre === '') {
+                return $this->texto('registro_pide_nombre');
+            }
+
+            $conversacion->update(['nombre_contacto' => mb_substr($nombre, 0, 120), 'paso_comercial' => null]);
+
+            return $this->ventas->registroCorto($conversacion);
+        }
+
+        $cambios = array_filter([
+            'nombre_contacto' => $e->nombreCliente !== '' ? mb_substr($e->nombreCliente, 0, 120) : null,
+            'nombre_negocio' => $e->nombreNegocio !== '' ? mb_substr($e->nombreNegocio, 0, 120) : null,
+        ]);
+        $direccion = $e->recogidaDireccion !== '' ? $e->recogidaDireccion : $e->entregaDireccion;
+
+        if ($direccion !== '' || $e->recogidaLugar !== '') {
+            $hoja = new WhatsappSolicitud(['modo' => WhatsappSolicitud::COTIZACION]);
+            $avisos = [];
+
+            if ($this->aplicarPunto($hoja, 'recogida', $direccion, $e->recogidaEntreCalles, $e->recogidaLugar, $e->recogidaZona, $avisos)) {
+                $cambios += [
+                    'recogida_direccion' => mb_substr((string) $hoja->recogida_direccion, 0, 255),
+                    'recogida_lat' => $hoja->recogida_lat,
+                    'recogida_lng' => $hoja->recogida_lng,
+                ];
+            } elseif ($avisos !== []) {
+                return new RespuestaBot((string) reset($avisos));
+            }
+        }
+
+        if ($cambios === []) {
+            return $this->texto('registro_no_entendi');
+        }
+
+        $conversacion->update([...$cambios, 'paso_comercial' => null]);
+
+        return $this->ventas->registroCorto($conversacion);
+    }
+
+    /** spec tenant/049: los botones de la bienvenida, la cotización, la prueba, el registro y retomar. */
+    private function atenderBotonDeVentas(string $boton, ?WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
+    {
+        // RN-01: un botón viejo con el interruptor ya apagado.
+        if (! $this->ventas->activo()) {
+            return $this->texto('sin_pendiente');
+        }
+
+        if ($cliente === null) {
+            $this->ventas->marcarProspecto($conversacion);
+        }
+
+        // Tocar cualquier otro botón deja el registro que esperaba un dato.
+        if ($conversacion->paso_comercial !== null && $boton !== VentasWhatsappService::BOTON_REGISTRO_SI) {
+            $conversacion->update(['paso_comercial' => null]);
+        }
+
+        $comercial = $solicitud !== null && $solicitud->esComercial() ? $solicitud : null;
+
+        switch ($boton) {
+            case VentasWhatsappService::BOTON_COMO_FUNCIONA:
+                $this->ventas->registrar($conversacion, WhatsappEventoComercial::PIDIO_INFORMACION);
+                $this->ventas->avanzarEstado($conversacion, WhatsappConversacion::ESTADO_INFORMADO);
+
+                return $this->ventas->comoFunciona();
+
+            case VentasWhatsappService::BOTON_PRECIOS:
+                $this->ventas->registrar($conversacion, WhatsappEventoComercial::PIDIO_PRECIOS);
+                $this->ventas->avanzarEstado($conversacion, WhatsappConversacion::ESTADO_INFORMADO);
+
+                return $this->ventas->precios() ?? new RespuestaBot($this->preguntas->responder(
+                    self::PREGUNTA_PRECIO,
+                    $this->telefonoFlotilla,
+                    (string) (tenant()?->nombre_comercial ?? ''),
+                    PedidoEstadoService::PORCENTAJE_TARIFA_REGRESO,
+                    $this->frases->decir('contacto_sin_telefono'),
+                ), [VentasWhatsappService::BOTON_COTIZAR => 'Cotizar un envío', VentasWhatsappService::BOTON_PEDIR => 'Pedir un envío']);
+
+            case VentasWhatsappService::BOTON_PRUEBA:
+                // RN-28: con una prueba a medias, se ofrece retomarla.
+                if ($comercial?->esPrueba() === true) {
+                    $comercial->update(['paso' => 'retomar']);
+
+                    return $this->ventas->ofrecerRetomar($conversacion, $comercial);
+                }
+
+                return $this->iniciarPrueba($conversacion, $cliente);
+
+            case VentasWhatsappService::BOTON_OTRA_PREGUNTA:
+                return $this->texto('venta_otra_pregunta');
+
+            case VentasWhatsappService::BOTON_COTIZAR:
+                return $this->iniciarCotizacion($conversacion, $cliente, null);
+
+            case VentasWhatsappService::BOTON_PEDIR:
+                // RN-17: un envío real desde el principio.
+                $this->descartarAbiertas($conversacion);
+                WhatsappSolicitud::create([
+                    'id_conversacion' => $conversacion->id_conversacion,
+                    'estado' => WhatsappSolicitud::ABIERTA,
+                    'paso' => 'sentido',
+                ]);
+
+                return new RespuestaBot($this->frases->decir('que_necesitas', [], $this->recientesDelBot), $this->botonesSentido());
+
+            case VentasWhatsappService::BOTON_PEDIR_COTIZADO:
+                return $comercial?->esCotizacion() === true
+                    ? $this->pedirCotizado($comercial, $conversacion, $cliente)
+                    : $this->texto('sin_pendiente');
+
+            case VentasWhatsappService::BOTON_OTRA_DIRECCION:
+                // RN-22: otra entrega con la misma recogida.
+                if ($comercial?->esCotizacion() !== true) {
+                    return $this->texto('sin_pendiente');
+                }
+
+                $this->limpiarPunto($comercial, 'entrega');
+                $comercial->fill(['entrega_texto' => null, 'paso' => 'entrega', 'estado' => WhatsappSolicitud::ABIERTA])->save();
+
+                return $this->texto('cotizar_otra_entrega');
+
+            case VentasWhatsappService::BOTON_SOLO_COTIZABA:
+                if ($comercial?->esCotizacion() === true) {
+                    $this->ventas->cerrarHoja($comercial, WhatsappSolicitud::CANCELADA);
+                }
+
+                return $this->ventas->soloCotizaba($conversacion);
+
+            case VentasWhatsappService::BOTON_COMENZAR:
+                return $this->comenzar($conversacion, $cliente);
+
+            case VentasWhatsappService::BOTON_DUDAS:
+                $this->ventas->avanzarEstado($conversacion, WhatsappConversacion::ESTADO_INTERESADO);
+
+                return $this->texto('venta_dudas');
+
+            case VentasWhatsappService::BOTON_SOLO_INFO:
+                return $this->ventas->soloInformacion($conversacion);
+
+            case VentasWhatsappService::BOTON_REGISTRO_SI:
+                return $this->registrarDesdeLaFicha($conversacion, $cliente);
+
+            case VentasWhatsappService::BOTON_REGISTRO_CORREGIR:
+                $conversacion->update(['paso_comercial' => WhatsappConversacion::PASO_REGISTRO_CORREGIR]);
+
+                return $this->texto('registro_corregir');
+
+            case VentasWhatsappService::BOTON_PRIMER_ENVIO:
+                return $this->primerEnvioReal($conversacion, $cliente);
+
+            case VentasWhatsappService::BOTON_MAS_TARDE:
+                return $this->texto('venta_mas_tarde');
+
+            case VentasWhatsappService::BOTON_RETOMAR_SI:
+                // RN-44: la pregunta pendiente o el resumen, con el precio otra vez.
+                if ($comercial === null) {
+                    return $this->texto('sin_pendiente');
+                }
+
+                $this->olvidarPrecio($comercial);
+
+                return $this->avanzar($comercial, $conversacion, $cliente, '', false, []);
+
+            case VentasWhatsappService::BOTON_RETOMAR_OTRO:
+                if ($comercial === null) {
+                    return $this->iniciarPrueba($conversacion, $cliente);
+                }
+
+                $eraPrueba = $comercial->esPrueba();
+                $this->ventas->cerrarHoja($comercial, WhatsappSolicitud::DESCARTADA);
+
+                return $eraPrueba ? $this->iniciarPrueba($conversacion, $cliente) : $this->iniciarCotizacion($conversacion, $cliente, null);
+
+            default: // BOTON_RETOMAR_NO
+                return $this->texto('retomar_no');
+        }
+    }
+
+    /**
+     * spec tenant/049, RN-27: abre la hoja de la prueba y pregunta qué quiere simular. Lo que tuviera
+     * abierto se cierra para que no quede escondido detrás de la prueba.
+     */
+    private function iniciarPrueba(WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
+    {
+        $this->descartarAbiertas($conversacion);
+
+        $solicitud = WhatsappSolicitud::create([
+            'id_conversacion' => $conversacion->id_conversacion,
+            'estado' => WhatsappSolicitud::ABIERTA,
+            'modo' => WhatsappSolicitud::SIMULACION,
+            'paso' => 'sentido',
+            'nombre_contacto' => $conversacion->nombre_contacto ?? $cliente?->nombre,
+            'nombre_negocio' => $conversacion->nombre_negocio ?? ($cliente?->nombre_negocio !== '' ? $cliente?->nombre_negocio : null),
+        ]);
+
+        $this->ventas->registrar($conversacion, WhatsappEventoComercial::PRUEBA_INICIADA);
+        $this->ventas->avanzarEstado($conversacion, WhatsappConversacion::ESTADO_EN_PRUEBA);
+
+        return new RespuestaBot($this->frases->decir('prueba_inicio'), $this->botonesSentido($solicitud));
+    }
+
+    /**
+     * spec tenant/049, RN-18: abre la hoja de la cotización con las direcciones que ya traiga el
+     * mensaje y pregunta lo que falte.
+     */
+    private function iniciarCotizacion(WhatsappConversacion $conversacion, ?Cliente $cliente, ?ExtraccionPedido $e): RespuestaBot
+    {
+        $this->descartarAbiertas($conversacion);
+        $this->ventas->avanzarEstado($conversacion, WhatsappConversacion::ESTADO_INFORMADO);
+
+        $solicitud = new WhatsappSolicitud([
+            'id_conversacion' => $conversacion->id_conversacion,
+            'estado' => WhatsappSolicitud::ABIERTA,
+            'modo' => WhatsappSolicitud::COTIZACION,
+        ]);
+        $avisos = [];
+        $cambio = false;
+
+        if ($e !== null) {
+            $cambio = $this->aplicarPunto($solicitud, 'recogida', $e->recogidaDireccion, $e->recogidaEntreCalles, $e->recogidaLugar, $e->recogidaZona, $avisos);
+            $cambio = $this->aplicarPunto($solicitud, 'entrega', $e->entregaDireccion, $e->entregaEntreCalles, $e->entregaLugar, $e->entregaZona, $avisos) || $cambio;
+        }
+
+        return $this->avanzar($solicitud, $conversacion, $cliente, '', $cambio, $avisos);
+    }
+
+    /** spec tenant/049, RN-21: el precio de la cotización, con sus botones. */
+    private function responderCotizacion(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion): RespuestaBot
+    {
+        // Siempre se cotiza de nuevo: así salen los minutos y el precio está al día.
+        if (! $this->cotizar($solicitud)) {
+            $solicitud->save();
+
+            return $this->texto('sin_precio', ['contacto' => $this->frases->contacto($this->telefonoFlotilla)]);
+        }
+
+        $solicitud->paso = 'cotizacion_lista';
+        $solicitud->estado = WhatsappSolicitud::ABIERTA;
+        $solicitud->save();
+
+        $conversacion->increment('cotizaciones');
+        $this->ventas->recordarDeLaHoja($conversacion, $solicitud);
+        $this->ventas->registrar($conversacion, WhatsappEventoComercial::COTIZO);
+        $this->ventas->avanzarEstado($conversacion, WhatsappConversacion::ESTADO_INFORMADO);
+
+        return $this->ventas->cotizacion($solicitud, $this->minutosCotizados);
+    }
+
+    /**
+     * spec tenant/049, RN-23: la cotización se vuelve un envío real con las dos direcciones y sigue
+     * el flujo de siempre.
+     */
+    private function pedirCotizado(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
+    {
+        $solicitud->modo = WhatsappSolicitud::REAL;
+        $solicitud->estado = WhatsappSolicitud::ABIERTA;
+
+        if ($solicitud->sentido === null) {
+            $solicitud->paso = 'sentido';
+            $solicitud->save();
+
+            return new RespuestaBot($this->frases->decir('que_necesitas', [], $this->recientesDelBot), $this->botonesSentido());
+        }
+
+        return $this->avanzar($solicitud, $conversacion, $cliente, '', false, []);
+    }
+
+    /**
+     * spec tenant/049, RN-31, RN-34 y RN-35: la prueba confirmada. Solo se actualizan la ficha y la
+     * bitácora; los datos de quien recibe se borran de la hoja.
+     */
+    private function completarPrueba(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion): RespuestaBot
+    {
+        $this->ventas->recordarDeLaHoja($conversacion, $solicitud);
+        $conversacion->increment('pruebas_completadas');
+        $conversacion->update(['estado_comercial' => WhatsappConversacion::ESTADO_PRUEBA_COMPLETADA]);
+        $this->ventas->registrar($conversacion, WhatsappEventoComercial::PRUEBA_COMPLETADA, null, $solicitud->sentido);
+
+        $respuesta = $this->ventas->felicidades($conversacion, $solicitud);
+
+        $this->ventas->borrarDatosDeOtros($solicitud);
+        $solicitud->estado = WhatsappSolicitud::CONFIRMADA;
+        $solicitud->save();
+
+        return $respuesta;
+    }
+
+    /** spec tenant/049, RN-36: "Quiero comenzar". */
+    private function comenzar(WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
+    {
+        $this->ventas->avanzarEstado($conversacion, WhatsappConversacion::ESTADO_INTERESADO);
+
+        if ($cliente !== null) {
+            return $this->ventas->primerEnvio('ya_registrado');
+        }
+
+        if (trim((string) $conversacion->nombre_contacto) === '') {
+            $conversacion->update(['paso_comercial' => WhatsappConversacion::PASO_REGISTRO_NOMBRE]);
+
+            return $this->texto('registro_pide_nombre');
+        }
+
+        return $this->ventas->registroCorto($conversacion);
+    }
+
+    /**
+     * spec tenant/049, RN-38: crea el cliente con los datos que confirmó, con su negocio y su
+     * dirección guardada, y ofrece el primer envío real.
+     */
+    private function registrarDesdeLaFicha(WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
+    {
+        $conversacion->update(['paso_comercial' => null]);
+
+        if ($cliente !== null) {
+            return $this->ventas->primerEnvio('ya_registrado');
+        }
+
+        $nombre = trim((string) $conversacion->nombre_contacto);
+
+        if ($nombre === '') {
+            $conversacion->update(['paso_comercial' => WhatsappConversacion::PASO_REGISTRO_NOMBRE]);
+
+            return $this->texto('registro_pide_nombre');
+        }
+
+        $this->registrarCliente($conversacion, $nombre, null);
+        $cliente = $this->clienteDe($conversacion);
+        $negocio = trim((string) $conversacion->nombre_negocio);
+
+        if ($cliente !== null && $negocio !== '') {
+            $cliente->forceFill(['nombre_negocio' => mb_substr($negocio, 0, 120)])->save();
+        }
+
+        if ($cliente !== null && $conversacion->tieneRecogidaRecordada()) {
+            $cliente->direcciones()->create([
+                'alias' => $negocio !== '' ? mb_substr($negocio, 0, 120) : 'WhatsApp',
+                'calle' => mb_substr((string) $conversacion->recogida_direccion, 0, 255),
+                'latitud' => $conversacion->recogida_lat,
+                'longitud' => $conversacion->recogida_lng,
+            ]);
+        }
+
+        if ($conversacion->pruebas_completadas > 0 && ! $this->ventas->yaRegistro($conversacion, WhatsappEventoComercial::REGISTRO_TRAS_PRUEBA)) {
+            $this->ventas->registrar($conversacion, WhatsappEventoComercial::REGISTRO_TRAS_PRUEBA);
+        }
+
+        return $this->ventas->primerEnvio('registro_listo');
+    }
+
+    /**
+     * spec tenant/049, RN-39: un envío real nuevo con el sentido de la última prueba. La prueba nunca
+     * se convierte en envío real.
+     */
+    private function primerEnvioReal(WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
+    {
+        $this->descartarAbiertas($conversacion);
+
+        $sentido = WhatsappSolicitud::where('id_conversacion', $conversacion->id_conversacion)
+            ->where('modo', WhatsappSolicitud::SIMULACION)
+            ->where('estado', WhatsappSolicitud::CONFIRMADA)
+            ->latest('id_solicitud')
+            ->value('sentido');
+
+        if ($sentido === WhatsappSolicitud::COMIDA && ! ConfiguracionTenant::envioComidaWhatsapp()) {
+            $sentido = WhatsappSolicitud::ENVIAR;
+        }
+
+        $solicitud = new WhatsappSolicitud([
+            'id_conversacion' => $conversacion->id_conversacion,
+            'estado' => WhatsappSolicitud::ABIERTA,
+            'sentido' => $sentido,
+        ]);
+
+        if ($sentido === null) {
+            $solicitud->paso = 'sentido';
+            $solicitud->save();
+
+            return new RespuestaBot($this->frases->decir('que_necesitas', [], $this->recientesDelBot), $this->botonesSentido());
+        }
+
+        return $this->avanzar($solicitud, $conversacion, $cliente, '', false, []);
+    }
+
+    /** spec tenant/049: antes de abrir otra hoja, las abiertas se cierran (las de prueba, con su abandono). */
+    private function descartarAbiertas(WhatsappConversacion $conversacion): void
+    {
+        WhatsappSolicitud::where('id_conversacion', $conversacion->id_conversacion)
+            ->whereIn('estado', [WhatsappSolicitud::ABIERTA, WhatsappSolicitud::CONFIRMANDO])
+            ->get()
+            ->each(fn (WhatsappSolicitud $abierta) => $abierta->esComercial()
+                ? $this->ventas->cerrarHoja($abierta, WhatsappSolicitud::DESCARTADA)
+                : $abierta->update(['estado' => WhatsappSolicitud::DESCARTADA]));
     }
 
     /**
@@ -634,8 +1218,13 @@ class ConversacionWhatsappService
      *
      * @return array<string, string>
      */
-    private function botonesSentido(): array
+    private function botonesSentido(?WhatsappSolicitud $solicitud = null): array
     {
+        // spec tenant/049, RN-27: en una prueba, los mismos ids con los títulos de la prueba.
+        if ($solicitud?->esPrueba() === true) {
+            return $this->ventas->botonesDePrueba(self::BOTON_ENVIAR, self::BOTON_RECIBIR, self::BOTON_COMIDA);
+        }
+
         $botones = [self::BOTON_ENVIAR => '📦 Enviar algo', self::BOTON_RECIBIR => '🛵 Recibir algo'];
 
         if (ConfiguracionTenant::envioComidaWhatsapp()) {
@@ -669,7 +1258,7 @@ class ConversacionWhatsappService
             return '';
         }
 
-        $conocidos = array_filter([$solicitud?->destinatario_nombre, $solicitud?->contacto_recogida_nombre, $cliente?->nombre, $solicitud?->nombre_negocio]);
+        $conocidos = array_filter([$solicitud?->destinatario_nombre, $solicitud?->contacto_recogida_nombre, $cliente?->nombre, $solicitud?->nombre_negocio, $solicitud?->nombre_contacto]);
 
         foreach ($conocidos as $nombre) {
             foreach (preg_split('/\s+/u', (string) $nombre) ?: [] as $palabra) {
@@ -829,6 +1418,11 @@ class ConversacionWhatsappService
                     $partes[] = $pasoAlCliente;
                 }
 
+                // spec tenant/049, RN-29: una pregunta con versión propia para la prueba la usa.
+                if ($solicitud->esPrueba() && $this->frases->existe('prueba_'.$clave)) {
+                    $clave = 'prueba_'.$clave;
+                }
+
                 $partes[] = $this->frases->decir($clave, $variables, $this->recientesDelBot);
             }
 
@@ -836,8 +1430,15 @@ class ConversacionWhatsappService
                 array_shift($partes);
             }
 
-            // RN-153: "¿tú lo entregas?" lleva sus dos botones; las preguntas de la comida, los suyos.
-            return new RespuestaBot(implode(' ', $partes), $paso === 'quien_entrega' ? $this->botonesQuienEntrega() : $this->botonesDeComida($solicitud, $paso));
+            // spec tenant/049, RN-29: cada pregunta de la prueba lleva la indicación discreta.
+            $texto = ($solicitud->esPrueba() ? '🧪 ' : '').implode(' ', $partes);
+
+            return new RespuestaBot($texto, $this->botonesDelPaso($solicitud, $paso));
+        }
+
+        // spec tenant/049, RN-21: la cotización termina en el precio, sin resumen ni confirmación.
+        if ($solicitud->esCotizacion()) {
+            return $this->responderCotizacion($solicitud, $conversacion);
         }
 
         if ($solicitud->importe_envio === null && ! $this->cotizar($solicitud)) {
@@ -846,19 +1447,27 @@ class ConversacionWhatsappService
             return $this->texto('sin_precio', ['contacto' => $this->frases->contacto($this->telefonoFlotilla)]);
         }
 
-        // spec tenant/044, RN-20: la hoja recuerda con qué promoción se mandó el resumen.
-        $promocion = $this->promociones->promocionPara($this->telefonoDe($conversacion));
+        // spec tenant/044, RN-20: la hoja recuerda con qué promoción se mandó el resumen. spec
+        // tenant/049, RN-29: en una prueba no hay promociones ni avisos que autorizar.
+        $prueba = $solicitud->esPrueba();
+        $promocion = $prueba ? null : $this->promociones->promocionPara($this->telefonoDe($conversacion));
         $solicitud->paso = 'confirmacion';
         $solicitud->estado = WhatsappSolicitud::CONFIRMANDO;
         $solicitud->id_promocion = $promocion?->id_promocion;
         $solicitud->save();
 
-        $resumen = $this->resumen($solicitud, $cliente?->avisos_whatsapp !== false, $promocion, $this->telefonoDe($conversacion));
+        $resumen = $this->resumen($solicitud, ! $prueba && $cliente?->avisos_whatsapp !== false, $promocion, $this->telefonoDe($conversacion));
 
-        // spec 031 v1.9, RN-139: si para el resumen ya no hay motos, se avisa antes de confirmar.
+        if ($prueba) {
+            $flotilla = mb_strtoupper(trim((string) (tenant()?->nombre_comercial ?? '')));
+            $resumen = '🐼 TU ENVÍO'.($flotilla !== '' ? " {$flotilla}" : '')."\n🧪 Simulación\n\n".$resumen;
+        }
+
+        // spec 031 v1.9, RN-139: si para el resumen ya no hay motos, se avisa antes de confirmar. En
+        // una prueba no hace falta moto (spec tenant/049, A-13).
         $antes = array_filter([
             ...$notas,
-            ! $solicitud->programada() && ! $this->ofertas->hayConductoresDisponibles() ? $this->frases->decir('sin_motos_resumen') : null,
+            ! $prueba && ! $solicitud->programada() && ! $this->ofertas->hayConductoresDisponibles() ? $this->frases->decir('sin_motos_resumen') : null,
         ]);
 
         if ($antes !== []) {
@@ -883,6 +1492,25 @@ class ConversacionWhatsappService
         return $solicitud->esComida()
             ? [self::BOTON_CONFIRMAR => 'Confirmar envío', self::BOTON_CORREGIR => 'Modificar datos', self::BOTON_CANCELAR => 'Cancelar']
             : [self::BOTON_CONFIRMAR => 'Confirmar', self::BOTON_CORREGIR => 'Corregir', self::BOTON_CANCELAR => 'Cancelar'];
+    }
+
+    /**
+     * RN-153: "¿tú lo entregas?" lleva sus dos botones; las preguntas de la comida, los suyos. spec
+     * tenant/049, RN-19: en una prueba o cotización, la recogida recordada se acepta con un botón.
+     *
+     * @return array<string, string>
+     */
+    private function botonesDelPaso(WhatsappSolicitud $solicitud, string $paso): array
+    {
+        if ($paso === 'quien_entrega') {
+            return $this->botonesQuienEntrega();
+        }
+
+        if ($paso === 'recogida_ofrecida' && $solicitud->esComercial()) {
+            return [self::BOTON_GUARDADA_SI => 'Usar esta dirección', self::BOTON_GUARDADA_NO => 'Otra dirección'];
+        }
+
+        return $this->botonesDeComida($solicitud, $paso);
     }
 
     /**
@@ -1046,6 +1674,11 @@ class ConversacionWhatsappService
      */
     private function siguientePaso(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): ?array
     {
+        // spec tenant/049, RN-19: la cotización solo pide las dos direcciones.
+        if ($solicitud->esCotizacion()) {
+            return $this->pasosParaCotizar($solicitud, $conversacion, $cliente);
+        }
+
         // spec tenant/048 §6: la comida lleva su propio orden.
         if ($solicitud->esComida()) {
             return $this->pasosParaComida($solicitud, $conversacion, $cliente);
@@ -1110,6 +1743,11 @@ class ConversacionWhatsappService
      */
     private function pasosDelClienteNuevo(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): ?array
     {
+        // spec tenant/049, RN-29: en una prueba el nombre se queda en la hoja y no registra a nadie.
+        if ($solicitud->esComercial() && $cliente === null) {
+            return trim((string) $solicitud->nombre_contacto) === '' ? ['cliente_nombre', 'cliente_nombre', []] : null;
+        }
+
         if ($cliente === null && $conversacion->telefono === null && $solicitud->cliente_telefono === null) {
             return ['cliente_telefono', 'cliente_telefono', []];
         }
@@ -1171,7 +1809,9 @@ class ConversacionWhatsappService
             // La dirección guardada es del cliente: solo se ofrece si él lo entrega.
             return $solicitud->entregaOtraPersona()
                 ? ['recogida', 'recogida_otra', $entregador]
-                : ($this->ofrecerGuardada($solicitud, $cliente, 'recogida') ?? ['recogida', 'recogida', []]);
+                : ($this->ofrecerGuardada($solicitud, $cliente, 'recogida')
+                    ?? $this->ofrecerFicha($solicitud, $conversacion)
+                    ?? ['recogida', 'recogida', []]);
         }
 
         return null;
@@ -1247,7 +1887,8 @@ class ConversacionWhatsappService
 
         if (! $solicitud->tieneRecogida()) {
             return $this->ofrecerGuardadaDelNegocio($solicitud, $cliente, $negocio)
-                ?? ['recogida', 'comida_recogida', ['nombre' => $this->conNombre($cliente, $negocio), 'negocio' => $negocio]];
+                ?? $this->ofrecerFicha($solicitud, $conversacion)
+                ?? ['recogida', 'comida_recogida', ['nombre' => $this->conNombre($cliente, $negocio, $solicitud->nombre_contacto), 'negocio' => $negocio]];
         }
 
         if (! $solicitud->tieneEntrega()) {
@@ -1274,7 +1915,8 @@ class ConversacionWhatsappService
         }
 
         // RN-30: sin ningún repartidor con la app nueva, el restaurante no puede pagar el envío si se cobra la comida.
-        if ($cobra && $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE && ! $this->ofertas->hayConductoresConAppDeComida()) {
+        // spec tenant/049, RN-29: una prueba no necesita repartidores.
+        if ($cobra && $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE && ! $solicitud->esPrueba() && ! $this->ofertas->hayConductoresConAppDeComida()) {
             $solicitud->quien_paga = null;
 
             return ['quien_paga', 'comida_remitente_sin_app', []];
@@ -1327,10 +1969,17 @@ class ConversacionWhatsappService
         return ['recogida_ofrecida', 'comida_recogida_ofrecida', ['negocio' => $negocio, 'direccion' => (string) $guardada->calle]];
     }
 
-    /** spec tenant/048, RN-06: ", Ariana" para "¡Mucho gusto, Ariana!"; nada si solo se sabe el negocio. */
-    private function conNombre(?Cliente $cliente, string $negocio): string
+    /**
+     * spec tenant/048, RN-06: ", Ariana" para "¡Mucho gusto, Ariana!"; nada si solo se sabe el
+     * negocio. spec tenant/049: en una prueba, el nombre que dio sin registrarse.
+     */
+    private function conNombre(?Cliente $cliente, string $negocio, ?string $sinRegistro = null): string
     {
         $nombre = $this->primerNombre($cliente);
+
+        if ($nombre === null && trim((string) $sinRegistro) !== '') {
+            $nombre = explode(' ', trim((string) $sinRegistro))[0];
+        }
 
         return $nombre === null || mb_stripos($negocio, $nombre) !== false ? '' : ", {$nombre}";
     }
@@ -1362,6 +2011,48 @@ class ConversacionWhatsappService
     private function botonesQuienEntrega(): array
     {
         return [self::BOTON_YO_ENTREGO => '🙋 Yo lo entrego', self::BOTON_OTRA_ENTREGA => '👤 Otra persona'];
+    }
+
+    /**
+     * spec tenant/049, RN-19: dónde se recoge (o la recogida recordada) y a dónde se lleva.
+     *
+     * @return array{0: string, 1: string, 2: array<string, string>}|null
+     */
+    private function pasosParaCotizar(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): ?array
+    {
+        if (! $solicitud->tieneRecogida()) {
+            return $this->ofrecerGuardada($solicitud, $cliente, 'recogida')
+                ?? $this->ofrecerFicha($solicitud, $conversacion)
+                ?? ['recogida', 'cotizar_recogida', []];
+        }
+
+        if (! $solicitud->tieneEntrega()) {
+            return ['entrega', 'cotizar_entrega', []];
+        }
+
+        return null;
+    }
+
+    /**
+     * spec tenant/049, RN-19: en una prueba o cotización de alguien sin dirección guardada, la
+     * recogida que recuerda la ficha, ofrecida una vez.
+     *
+     * @return array{0: string, 1: string, 2: array<string, string>}|null
+     */
+    private function ofrecerFicha(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion): ?array
+    {
+        if (! $solicitud->esComercial() || $solicitud->ficha_ofrecida || $solicitud->id_direccion_ofrecida !== null
+            || ! $conversacion->tieneRecogidaRecordada()) {
+            return null;
+        }
+
+        $solicitud->ficha_ofrecida = true;
+        $negocio = trim((string) $conversacion->nombre_negocio);
+
+        return ['recogida_ofrecida', 'cotizar_recogida_ofrecida', [
+            'negocio' => $negocio !== '' ? "🏪 {$negocio}\n" : '',
+            'direccion' => $this->lugarCorto((string) $conversacion->recogida_direccion),
+        ]];
     }
 
     /**
@@ -1526,7 +2217,13 @@ class ConversacionWhatsappService
             : $this->aplicarCuando($solicitud, $e, $avisos) || $cambio;
 
         if ($e->nombreCliente !== '' && $cliente === null && $solicitud->paso === 'cliente_nombre') {
-            $this->registrarCliente($conversacion, $e->nombreCliente, $solicitud->cliente_telefono);
+            // spec tenant/049, RN-29: en una prueba no se registra a nadie (031, RN-169).
+            if ($solicitud->esComercial()) {
+                $solicitud->nombre_contacto = mb_substr($e->nombreCliente, 0, 120);
+            } else {
+                $this->registrarCliente($conversacion, $e->nombreCliente, $solicitud->cliente_telefono);
+            }
+
             $cambio = true;
         }
 
@@ -1557,7 +2254,12 @@ class ConversacionWhatsappService
             $cambio = true;
 
             // RN-06: el cliente nuevo se registra con su nombre o, si no lo dio, con el del negocio.
-            if ($cliente === null && ($conversacion->telefono !== null || $solicitud->cliente_telefono !== null)) {
+            // spec tenant/049, RN-29: en una prueba solo se anota el nombre.
+            if ($solicitud->esComercial()) {
+                if ($e->nombreCliente !== '') {
+                    $solicitud->nombre_contacto = mb_substr($e->nombreCliente, 0, 120);
+                }
+            } elseif ($cliente === null && ($conversacion->telefono !== null || $solicitud->cliente_telefono !== null)) {
                 $this->registrarCliente($conversacion, $e->nombreCliente !== '' ? $e->nombreCliente : $negocio, $solicitud->cliente_telefono);
             }
         }
@@ -2012,6 +2714,19 @@ class ConversacionWhatsappService
      */
     private function usarDireccionOfrecida(WhatsappSolicitud $solicitud, ?Cliente $cliente, string $punto, array &$avisos): bool
     {
+        // spec tenant/049, RN-19: la recogida que se ofreció salió de la ficha.
+        if ($solicitud->ficha_ofrecida && $solicitud->id_direccion_ofrecida === null) {
+            $ficha = $solicitud->conversacion;
+
+            if ($punto !== 'recogida' || $ficha === null || ! $ficha->tieneRecogidaRecordada()) {
+                return false;
+            }
+
+            $solicitud->recogida_texto = mb_substr((string) $ficha->recogida_direccion, 0, 255);
+
+            return $this->anotarPunto($solicitud, 'recogida', (float) $ficha->recogida_lat, (float) $ficha->recogida_lng, (string) $ficha->recogida_direccion, $avisos);
+        }
+
         $guardada = $cliente?->direcciones()->whereKey($solicitud->id_direccion_ofrecida)->first();
 
         if ($guardada === null || $guardada->latitud === null || $guardada->longitud === null) {
@@ -2079,6 +2794,7 @@ class ConversacionWhatsappService
 
         $solicitud->km = round((float) $cotizacion->km, 1);
         $solicitud->importe_envio = $cotizacion->importeEnvio;
+        $this->minutosCotizados = $cotizacion->minutos;
         // spec tenant/045, RN-78: con qué horario y cuándo, para respetar el precio 5 minutos.
         $solicitud->cotizado_en = now();
         $solicitud->tarifa_nocturna = $cotizacion->nocturna;
@@ -2298,6 +3014,11 @@ class ConversacionWhatsappService
 
     private function atenderBoton(string $boton, ?WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
     {
+        // spec tenant/049: los botones de la bienvenida, la cotización, la prueba y el registro.
+        if (in_array($boton, VentasWhatsappService::BOTONES, true)) {
+            return $this->atenderBotonDeVentas($boton, $solicitud, $conversacion, $cliente);
+        }
+
         if ($boton === self::BOTON_CANCELAR) {
             return $this->cancelar($solicitud);
         }
@@ -2317,6 +3038,16 @@ class ConversacionWhatsappService
                 $boton === self::BOTON_COMIDA && ConfiguracionTenant::envioComidaWhatsapp() => WhatsappSolicitud::COMIDA,
                 default => WhatsappSolicitud::ENVIAR,
             };
+
+            // spec tenant/049, RN-57: la prueba que empezó guarda qué eligió.
+            if ($solicitud->esPrueba()) {
+                $conversacion->eventosComerciales()
+                    ->where('evento', WhatsappEventoComercial::PRUEBA_INICIADA)
+                    ->whereNull('sentido')
+                    ->latest('id_evento')
+                    ->first()
+                    ?->update(['sentido' => $solicitud->sentido]);
+            }
 
             return $this->avanzar($solicitud, $conversacion, $cliente, '', false, []);
         }
@@ -2516,9 +3247,19 @@ class ConversacionWhatsappService
             ->update(['estado' => WhatsappSolicitud::CONFIRMADA]);
 
         if ($tomada === 0) {
+            // spec tenant/049, RN-33: la prueba ya se completó con el primer toque.
+            if ($solicitud->esPrueba()) {
+                return new RespuestaBot($this->frases->decir('prueba_ya_completada'), $this->ventas->botonesDespuesDeLaPrueba());
+            }
+
             $folio = $solicitud->fresh()?->pedido?->numero_pedido;
 
             return $this->texto('ya_confirmado', ['folio' => $folio ?? 'tu pedido']);
+        }
+
+        // spec tenant/049, RN-31: una prueba termina aquí, sin ninguno de los efectos de un envío real.
+        if ($solicitud->esPrueba()) {
+            return $this->completarPrueba($solicitud, $conversacion);
         }
 
         // spec tenant/048, RN-06: un restaurante que todavía no quedó registrado, con el nombre del negocio.
@@ -2536,7 +3277,8 @@ class ConversacionWhatsappService
             : null;
 
         try {
-            $pedido = $this->creacion->crear($this->datosDelPedido($solicitud, $cliente), null, $apartar);
+            // spec tenant/049, RN-32: la creación vuelve a revisar que la hoja sea de un envío real.
+            $pedido = $this->creacion->crearDesdeWhatsapp($solicitud, $this->datosDelPedido($solicitud, $cliente), $apartar);
         } catch (PromocionNoDisponible) {
             // Ya no queda: sin pedido, de vuelta al resumen con lo que toque ahora.
             $vista = Promocion::find($idPromocion);
@@ -2560,6 +3302,12 @@ class ConversacionWhatsappService
 
         WhatsappSolicitud::whereKey($solicitud->id_solicitud)->update(['id_pedido' => $pedido->id_pedido]);
         $this->guardarDireccion($cliente, $solicitud);
+
+        // spec tenant/049, RN-57: el primer envío real de alguien que llegó como prospecto.
+        if ($this->ventas->yaRegistro($conversacion, WhatsappEventoComercial::PROSPECTO_NUEVO)
+            && ! $this->ventas->yaRegistro($conversacion, WhatsappEventoComercial::PRIMER_ENVIO_REAL)) {
+            $this->ventas->registrar($conversacion, WhatsappEventoComercial::PRIMER_ENVIO_REAL, null, $solicitud->sentido);
+        }
 
         // RN-50: el primer pedido confirmado da el permiso; un "BAJA" anterior se respeta.
         if ($cliente !== null && $cliente->avisos_whatsapp === null) {
@@ -2700,6 +3448,16 @@ class ConversacionWhatsappService
             return $this->texto('sin_pendiente');
         }
 
+        // spec tenant/049, RN-30: cancelar una prueba o una cotización la cierra sin más.
+        if ($solicitud->esComercial()) {
+            $prueba = $solicitud->esPrueba();
+            $this->ventas->cerrarHoja($solicitud, WhatsappSolicitud::CANCELADA);
+
+            return $prueba
+                ? new RespuestaBot($this->frases->decir('prueba_cancelada'), $this->ventas->botonesBienvenida())
+                : $this->texto('cancelado');
+        }
+
         $solicitud->update(['estado' => WhatsappSolicitud::CANCELADA]);
 
         // spec tenant/048, RN-40: en la comida, de vuelta al menú con los tres botones.
@@ -2714,7 +3472,8 @@ class ConversacionWhatsappService
     }
 
     /**
-     * La hoja abierta de la conversación. Una sin actividad en 2 horas se descarta (RN-45).
+     * La hoja abierta de la conversación. Una sin actividad en 2 horas se descarta (RN-45); una de
+     * prueba o de cotización, en 7 días (spec tenant/049, RN-42).
      */
     private function solicitudVigente(WhatsappConversacion $conversacion): ?WhatsappSolicitud
     {
@@ -2723,8 +3482,12 @@ class ConversacionWhatsappService
             ->latest('id_solicitud')
             ->first();
 
-        if ($solicitud !== null && $solicitud->updated_at->lt(now()->subHours(WhatsappSolicitud::HORAS_DE_VIDA))) {
-            $solicitud->update(['estado' => WhatsappSolicitud::DESCARTADA]);
+        if ($solicitud !== null && $solicitud->updated_at->lt(now()->subHours($solicitud->horasDeVida()))) {
+            if ($solicitud->esComercial()) {
+                $this->ventas->cerrarHoja($solicitud, WhatsappSolicitud::DESCARTADA);
+            } else {
+                $solicitud->update(['estado' => WhatsappSolicitud::DESCARTADA]);
+            }
 
             return null;
         }
@@ -2860,6 +3623,8 @@ class ConversacionWhatsappService
             },
             // spec tenant/048 §12.
             'Negocio' => $solicitud->nombre_negocio,
+            // spec tenant/049, RN-29: el nombre que dio en una prueba.
+            'Nombre de quien escribe' => $solicitud->nombre_contacto,
             'Comida' => ! $solicitud->esComida() || $solicitud->cobro_producto === null ? null
                 : ($solicitud->cobro_producto === ExtraccionPedido::SI
                     ? 'por cobrar'.(($solicitud->importe_producto ?? 0) > 0 ? ' $'.$solicitud->importe_producto : '')
@@ -2918,6 +3683,15 @@ class ConversacionWhatsappService
                     'precio' => $this->pesos($solicitud->importe_envio),
                     'km' => (string) $solicitud->km,
                 ]);
+            }
+
+            // spec tenant/042 v1.7, RN-15 y spec tenant/049, RN-12: con el agente de ventas, las tarifas.
+            if ($extraccion->preguntaFrecuente === self::PREGUNTA_PRECIO && $this->ventas->activo()) {
+                $precios = $this->ventas->textoDePrecios();
+
+                if ($precios !== null) {
+                    return $precios;
+                }
             }
 
             return $this->preguntas->responder(

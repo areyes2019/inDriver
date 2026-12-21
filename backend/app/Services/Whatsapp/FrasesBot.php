@@ -535,6 +535,134 @@ class FrasesBot
             'El paquete de tu envío {folio} ya te fue devuelto.',
         ],
 
+        // spec tenant/049, RN-06: la bienvenida comercial para quien todavía no es cliente.
+        'venta_bienvenida' => [
+            "¡{momento}! 😊 Bienvenido a {flotilla} 🐼🛵\n\nSomos un servicio de motomandados. Te ayudamos a enviar y recibir {cosas} directamente desde WhatsApp.\n\nPuedes conocer el precio antes de solicitar tu envío y seguir el recorrido de tu repartidor en tiempo real.\n\n¿En qué podemos ayudarte?",
+            "¡{momento}! 😊 Qué gusto que escribas a {flotilla} 🐼🛵\n\nSomos un servicio de motomandados: enviamos y recibimos {cosas}, todo desde WhatsApp.\n\nTe digo el precio antes de que pidas y puedes seguir a tu repartidor en tiempo real.\n\n¿En qué te ayudo?",
+        ],
+        // RN-06: si el bot acaba de hablar con él, sin repetir toda la bienvenida.
+        'venta_en_que_ayudo' => [
+            '¿En qué te puedo ayudar? 😊',
+            'Cuéntame, ¿en qué te ayudo? 😊',
+        ],
+        // RN-09.
+        'venta_como_funciona' => [
+            "¡Claro! 😊 Con {flotilla} puedes solicitar un motomandado sin salir de este chat.\n\n📍 Me dices dónde recogemos tu paquete.\n🏠 Me indicas dónde debemos entregarlo.\n💰 Te doy el precio antes de confirmar.\n🛵 Un repartidor recoge tu paquete y lo lleva a su destino.\n📲 Puedes seguir su recorrido en tiempo real.\n\nNo necesitas descargar ninguna aplicación.\n\n¿Te gustaría que hiciéramos una prueba juntos? Podemos simular un envío para que conozcas todo el proceso, sin gastar un solo peso y sin movilizar a ningún repartidor.",
+        ],
+        // RN-10.
+        'venta_otra_pregunta' => [
+            '¡Claro! ¿Qué te gustaría saber? 😊',
+            'Con gusto, ¿qué te gustaría saber? 😊',
+        ],
+        'venta_algo_mas' => [
+            '¿Te ayudo con algo más? 😊',
+            '¿Hay algo más en lo que te pueda ayudar? 😊',
+        ],
+        // RN-12 a RN-15.
+        'venta_precios' => [
+            "¡Claro! 😊 En {flotilla} la tarifa va por distancia:\n\n{lineas}\n\nSiempre te digo el precio exacto antes de confirmar.",
+        ],
+        'venta_precios_cotizar' => [
+            '¿Te gustaría cotizar un envío?',
+        ],
+        // RN-19.
+        'cotizar_recogida' => [
+            '¿Dónde recogemos? 📍 Puedes escribirme la dirección o compartir tu ubicación.',
+            '¿De dónde sale el envío? 📍 Escríbeme la dirección o compárteme la ubicación.',
+        ],
+        'cotizar_recogida_ofrecida' => [
+            "¿Recogemos en la misma dirección de la vez pasada?\n{negocio}📍 {direccion}",
+        ],
+        'cotizar_entrega' => [
+            '¿A qué dirección deseas realizar el envío? 🏠',
+            '¿A dónde lo llevamos? 🏠',
+        ],
+        // RN-22.
+        'cotizar_otra_entrega' => [
+            '¿A qué dirección la cotizamos ahora? 🏠',
+        ],
+        // RN-21.
+        'cotizacion' => [
+            "🐼 COTIZACIÓN\n\n📍 Recogida: {recogida}\n🏠 Entrega: {entrega}\n🛵 {distancia}\n💰 {precio}\n\n¿Te gustaría solicitar tu motomandado?",
+        ],
+        // RN-24.
+        'cotizacion_solo' => [
+            "¡Claro! 😊 Puedes cotizar todos los envíos que necesites, sin costo ni compromiso.\n\nCuando necesites otra cotización, solo escríbeme «Quiero cotizar».\n\n{despedida}",
+        ],
+        // RN-27.
+        'prueba_inicio' => [
+            "🧪 Modo de simulación\n\n¡Excelente! 🐼 Vamos a simular tu primer motomandado.\n\nTe voy a guiar paso a paso, como si estuvieras solicitando un envío real. No tendrás que pagar nada ni se movilizará ningún repartidor.\n\n¿Qué te gustaría hacer?",
+        ],
+        // RN-29, punto 2: la primera pregunta de la comida en una prueba.
+        'prueba_comida_negocio' => [
+            '¡Perfecto! 🍔🛵 Imaginemos que tienes un negocio de comida y acabas de recibir un pedido de uno de tus clientes. ¿Cuál es tu nombre y el nombre de tu negocio?',
+        ],
+        // RN-30.
+        'prueba_cancelada' => [
+            'Listo, cancelamos tu envío de prueba. Cuando quieras lo intentamos de nuevo 😊',
+        ],
+        // RN-33.
+        'prueba_ya_completada' => [
+            'Ese envío de prueba ya quedó completado 😊',
+        ],
+        // RN-34.
+        'prueba_felicidades' => [
+            "¡Felicidades{nombre}! 🎉🐼 Acabas de completar tu primer envío de prueba con {flotilla}.\n\nAsí podrías conocer el estado de tus envíos:\n\n✅ Solicitud recibida.\n🔎 Buscando repartidor.\n📦 Recogida del {cosa}.\n🛵 En camino.\n🏠 Entregado.\n\nEn un envío real, podrás seguir el recorrido del repartidor y compartir el seguimiento con {quien}.\n\n{beneficios}\n\n¿Qué te pareció? ¿Te gustaría comenzar a utilizar {flotilla}{en_negocio}?",
+        ],
+        // RN-55: un bloque por tipo de cliente.
+        'beneficios_restaurante' => [
+            "Lo mejor es que puedes dedicarte a preparar y vender sin preocuparte por las entregas:\n• No necesitas repartidores propios.\n• Conoces el precio antes de confirmar.\n• Pides tus envíos desde WhatsApp.\n• El repartidor puede cobrarle el pedido a tu cliente.",
+        ],
+        'beneficios_vendedor' => [
+            "Ideal para tus ventas por redes:\n• Cotizas antes de cerrar la venta.\n• Entregas locales el mismo día.\n• El repartidor puede cobrarle el producto a tu cliente.\n• Todo desde WhatsApp.",
+        ],
+        'beneficios_particular' => [
+            "Así de fácil:\n• Envías y recibes paquetes y documentos.\n• Conoces el precio antes de confirmar.\n• Todo desde WhatsApp, sin descargar nada.",
+        ],
+        'despedida_restaurante' => ['¡Mucho éxito con tu negocio! 🌮🛵'],
+        'despedida_vendedor' => ['¡Que vendas mucho! 🛍️🛵'],
+        'despedida_particular' => ['¡Aquí estamos cuando lo necesites! 🐼🛵'],
+        // RN-40.
+        'venta_dudas' => [
+            '¡Claro! Pregúntame lo que quieras 😊',
+        ],
+        'venta_te_gustaria_comenzar' => [
+            '¿Te gustaría comenzar?',
+        ],
+        // RN-41.
+        'venta_solo_info' => [
+            "¡Por supuesto{nombre}! 😊 Muchas gracias por conocer {flotilla}.\n\nCuando necesites {que}, solo tienes que regresar a este chat y escribir «Quiero un envío».\n\nGuarda nuestro número para tenernos a la mano.\n\n{despedida}",
+        ],
+        // RN-36 a RN-39.
+        'registro_corto' => [
+            "¡Qué gusto! 😊 ¿Te registro con estos datos?\n\n{lineas}",
+        ],
+        'registro_pide_nombre' => [
+            '¡Qué gusto! 😊 Para registrarte, ¿cómo te llamas?',
+        ],
+        'registro_corregir' => [
+            'Claro, ¿qué cambiamos? Dímelo con tus palabras.',
+        ],
+        'registro_no_entendi' => [
+            'No alcancé a ver qué cambiamos 😅 Dime tu nombre, tu negocio o tu dirección como deban quedar.',
+        ],
+        'registro_listo' => [
+            '¡Listo, ya quedaste registrado! 🎉 ¿Hacemos tu primer envío real?',
+        ],
+        'ya_registrado' => [
+            '¡Ya estás registrado con nosotros! 😊 ¿Hacemos un envío?',
+        ],
+        'venta_mas_tarde' => [
+            '¡Perfecto! Cuando lo necesites, escríbeme «Quiero un envío» 😊',
+        ],
+        // RN-43 y RN-44.
+        'retomar_comercial' => [
+            '¡Qué gusto verte de nuevo{nombre}! 😊 La última vez íbamos en tu {que}. ¿Lo terminamos?',
+        ],
+        'retomar_no' => [
+            '¡Va! Aquí lo guardo por si quieres retomarlo después 😊',
+        ],
+
         'contacto_con_telefono' => [
             'Puedes hablar con una persona de la flotilla al {telefono}.',
         ],
@@ -542,6 +670,12 @@ class FrasesBot
             'Por ahora no hay una persona disponible por este medio; comunícate directamente con la flotilla.',
         ],
     ];
+
+    /** spec tenant/049, RN-29: si hay una versión propia de la frase (la de la prueba, por ejemplo). */
+    public function existe(string $clave): bool
+    {
+        return isset(self::FRASES[$clave]);
+    }
 
     /**
      * @param  array<string, string>  $variables

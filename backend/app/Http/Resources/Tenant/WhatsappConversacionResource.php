@@ -39,6 +39,12 @@ class WhatsappConversacionResource extends JsonResource
                     ? Carbon::parse($this->ultima_entrada)->addHours(WhatsappConversacion::VENTANA_HORAS)->toIso8601String()
                     : null,
             ),
+            // spec tenant/049, RN-55: la etapa comercial de quien todavía no es cliente.
+            'estado_comercial' => $this->id_cliente === null ? $this->estado_comercial : null,
+            'hoja_comercial' => $this->when(
+                array_key_exists('hoja_comercial', $this->resource->getAttributes()),
+                fn () => $this->hoja_comercial,
+            ),
             'pide_persona' => $this->pide_persona_en !== null,
             'pide_persona_en' => $this->pide_persona_en,
             // spec tenant/031 v1.9, RN-111: "Pide llamada" en la bandeja.

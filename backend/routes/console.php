@@ -45,6 +45,8 @@ Schedule::command('queue:work --queue=whatsapp --max-time=55 --sleep=1 --tries=3
 
 // spec tenant/031, RN-30.
 Schedule::command('whatsapp:purgar-mensajes')->daily();
+// spec tenant/049, RN-46 y RN-52.
+Schedule::command('whatsapp:limpiar-ventas')->daily();
 
 // spec tenant/034, RN-07: reoferta, cancelación sin conductor y pedidos atorados del modo automático.
 Schedule::command('automatico:atender-sin-conductor')->everyMinute()->withoutOverlapping(2);

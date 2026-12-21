@@ -57,6 +57,8 @@ class WhatsappBandejaController extends Controller
             ->withCount(['mensajes as no_leidos' => fn (Builder $q) => $q
                 ->where('direccion', WhatsappMensaje::ENTRANTE)
                 ->whereRaw('whatsapp_mensajes.id_mensaje > COALESCE(whatsapp_conversaciones.id_ultimo_mensaje_leido, 0)')])
+            // spec tenant/049, RN-56: la etiqueta "🧪 Simulación" o "Cotización" de la hoja abierta.
+            ->addSelect(['hoja_comercial' => $this->hojaComercial()])
             ->orderByDesc(WhatsappMensaje::select('id_mensaje')
                 ->whereColumn('whatsapp_mensajes.id_conversacion', 'whatsapp_conversaciones.id_conversacion')
                 ->orderByDesc('id_mensaje')
@@ -70,6 +72,22 @@ class WhatsappBandejaController extends Controller
                 'espera' => $this->dePestana('espera')->count(),
                 'cerradas' => $this->dePestana('cerradas')->count(),
             ]]]);
+    }
+
+    /**
+     * spec tenant/049, RN-56: el modo de la hoja de prueba o de cotización abierta, si la hay.
+     *
+     * @return Builder<WhatsappSolicitud>
+     */
+    private function hojaComercial(): Builder
+    {
+        return WhatsappSolicitud::query()
+            ->select('modo')
+            ->whereColumn('whatsapp_solicitudes.id_conversacion', 'whatsapp_conversaciones.id_conversacion')
+            ->whereIn('estado', [WhatsappSolicitud::ABIERTA, WhatsappSolicitud::CONFIRMANDO])
+            ->where('modo', '!=', WhatsappSolicitud::REAL)
+            ->orderByDesc('id_solicitud')
+            ->limit(1);
     }
 
     /**
@@ -150,6 +168,12 @@ class WhatsappBandejaController extends Controller
 
         return response()->json([
             ...(new WhatsappConversacionResource($conversacion->load('cliente')))->resolve(),
+            'hoja_comercial' => WhatsappSolicitud::query()
+                ->where('id_conversacion', $conversacion->id_conversacion)
+                ->whereIn('estado', [WhatsappSolicitud::ABIERTA, WhatsappSolicitud::CONFIRMANDO])
+                ->where('modo', '!=', WhatsappSolicitud::REAL)
+                ->orderByDesc('id_solicitud')
+                ->value('modo'),
             'ventana_abierta' => $cierra !== null && $cierra->isFuture(),
             'ventana_cierra_en' => $cierra,
             'id_ultimo_mensaje_leido' => $conversacion->id_ultimo_mensaje_leido,

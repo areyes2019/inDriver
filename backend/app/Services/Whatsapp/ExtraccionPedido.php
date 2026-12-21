@@ -40,6 +40,21 @@ final readonly class ExtraccionPedido
     /** RN-133: que el repartidor compre algo; fuera de esta versión, pasa a una persona. */
     public const INTENCION_COMPRA = 'compra_por_encargo';
 
+    /** spec tenant/049, §15: quiere probar el servicio con un envío de prueba. */
+    public const INTENCION_PRUEBA = 'iniciar_prueba';
+
+    /** spec tenant/049, RN-18: quiere saber cuánto costaría un envío, sin pedirlo. */
+    public const INTENCION_COTIZAR = 'cotizar';
+
+    /** spec tenant/049, RN-36: quiere registrarse o empezar a usar el servicio. */
+    public const INTENCION_REGISTRARSE = 'registrarse';
+
+    /** spec tenant/049, RN-45: dentro de una prueba o cotización, ya quiere un envío de verdad. */
+    public const INTENCION_ENVIO_REAL = 'envio_real';
+
+    /** spec tenant/049, RN-54. */
+    public const TIPOS_CLIENTE = ['restaurante', 'vendedor', 'particular'];
+
     /** RN-104: el cliente manda algo desde su lugar. */
     public const SENTIDO_ENVIAR = 'enviar';
 
@@ -81,6 +96,11 @@ final readonly class ExtraccionPedido
         self::INTENCION_PEDIDO, self::INTENCION_CONFIRMAR, self::INTENCION_CANCELAR, self::INTENCION_PERSONA,
         self::INTENCION_SALUDO, self::INTENCION_DESPEDIDA, self::INTENCION_SIN_RESPUESTA, self::INTENCION_SOBRE_ENVIO,
         self::INTENCION_LLAMADA, self::INTENCION_COMPRA, self::INTENCION_OTRA,
+    ];
+
+    /** spec tenant/049, §15: solo con el agente de ventas encendido. */
+    private const INTENCIONES_VENTAS = [
+        self::INTENCION_PRUEBA, self::INTENCION_COTIZAR, self::INTENCION_REGISTRARSE, self::INTENCION_ENVIO_REAL,
     ];
 
     /** RN-123: el largo de las indicaciones de un punto. */
@@ -140,6 +160,7 @@ final readonly class ExtraccionPedido
         public string $comidaPagada = self::NO_DICHO,
         public ?int $minutosPreparacion = null,
         public string $horaLista = '',
+        public string $tipoCliente = self::NO_DICHO,
     ) {}
 
     /**
@@ -148,14 +169,16 @@ final readonly class ExtraccionPedido
      *
      * @param  bool  $conComida  spec tenant/048, RN-03: con el envío de comida apagado, la IA no puede
      *                           marcar el sentido `comida`.
+     * @param  bool  $conVentas  spec tenant/049, §15: con el agente de ventas, las intenciones comerciales
+     *                           y el tipo de cliente.
      * @return array<string, mixed>
      */
-    public static function esquema(bool $conComida = false): array
+    public static function esquema(bool $conComida = false, bool $conVentas = false): array
     {
         $texto = fn (string $descripcion) => ['type' => 'string', 'description' => $descripcion];
         $siNo = fn (string $descripcion) => ['type' => 'string', 'enum' => [self::SI, self::NO, self::NO_DICHO], 'description' => $descripcion];
 
-        return [
+        $esquema = [
             'type' => 'object',
             'properties' => [
                 'intencion' => [
@@ -231,6 +254,21 @@ final readonly class ExtraccionPedido
             ],
             'additionalProperties' => false,
         ];
+
+        if (! $conVentas) {
+            return $esquema;
+        }
+
+        $esquema['properties']['intencion']['enum'] = [...self::INTENCIONES, ...self::INTENCIONES_VENTAS];
+        $esquema['properties']['intencion']['description'] .= ' iniciar_prueba si quiere probar el servicio o hacer un envío de prueba o una demostración; cotizar si quiere saber cuánto costaría un envío entre dos lugares sin pedirlo todavía; registrarse si quiere registrarse, darse de alta o empezar a usar el servicio; envio_real si <modo> es prueba o cotizacion y dice que ya quiere un envío de verdad.';
+        $esquema['properties']['tipo_cliente'] = [
+            'type' => 'string',
+            'enum' => [...self::TIPOS_CLIENTE, self::NO_DICHO],
+            'description' => 'restaurante si tiene un negocio de comida; vendedor si vende productos (tienda, redes sociales, catálogo); particular si el envío es personal; no_dicho si no queda claro.',
+        ];
+        $esquema['required'][] = 'tipo_cliente';
+
+        return $esquema;
     }
 
     /**
@@ -265,7 +303,7 @@ final readonly class ExtraccionPedido
         }
 
         return new self(
-            intencion: in_array($intencion, self::INTENCIONES, true) ? $intencion : self::INTENCION_OTRA,
+            intencion: in_array($intencion, [...self::INTENCIONES, ...self::INTENCIONES_VENTAS], true) ? $intencion : self::INTENCION_OTRA,
             recogidaDireccion: $texto('recogida_direccion'),
             entregaDireccion: $texto('entrega_direccion'),
             destinatarioNombre: $texto('destinatario_nombre'),
@@ -298,6 +336,7 @@ final readonly class ExtraccionPedido
             comidaPagada: $opcion('comida_pagada', [self::SI, self::NO]),
             minutosPreparacion: is_int($datos['minutos_preparacion'] ?? null) && $datos['minutos_preparacion'] >= 0 ? $datos['minutos_preparacion'] : null,
             horaLista: preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $texto('hora_lista')) === 1 ? $texto('hora_lista') : '',
+            tipoCliente: $opcion('tipo_cliente', self::TIPOS_CLIENTE),
         );
     }
 

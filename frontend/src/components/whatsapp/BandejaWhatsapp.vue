@@ -41,6 +41,10 @@ interface Conversacion {
   pide_persona_en: string | null
   /** spec 031 v1.9, RN-111: el cliente pidió que le llamen. */
   pide_llamada?: boolean
+  /** spec tenant/049, RN-55: la etapa comercial de quien todavía no es cliente. */
+  estado_comercial?: string | null
+  /** spec tenant/049, RN-56: la hoja de prueba o de cotización abierta. */
+  hoja_comercial?: 'SIMULACION' | 'COTIZACION' | null
   bot_pausado_hasta: string | null
   ultimo_mensaje: UltimoMensaje | null
 }
@@ -477,6 +481,21 @@ const botPausadoHasta = computed(() =>
   detalle.value?.bot_pausado_hasta ? hora.format(new Date(detalle.value.bot_pausado_hasta)) : null,
 )
 
+/** spec tenant/049, RN-55 y RN-56: la etiqueta comercial de la conversación. */
+const ETAPAS_COMERCIALES: Record<string, { texto: string; color: 'gray' | 'blue' | 'purple' | 'green' }> = {
+  nuevo_contacto: { texto: 'Nuevo', color: 'gray' },
+  informado: { texto: 'Informado', color: 'blue' },
+  demo_en_curso: { texto: '🧪 En prueba', color: 'purple' },
+  demo_completada: { texto: '🧪 Prueba completada', color: 'purple' },
+  interesado: { texto: 'Interesado', color: 'green' },
+}
+
+function etapaComercial(c: Conversacion) {
+  if (c.hoja_comercial === 'SIMULACION') return { texto: '🧪 Simulación', color: 'purple' as const }
+  if (c.hoja_comercial === 'COTIZACION') return { texto: 'Cotización', color: 'blue' as const }
+  return c.estado_comercial ? (ETAPAS_COMERCIALES[c.estado_comercial] ?? null) : null
+}
+
 /** D-43: en lugar de "En línea", que Meta no informa. */
 const estadoVentana = computed(() => {
   if (!detalle.value) return ''
@@ -559,6 +578,12 @@ const estadoVentana = computed(() => {
                   <span class="truncate text-xs text-body">{{
                     vistaPrevia(c.ultimo_mensaje)
                   }}</span>
+                  <UiBadge
+                    v-if="etapaComercial(c)"
+                    class="shrink-0"
+                    :text="etapaComercial(c)!.texto"
+                    :color="etapaComercial(c)!.color"
+                  />
                   <span
                     v-if="c.no_leidos"
                     class="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white"
@@ -632,6 +657,11 @@ const estadoVentana = computed(() => {
           </div>
           <UiBadge v-if="detalle.pide_persona" text="Pide persona" color="red" />
           <UiBadge v-if="detalle.pide_llamada" text="📞 Pide llamada" color="orange" />
+          <UiBadge
+            v-if="etapaComercial(detalle)"
+            :text="etapaComercial(detalle)!.texto"
+            :color="etapaComercial(detalle)!.color"
+          />
           <template v-if="detalle.telefono">
             <a
               v-if="esTactil"
