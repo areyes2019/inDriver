@@ -279,15 +279,35 @@ it('si la comida vale menos que el envío el restaurante paga la diferencia al r
         ->toContain('💰 Juan paga al recibir: $10.00');
 });
 
-it('sin ningún repartidor con la app nueva, el restaurante no puede pagar el envío si se cobra la comida (RN-30)', function () {
+it('sin ningún repartidor con la app nueva, la combinación 3 pasa a una persona y el bot se calla (RN-30, v1.1)', function () {
     repartidorConApp(14);
     iaDevuelve(pedidoDeComida());
 
     $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
 
-    expect($respuesta->texto)->toContain('Por ahora no puedo cobrar la comida cuando el restaurante paga el envío.')
-        ->and($respuesta->botones)->toHaveKey(ConversacionWhatsappService::BOTON_PAGA_CLIENTE)
-        ->and(solicitud()->quien_paga)->toBeNull();
+    $conversacion = $this->conversacion->fresh();
+    expect($respuesta->texto)->toStartWith('Para cobrar la comida cuando tú pagas el envío, te comunico con alguien de la flotilla.')
+        ->and($respuesta->botones)->toBe([])
+        ->and($conversacion->pide_persona_en)->not->toBeNull()
+        ->and($conversacion->botPausado())->toBeTrue()
+        ->and(solicitud()->estado)->toBe(WhatsappSolicitud::ABIERTA)
+        ->and(solicitud()->quien_paga)->toBeNull()
+        ->and((float) solicitud()->importe_producto)->toBe(250.0)
+        ->and(Pedido::count())->toBe(0);
+});
+
+it('en modo automático, la combinación 3 sin app nueva deja el teléfono y no calla al bot (RN-30, v1.1)', function () {
+    ConfiguracionTenant::establecer(ConfiguracionTenant::MODO_AUTOMATICO, 'Si');
+    repartidorConApp(14);
+    iaDevuelve(pedidoDeComida());
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
+
+    $conversacion = $this->conversacion->fresh();
+    expect($respuesta->texto)->toContain('no hay una persona disponible')
+        ->and($conversacion->pide_persona_en)->not->toBeNull()
+        ->and($conversacion->botPausado())->toBeFalse()
+        ->and(Pedido::count())->toBe(0);
 });
 
 it('lista ya o en 15 minutos se publica al confirmar y dice que ya busca moto (RN-20 y RN-38)', function (string $boton) {

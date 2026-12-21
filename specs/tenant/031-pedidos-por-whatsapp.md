@@ -516,7 +516,7 @@ Propuesta el 2026-12-20, sin implementar. El detalle vive en la **spec 048** (en
 
 - **RN-163.** Con el interruptor `envio_comida_whatsapp` de la flotilla encendido, la pregunta de RN-102 lleva un tercer botón, **🍔 Enviar comida** (`sentido_comida`), y la hoja admite `sentido = 'COMIDA'` (amplía RN-104). Apagado, todo sigue con dos botones (spec 048, RN-01 a RN-03).
 - **RN-164.** Con sentido `COMIDA` el orden de preguntas es el de la spec 048 §6 y no el de RN-105 / RN-151; "qué se envía" (RN-64) lo pone el servidor ("🍕 Pedido de comida · {negocio}") y no se pregunta.
-- **RN-165.** RN-06 no aplica con sentido `COMIDA`: la combinación "quien entrega paga el envío y se cobra un producto" se admite con la forma de pago nueva `REMITENTE_PAGA_ENVIO_PRODUCTOS` (spec 048 §7), salvo que en la flotilla no haya ningún repartidor con la app nueva (spec 048, RN-30). En Enviar y Recibir, RN-06 sigue igual.
+- **RN-165.** RN-06 no aplica con sentido `COMIDA`: la combinación "quien entrega paga el envío y se cobra un producto" se admite con la forma de pago nueva `REMITENTE_PAGA_ENVIO_PRODUCTOS` (spec 048 §7), salvo que en la flotilla no haya ningún repartidor con la app nueva: entonces el bot pasa la conversación a un despachador, que acuerda otra forma de pago con el restaurante (spec 048 v1.1, RN-30 y D-09, 2026-12-21). En Enviar y Recibir, RN-06 sigue igual.
 - **RN-166.** Con sentido `COMIDA` la hora en que estará lista se redondea **hacia atrás** al cuarto de hora (spec 048, RN-20), a diferencia de RN-160, y la confirmación usa las frases de la spec 048 (RN-38). La IA recibe en su llamada (RN-22, una sola) las instrucciones y los campos de la spec 048 §12.
 
 

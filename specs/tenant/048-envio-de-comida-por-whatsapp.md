@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-048 |
 | Módulo | WhatsApp / Pedidos / App del repartidor |
-| Versión | 1.0 |
-| Estado | Aprobada el 2026-12-20 (decisiones D-01 a D-08 y asunciones A-01 a A-08). Implementada el 2026-12-20 (backend, Panel y app 1.8.0 vc15), sin desplegar |
+| Versión | 1.1 |
+| Estado | Aprobada el 2026-12-20 (decisiones D-01 a D-08 y asunciones A-01 a A-08). Implementada el 2026-12-20 (backend, Panel y app 1.8.0 vc15) y desplegada ese día (29374bd) con el interruptor apagado. 1.1 del 2026-12-21: RN-30 vuelve a lo decidido en D-07, sin repartidores con la app nueva la combinación 3 pasa a un despachador (D-09) |
 | Depende de | SPEC tenant/031 (bot de WhatsApp: hoja, frases fijas, una llamada a la IA, resumen, confirmación, duplicados), SPEC tenant/006 (alta de pedidos, formas de pago, programación de 15 en 15), SPEC tenant/020 (oferta y aceptación), SPEC tenant/031 §4 (reglas del dinero, adelanto y regreso), SPEC tenant/043 (enlace de seguimiento), SPEC tenant/044 (promociones), SPEC tenant/045 (tarifa nocturna), SPEC tenant/046 (oferta solo a la app con la versión mínima), SPEC tenant/047 (Panel de despacho) |
 | Modifica | SPEC tenant/031 → 1.14 (D37), SPEC tenant/006 (sección "Cambios por la spec 048"), SPEC tenant/020 (sección "Cambios por la spec 048"), SPEC tenant/047 (sección "Cambios por la spec 048") |
 | Reemplaza | — |
@@ -83,6 +83,7 @@ del envío) y al entregar le cobra $250 al cliente.
 | D-06 | **Enlace de seguimiento.** La confirmación promete el enlace; llega con el aviso de repartidor asignado que ya existe (031 D25). La spec 043 no cambia. |
 | D-07 | **Encendido.** Interruptor por flotilla, apagado al subir. La combinación 3 se ofrece solo a repartidores con la versión nueva de la app, como la spec 046. |
 | D-08 | **Documento.** Spec nueva 048 con notas de versión en 031, 006, 020 y 047. |
+| D-09 | **Versión 1.1 (2026-12-21).** Al programar la 1.0, RN-30 se apartó de D-07: el bot explicaba que no se podía y volvía a preguntar quién paga, y la spec se ajustó al código sin preguntarle al dueño. El dueño confirmó lo que había elegido: sin ningún repartidor con la app nueva, la combinación 3 **pasa a un despachador**, que acuerda con el restaurante otra forma de pago (el cliente paga el envío junto con la comida, o la comida ya va pagada). A-06 no cambia: el Panel no crea la forma de pago nueva. |
 
 ## 5. Inicio de la visita y menú
 
@@ -224,12 +225,17 @@ Ejemplo: comida de $250, envío de $50, tarifa de regreso del 30% del envío = $
   4 = comida + envío (sin envío si hay promoción).
 - **RN-29.** Un cambio de ruta después de recoger (046) cobra el cargo extra como hoy; el descuento
   de la combinación 3 ya quedó fijo al recoger. *(Asunción A-05.)*
-- **RN-30.** La combinación 3 solo se ofrece a repartidores con la app nueva (§10). Si en la flotilla
-  no hay **ningún** repartidor activo con esa versión, el bot no ofrece esa combinación: al elegir
-  **El restaurante** con comida por cobrar, explica que por ahora no se puede y vuelve a preguntar
-  quién paga el envío ("Por ahora no puedo cobrar la comida cuando el restaurante paga el envío. ¿Lo
-  paga el cliente junto con la comida? 🛵"), como hace hoy 031 RN-06. El restaurante puede cambiar
-  a comida pagada o escribirle a la flotilla.
+- **RN-30.** *(1.1, D-09)* La combinación 3 solo se ofrece a repartidores con la app nueva (§10).
+  Si en la flotilla no hay **ningún** repartidor activo con esa versión, al elegir **El
+  restaurante** con comida por cobrar el bot **pasa la conversación a un despachador**, con el mismo
+  mecanismo de "hablar con una persona" (031 RN-59): "Para cobrar la comida cuando tú pagas el envío,
+  te comunico con alguien de la flotilla. En un momento te escribe por aquí 🛵", más el teléfono de
+  la flotilla si es urgente. La conversación queda en "Pide persona" y el bot se calla hasta "Volver
+  al bot". La hoja se queda abierta con lo que ya dio el restaurante, sin quién paga el envío. El
+  despachador acuerda otra forma de pago (combinación 1, 2 o 4) y crea el envío en el Panel, o toca
+  "Volver al bot" para que el bot lo termine preguntando otra vez quién paga. Con el modo automático
+  (spec 034, RN-12) no hay quien conteste: el bot no se calla, deja el teléfono de la flotilla y lo
+  anota en la bitácora. En una prueba del agente de ventas (049, RN-29) no aplica.
 
 ## 8. Resumen
 
@@ -411,7 +417,7 @@ En `tests/Feature/WhatsappComidaTest.php`, con el mismo arnés que `WhatsappAsis
    $265 en la 3, $250 / $315 en la 4).
 10. Combinación 3 con la comida menor o igual que el envío (RN-25).
 11. Combinación 3 con promoción de envío gratis (RN-27).
-12. Combinación 3 sin ningún repartidor con la app nueva → explica y vuelve a preguntar quién paga el envío (RN-30).
+12. *(1.1)* Combinación 3 sin ningún repartidor con la app nueva → pasa a una persona: "Pide persona", bot pausado, hoja abierta sin quién paga y sin pedido; en modo automático, teléfono de la flotilla sin pausar el bot (RN-30, D-09).
 13. Preparación: "ya está listo" y "en 15" → se publica al confirmar; 40 minutos a las 13:07 →
     agendado 13:45 y se publica a las 13:30; 20 minutos a las 13:07 → se publica al confirmar.
 14. "Media hora", "una hora", "a las 3" se entienden; más de 3 horas pide la hora; fuera de horario

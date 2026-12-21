@@ -1387,6 +1387,14 @@ class ConversacionWhatsappService
             $solicitud->paso = $paso;
             $solicitud->estado = WhatsappSolicitud::ABIERTA;
 
+            // spec tenant/048 v1.1, RN-30: sin repartidores con la app nueva, la combinación 3 la
+            // arregla una persona; la hoja se queda abierta con lo que ya dio el restaurante.
+            if ($clave === 'comida_remitente_sin_app') {
+                $solicitud->save();
+
+                return $this->pedirPersona($conversacion, $clave);
+            }
+
             // RN-124: la pregunta de indicaciones al recoger se hace una sola vez; en comida, la de
             // indicaciones para el repartidor (spec tenant/048, RN-21 bis).
             if ($paso === 'indicaciones_recogida' || $paso === 'comida_indicaciones') {
@@ -1914,7 +1922,8 @@ class ConversacionWhatsappService
             return ['importe_producto', 'comida_importe', []];
         }
 
-        // RN-30: sin ningún repartidor con la app nueva, el restaurante no puede pagar el envío si se cobra la comida.
+        // RN-30: sin ningún repartidor con la app nueva, el restaurante no puede pagar el envío si se
+        // cobra la comida; avanzar() pasa la conversación a una persona (spec 048 v1.1).
         // spec tenant/049, RN-29: una prueba no necesita repartidores.
         if ($cobra && $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE && ! $solicitud->esPrueba() && ! $this->ofertas->hayConductoresConAppDeComida()) {
             $solicitud->quien_paga = null;

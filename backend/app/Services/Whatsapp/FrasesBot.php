@@ -270,9 +270,10 @@ class FrasesBot
             '¿Quién pagará el costo del envío? 🛵',
             '¿El envío lo paga el restaurante o el cliente? 🛵',
         ],
-        // RN-30: ningún repartidor de la flotilla tiene todavía la app que muestra esta combinación.
+        // RN-30 (spec 048 v1.1): ningún repartidor de la flotilla tiene todavía la app que muestra
+        // esta combinación, así que la conversación pasa a una persona.
         'comida_remitente_sin_app' => [
-            'Por ahora no puedo cobrar la comida cuando el restaurante paga el envío. ¿Lo paga el cliente junto con la comida? 🛵',
+            'Para cobrar la comida cuando tú pagas el envío, te comunico con alguien de la flotilla. En un momento te escribe por aquí 🛵',
         ],
         'comida_preparacion' => [
             '¿En cuánto tiempo estará listo el pedido para recogerlo? 🍕',
