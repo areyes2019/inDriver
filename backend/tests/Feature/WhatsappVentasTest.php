@@ -365,7 +365,7 @@ it('a media prueba contesta el precio y sigue; si pide un envío real, la prueba
 });
 
 it('"Sí, regístrame" crea el cliente con su negocio y su dirección (RN-36 a RN-38)', function () {
-    // Una prueba de comida: el negocio solo se pregunta en ese sentido.
+    // Una prueba de comida, donde el bot pregunta el negocio; en otro sentido llega si lo dice (v1.2).
     ConfiguracionTenant::establecer(ConfiguracionTenant::ENVIO_COMIDA_WHATSAPP, 'Si');
     iaDevuelve([
         'sentido' => 'comida',
@@ -403,6 +403,52 @@ it('"Sí, regístrame" crea el cliente con su negocio y su dirección (RN-36 a R
         ->and($cliente->nombre_negocio)->toBe('Pastelería Lu')
         ->and($cliente->direcciones()->sole()->calle)->toContain('Hidalgo 10')
         ->and(eventos())->toContain(WhatsappEventoComercial::REGISTRO_TRAS_PRUEBA);
+});
+
+it('varios datos en un mensaje dentro de la prueba se anotan juntos, el nombre también (v1.2, RN-29 bis)', function () {
+    iaDevuelve(array_merge(pedidoCompleto(), ['nombre_cliente' => 'Laura']));
+    pulsa($this->conversacion, VentasWhatsappService::BOTON_PRUEBA);
+    pulsa($this->conversacion, ConversacionWhatsappService::BOTON_ENVIAR);
+
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Soy Laura, mando un pastel...']);
+
+    expect($resumen->texto)->not->toContain('¿Cómo te llamas?')
+        ->toContain('🧪 Simulación')
+        ->and($resumen->botones)->toHaveKey(ConversacionWhatsappService::BOTON_CONFIRMAR)
+        ->and(solicitud()->nombre_contacto)->toBe('Laura')
+        ->and(Cliente::count())->toBe(0);
+});
+
+it('un vendedor da su nombre y su negocio al pedir la prueba y llegan al registro sin preguntarlos (v1.2, RN-29 bis)', function () {
+    iaDevuelve(
+        soloDice(['intencion' => 'iniciar_prueba', 'nombre_cliente' => 'Lupita', 'nombre_negocio' => 'Boutique Lu', 'tipo_cliente' => 'vendedor']),
+        pedidoCompleto(),
+    );
+
+    clienteEscribe($this->conversacion, ['texto' => 'Soy Lupita, vendo ropa por Face, Boutique Lu. Quiero probar']);
+    pulsa($this->conversacion, ConversacionWhatsappService::BOTON_ENVIAR);
+    $resumen = clienteEscribe($this->conversacion, ['texto' => 'Mando una blusa...']);
+    pulsa($this->conversacion, ConversacionWhatsappService::BOTON_CONFIRMAR);
+    $registro = pulsa($this->conversacion, VentasWhatsappService::BOTON_COMENZAR);
+
+    expect($resumen->texto)->not->toContain('¿Cómo te llamas?')
+        ->and($registro->texto)->toContain('Lupita')->toContain('🏪 Boutique Lu');
+
+    pulsa($this->conversacion, VentasWhatsappService::BOTON_REGISTRO_SI);
+
+    $cliente = Cliente::sole();
+    expect($cliente->nombre)->toBe('Lupita')
+        ->and($cliente->nombre_negocio)->toBe('Boutique Lu');
+});
+
+it('en un envío real, un nombre que el bot no preguntó no registra al cliente (v1.2, RN-29 bis)', function () {
+    iaDevuelve(array_merge(pedidoCompleto(), ['nombre_cliente' => 'Laura']));
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Soy Laura, quiero mandar un pastel...']);
+
+    expect(solicitud()->modo)->toBe(WhatsappSolicitud::REAL)
+        ->and($respuesta->texto)->toContain('¿Cómo te llamas?')
+        ->and(Cliente::count())->toBe(0);
 });
 
 it('"Corregir" cambia el dato y vuelve a mostrar el registro (RN-37)', function () {

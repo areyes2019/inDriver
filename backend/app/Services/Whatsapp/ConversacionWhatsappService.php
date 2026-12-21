@@ -532,6 +532,12 @@ class ConversacionWhatsappService
 
         if ($cliente === null) {
             $this->ventas->marcarProspecto($conversacion);
+
+            // v1.2, RN-29 bis: lo que diga de sí mismo va a la ficha, salvo con un envío real a
+            // medias o con el registro corto esperando un dato (lo atiende seguirRegistro()).
+            if (($solicitud === null || $solicitud->esComercial()) && $conversacion->paso_comercial === null) {
+                $this->ventas->recordarNombreYNegocio($conversacion, $e);
+            }
         }
 
         // RN-36 y RN-37: el registro corto espera el nombre o una corrección.
@@ -2225,14 +2231,22 @@ class ConversacionWhatsappService
             ? $this->aplicarComida($solicitud, $e, $textoOriginal, $conversacion, $cliente, $avisos) || $cambio
             : $this->aplicarCuando($solicitud, $e, $avisos) || $cambio;
 
-        if ($e->nombreCliente !== '' && $cliente === null && $solicitud->paso === 'cliente_nombre') {
-            // spec tenant/049, RN-29: en una prueba no se registra a nadie (031, RN-169).
-            if ($solicitud->esComercial()) {
+        // spec tenant/049, RN-29: en una prueba no se registra a nadie (031, RN-169). v1.2, RN-29 bis:
+        // en una prueba o cotización el nombre y el negocio se anotan en cualquier paso; en un envío
+        // real, el nombre solo cuenta cuando el bot lo pregunta.
+        if ($solicitud->esComercial()) {
+            if ($e->nombreCliente !== '') {
                 $solicitud->nombre_contacto = mb_substr($e->nombreCliente, 0, 120);
-            } else {
-                $this->registrarCliente($conversacion, $e->nombreCliente, $solicitud->cliente_telefono);
+                $cambio = true;
             }
 
+            // En la comida el negocio ya lo anotó aplicarComida().
+            if ($e->nombreNegocio !== '' && ! $solicitud->esComida()) {
+                $solicitud->nombre_negocio = mb_substr($e->nombreNegocio, 0, 120);
+                $cambio = true;
+            }
+        } elseif ($e->nombreCliente !== '' && $cliente === null && $solicitud->paso === 'cliente_nombre') {
+            $this->registrarCliente($conversacion, $e->nombreCliente, $solicitud->cliente_telefono);
             $cambio = true;
         }
 

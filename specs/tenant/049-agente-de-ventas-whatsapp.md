@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-049 |
 | Módulo | WhatsApp / Ventas |
-| Versión | 1.1 |
-| Estado | Aprobada el 2026-12-20 (decisiones D-01 a D-09 y asunciones A-01 a A-14). Implementada el 2026-12-20 (backend, Panel y pruebas) con el interruptor apagado; sin desplegar. La versión 1.1 ajusta los nombres a lo construido: intención `envio_real`, columnas `paso_comercial` y `ficha_ofrecida`, sin `recogida_lugar` y un solo comando diario |
+| Versión | 1.2 |
+| Estado | Aprobada el 2026-12-20 (decisiones D-01 a D-09 y asunciones A-01 a A-14). Implementada el 2026-12-20 (backend, Panel y pruebas) y desplegada ese día (57f6ed9) con el interruptor apagado; el dueño lo prendió en moto-panda para probarlo. La versión 1.1 ajusta los nombres a lo construido: intención `envio_real`, columnas `paso_comercial` y `ficha_ofrecida`, sin `recogida_lugar` y un solo comando diario. La versión 1.2 (2026-12-21, D-10) hace que el nombre y el negocio se anoten en cuanto la persona los dice (RN-29 bis) |
 | Depende de | SPEC tenant/031 (bot de WhatsApp: hoja, frases fijas, una llamada a la IA, resumen, confirmación, saludo de visita, registro del cliente), SPEC tenant/042 (preguntas frecuentes), SPEC tenant/048 (envío de comida), SPEC tenant/035 (motor de cotización compartido, conciliación de teléfonos), SPEC tenant/045 (tarifa nocturna), SPEC tenant/044 (promociones), SPEC tenant/047 (bandeja "WhatsApp IA" y Configuración), SPEC tenant/034 (modo automático) |
 | Modifica | SPEC tenant/031 → 1.15 (D38, RN-167 a RN-171), SPEC tenant/042 → 1.7 (D-12, RN-15), SPEC tenant/047 (sección "Cambios por la spec 049") |
 | Reemplaza | — |
@@ -98,6 +98,7 @@ recoger en Tacos El Güero.
 | D-07 | **Ficha.** En la conversación: 5 estados guardados y 2 calculados, nombre, negocio, tipo de cliente, recogida, contadores, última plática y si acepta mensajes comerciales (no por omisión). Se borra a los 12 meses sin escribir si nunca se registró. |
 | D-08 | **Métricas.** Bitácora de eventos comerciales en una tabla aparte, sin datos personales y separada de los pedidos. |
 | D-09 | **Alcance y encendido.** Conversación completa en esta versión; reporte del embudo después. Interruptor por flotilla, apagado al subir. Prueba en una flotilla de prueba y luego en moto-panda. Spec nueva 049 con notas de versión en 031, 042 y 047. |
+| D-10 | **Versión 1.2 (2026-12-21): nombre y negocio sin preguntar.** En la 1.1 la IA solo anotaba el nombre cuando el bot lo preguntaba y el negocio solo en la comida, así que el bot volvía a preguntar lo que la persona ya había dicho y el registro corto de un vendedor salía sin negocio. Las pruebas se habían ajustado a esa limitación. El dueño eligió arreglarlo **solo en pruebas, cotizaciones y la plática con prospectos**; en los envíos reales el nombre sigue contando solo cuando el bot lo pregunta (031 RN-39). |
 
 ## 5. Interruptor y a quién aplica
 
@@ -298,6 +299,18 @@ recoger en Tacos El Güero.
      siguiente; las promociones no se aplican.
   9. "Hablar con una persona" pasa a una persona como hoy (A-09); la bandeja muestra que es una
      prueba (§17).
+- **RN-29 bis.** *(1.2, D-10)* Con el interruptor encendido, la IA anota el nombre de quien escribe
+  (`nombre_cliente`) y el de su negocio (`nombre_negocio`) en cualquier mensaje y en cualquier
+  sentido, aunque no se le hayan preguntado ("Soy Ana de Tacos El Güero, quiero probar"), y nunca
+  el de quien recibe ni el de otra persona o negocio donde se recoge o se entrega. El servidor los
+  usa así:
+  1. **Prospecto sin envío real a medias** (y sin el registro corto esperando un dato): van a la
+     ficha de la conversación. Una prueba que empieza después ya los trae y no los pregunta.
+  2. **Prueba o cotización abierta:** van a la hoja en cualquier paso, no solo en "¿cómo te
+     llamas?"; en la comida el negocio lo sigue anotando 048 §6. Al terminar pasan a la ficha (RN-50)
+     y el registro corto los muestra (RN-36).
+  3. **Envío real:** no cambia. El nombre solo cuenta cuando el bot lo pregunta, y entonces registra
+     al cliente (031 RN-39).
 - **RN-30.** **Cancelar** (botón o texto) en una prueba responde "Listo, cancelamos tu envío de
   prueba. Cuando quieras lo intentamos de nuevo 😊" con los tres botones de la bienvenida, y cierra
   la hoja (evento `prueba_abandonada`, §14).
@@ -530,7 +543,14 @@ con el interruptor encendido:
 - En tipo_cliente pon restaurante si tiene un negocio de comida, vendedor si vende productos
   (tienda, redes sociales, catálogo) y particular si el envío es personal. Si no queda claro,
   no_dicho.
+- (1.2) Si la persona que escribe dice su nombre o el de su negocio en cualquier mensaje ("soy Ana de
+  Tacos El Güero, quiero probar"), anótalos en nombre_cliente y nombre_negocio aunque no se le
+  hayan preguntado y en cualquier sentido. No pongas ahí el nombre de quien recibe ("mándalo a
+  Rogelio") ni el de otra persona o negocio donde se recoge o se entrega.
 ```
+
+- *(1.2)* Con el interruptor encendido, las descripciones de `nombre_cliente` y `nombre_negocio` en
+  el esquema dicen lo mismo (RN-29 bis).
 
 - La reacción corta sigue las reglas de hoy (031 RN-61, RN-134, RN-135).
 
@@ -621,7 +641,7 @@ En `tests/Feature/WhatsappVentasTest.php`, con los ayudantes de `tests/Feature/W
 18. Cliente registrado que pide información: respuesta sin botón de prueba (12).
 19. Cambio de intención: a media prueba pregunta el precio, se contesta y sigue la prueba; a media
     prueba pide un envío real, la prueba se cierra y empieza el real (13).
-20. Varios datos en un mensaje dentro de la prueba se anotan juntos (14).
+20. Varios datos en un mensaje dentro de la prueba se anotan juntos, el nombre también, y el bot no lo vuelve a preguntar (14). *(1.2)* Un vendedor que da nombre y negocio al pedir la prueba llega al registro corto con los dos sin que se le pregunten; en un envío real, un nombre que el bot no preguntó no registra al cliente (RN-29 bis).
 21. Audio transcrito dentro de la prueba cuenta como texto, con el interruptor de audios encendido (15).
 22. Aislamiento: la ficha, la hoja y los eventos de una flotilla no se ven desde otra (16).
 23. Un envío real solo se crea con **Confirmar** en una hoja `REAL` (18).

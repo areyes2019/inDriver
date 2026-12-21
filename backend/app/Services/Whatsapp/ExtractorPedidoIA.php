@@ -118,6 +118,10 @@ class ExtractorPedidoIA
         - En tipo_cliente pon restaurante si tiene un negocio de comida, vendedor si vende productos
           (tienda, redes sociales, catálogo) y particular si el envío es personal. Si no queda claro,
           no_dicho.
+        - Si la persona que escribe dice su nombre o el de su negocio en cualquier mensaje ("soy Ana de
+          Tacos El Güero, quiero probar"), anótalos en nombre_cliente y nombre_negocio aunque no se le
+          hayan preguntado y en cualquier sentido. No pongas ahí el nombre de quien recibe ("mándalo a
+          Rogelio") ni el de otra persona o negocio donde se recoge o se entrega.
         - Si <pregunta> pide corregir los datos de registro (nombre, negocio o dirección), pon el nombre
           de la persona en nombre_cliente, el nombre del negocio en nombre_negocio y la dirección en
           recogida_direccion, aunque no haya <sentido>.

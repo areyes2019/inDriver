@@ -199,6 +199,19 @@ class VentasWhatsappService
         }
     }
 
+    /** v1.2, RN-29 bis: el nombre y el negocio que un prospecto dijo, aunque nadie se los preguntara. */
+    public function recordarNombreYNegocio(WhatsappConversacion $conversacion, ExtraccionPedido $extraccion): void
+    {
+        $datos = array_filter([
+            'nombre_contacto' => $extraccion->nombreCliente !== '' ? mb_substr($extraccion->nombreCliente, 0, 120) : null,
+            'nombre_negocio' => $extraccion->nombreNegocio !== '' ? mb_substr($extraccion->nombreNegocio, 0, 120) : null,
+        ]);
+
+        if ($datos !== []) {
+            $conversacion->update($datos);
+        }
+    }
+
     /** RN-50: nombre, negocio y recogida de una prueba o cotización. */
     public function recordarDeLaHoja(WhatsappConversacion $conversacion, WhatsappSolicitud $solicitud): void
     {

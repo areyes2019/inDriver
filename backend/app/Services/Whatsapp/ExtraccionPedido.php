@@ -268,6 +268,11 @@ final readonly class ExtraccionPedido
         ];
         $esquema['required'][] = 'tipo_cliente';
 
+        // spec tenant/049 v1.2, RN-29 bis: el nombre y el negocio de quien escribe, aunque nadie los
+        // haya preguntado; el servidor solo los usa en una prueba, una cotización o con un prospecto.
+        $esquema['properties']['nombre_cliente']['description'] = 'El nombre de la persona que escribe, si lo dice en cualquier momento, aunque no se le haya preguntado ("soy Ana", "Ana de Tacos El Güero", "me llamo Luis"). Nunca el de quien recibe ni el de otra persona que entrega el paquete. Vacío si no lo dice.';
+        $esquema['properties']['nombre_negocio']['description'] = 'El nombre del negocio de la persona que escribe, en cualquier sentido y aunque no se le haya preguntado ("Tacos El Güero" en "Ana de Tacos El Güero", "Boutique Lu" en "vendo ropa por Face, Boutique Lu"). Nunca un negocio donde se recoge o se entrega que no sea suyo. Vacío si no lo dice.';
+
         return $esquema;
     }
 
