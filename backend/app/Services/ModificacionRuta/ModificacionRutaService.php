@@ -39,9 +39,6 @@ class ModificacionRutaService
 
     public const MINUTOS_TOPE = 10;
 
-    /** El remitente ya pagó al recoger (RN-24). */
-    private const MODALIDAD_REMITENTE = 'REMITENTE_PAGA_ENVIO';
-
     private const AVANCE_MENSAJE = ['sent' => 1, 'delivered' => 2, 'read' => 3, 'failed' => 4];
 
     private const NO_VIGENTE = 'Esta solicitud ya no está vigente; el envío sigue como estaba.';
@@ -510,7 +507,9 @@ class ModificacionRutaService
         $base = (int) round((float) PromocionDePedido::importeACobrar($pedido) * 100);
         $receptor = (int) round((float) $pedido->adicional_receptor * 100);
 
-        if ($pedido->modalidad_pago === self::MODALIDAD_REMITENTE) {
+        // spec tenant/048, RN-24: con comida por cobrar, lo que paga el restaurante al recoger es lo
+        // que se descuenta del adelanto; la app lo resta de la comida.
+        if ($pedido->remitentePagaEnvio()) {
             return ['en_recogida' => (float) (max(0, $base - $receptor) / 100), 'en_entrega' => (float) ($receptor / 100)];
         }
 
@@ -619,9 +618,9 @@ class ModificacionRutaService
             return PedidoModificacion::FLUJO_SIMPLE;
         }
 
-        $remitenteYaPago = $pedido->modalidad_pago === self::MODALIDAD_REMITENTE
+        $remitenteYaPago = $pedido->remitentePagaEnvio()
             && in_array($pedido->estado, CalculadoraModificacion::ESTADOS_CON_PAQUETE, true);
-        $pagaElReceptor = $pedido->modalidad_pago !== self::MODALIDAD_REMITENTE;
+        $pagaElReceptor = ! $pedido->remitentePagaEnvio();
 
         return $remitenteYaPago || $pagaElReceptor ? PedidoModificacion::FLUJO_OPCIONES : PedidoModificacion::FLUJO_SIMPLE;
     }
@@ -825,7 +824,7 @@ class ModificacionRutaService
                 $pedido->punto_consolidado = ['lat' => $actual->posicion_conductor['lat'], 'lng' => $actual->posicion_conductor['lng']];
             }
 
-            if ($cubre === PedidoModificacion::CUBRE_RECEPTOR && $pedido->modalidad_pago === self::MODALIDAD_REMITENTE && $conPaquete) {
+            if ($cubre === PedidoModificacion::CUBRE_RECEPTOR && $pedido->remitentePagaEnvio() && $conPaquete) {
                 $pedido->adicional_receptor = round((float) $pedido->adicional_receptor + $adicional, 2);
             }
 

@@ -100,3 +100,27 @@ it('el interruptor de los audios llega apagado y solo el AdminCliente lo prende 
     expect(ConfiguracionTenant::audiosWhatsapp())->toBeTrue()
         ->and(Auditoria::where('descripcion', 'Se prendió pasar a texto los audios de WhatsApp')->exists())->toBeTrue();
 });
+
+it('el interruptor del envío de comida llega apagado y solo el AdminCliente lo prende (048, D-07)', function () {
+    $this->actingAs($this->admin, 'usuario')
+        ->getJson('/api/v1/t/cafe-luna/configuracion')
+        ->assertOk()
+        ->assertJsonPath('envio_comida_whatsapp', 'No');
+
+    $this->actingAs($this->despachador, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/envio-comida-whatsapp', ['envio_comida_whatsapp' => 'Si'])
+        ->assertForbidden();
+
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/envio-comida-whatsapp', ['envio_comida_whatsapp' => 'Quizá'])
+        ->assertUnprocessable();
+
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/envio-comida-whatsapp', ['envio_comida_whatsapp' => 'Si'])
+        ->assertOk()
+        ->assertJsonPath('envio_comida_whatsapp', 'Si');
+
+    tenancy()->initialize($this->tenant);
+    expect(ConfiguracionTenant::envioComidaWhatsapp())->toBeTrue()
+        ->and(Auditoria::where('descripcion', 'Se prendió el envío de comida por WhatsApp')->exists())->toBeTrue();
+});

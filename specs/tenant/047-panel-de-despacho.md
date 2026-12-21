@@ -448,6 +448,20 @@ Decisión del dueño del 2026-12-19: la ficha de Viajes tomados quedaba larga co
 3. Una respuesta nueva del repartidor con la ficha seleccionada hace aparecer 📝 1 en "Ver detalle" en tiempo real.
 4. Los criterios 1 y 3 de la sección 14 se cumplen desde el Detalle del envío.
 
+## Cambios por la spec 048 (envío de comida por WhatsApp, 2026-12-20)
+
+Implementado el 2026-12-20, sin desplegar. El detalle vive en la spec tenant/048.
+
+- La forma de pago nueva `REMITENTE_PAGA_ENVIO_PRODUCTOS` se muestra en la lista y en el Detalle del
+  envío como "Remitente paga envío · cobrar producto", con el importe a cobrar y lo que el repartidor
+  entrega al recoger.
+- El cliente con `nombre_negocio` se muestra como "Ariana · Pizza Dely" en el Detalle y en la bandeja
+  "WhatsApp IA".
+- Un pedido de comida se reconoce por "🍕 Pedido de comida · {negocio}" en qué se envía, y la hora en
+  que estará lista ("🍕 Listo a las 13:47") en las indicaciones de recogida. Sin etiqueta 🍕 aparte.
+- El interruptor "Envío de comida por WhatsApp" va en Configuración, junto a "Pasar audios a texto",
+  apagado por defecto.
+
 ## 13. Pendientes
 
 - Los íconos por tipo de envío de Viajes en turno (cubiertos, bolsa, documento) llegarán después

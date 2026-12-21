@@ -62,6 +62,8 @@ const MODALIDADES: Record<string, string> = {
   RECEPTOR_PAGA_ENVIO: 'Receptor paga envío',
   REMITENTE_PAGA_ENVIO: 'Remitente paga envío',
   RECEPTOR_PAGA_ENVIO_PRODUCTOS: 'Receptor paga envío y productos',
+  // spec tenant/048: solo nace por WhatsApp.
+  REMITENTE_PAGA_ENVIO_PRODUCTOS: 'Remitente paga envío · cobrar producto',
 }
 
 const OPCIONES: Record<string, string> = {

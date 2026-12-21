@@ -115,6 +115,17 @@ class ConfiguracionTenant extends Model
         return static::obtener(self::AUDIOS_WHATSAPP, 'No') === 'Si';
     }
 
+    /**
+     * El botón "🍔 Enviar comida" del bot de WhatsApp (spec tenant/048, D-07): `No` o `Si`. Sin fijar,
+     * `No`: el bot sigue con dos botones. Lo cambia el administrador de la flotilla.
+     */
+    public const ENVIO_COMIDA_WHATSAPP = 'envio_comida_whatsapp';
+
+    public static function envioComidaWhatsapp(): bool
+    {
+        return static::obtener(self::ENVIO_COMIDA_WHATSAPP, 'No') === 'Si';
+    }
+
     public static function avisarQuienRecibe(): bool
     {
         return static::obtener(self::AVISAR_QUIEN_RECIBE, 'No') === 'Si';

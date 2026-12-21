@@ -46,6 +46,12 @@ final readonly class ExtraccionPedido
     /** RN-104: el cliente quiere que le traigan algo. */
     public const SENTIDO_RECIBIR = 'recibir';
 
+    /** spec tenant/048, RN-02: un restaurante manda un pedido de comida a su cliente. */
+    public const SENTIDO_COMIDA = 'comida';
+
+    /** spec tenant/048, RN-18: el tiempo de preparación más largo que se acepta, en minutos. */
+    public const MAX_MINUTOS_PREPARACION = 180;
+
     /** RN-61: la reacción más larga que se acepta. */
     public const MAX_REACCION = 120;
 
@@ -130,15 +136,21 @@ final readonly class ExtraccionPedido
         public string $entregaZona = '',
         public int $opcionElegida = 0,
         public string $entregaElCliente = self::NO_DICHO,
+        public string $nombreNegocio = '',
+        public string $comidaPagada = self::NO_DICHO,
+        public ?int $minutosPreparacion = null,
+        public string $horaLista = '',
     ) {}
 
     /**
      * Esquema de la salida estructurada. Sin campos nulos: "no lo menciona" es cadena vacía o
      * `no_dicho`, para que el modelo nunca tenga que inventar un valor.
      *
+     * @param  bool  $conComida  spec tenant/048, RN-03: con el envío de comida apagado, la IA no puede
+     *                           marcar el sentido `comida`.
      * @return array<string, mixed>
      */
-    public static function esquema(): array
+    public static function esquema(bool $conComida = false): array
     {
         $texto = fn (string $descripcion) => ['type' => 'string', 'description' => $descripcion];
         $siNo = fn (string $descripcion) => ['type' => 'string', 'enum' => [self::SI, self::NO, self::NO_DICHO], 'description' => $descripcion];
@@ -166,9 +178,20 @@ final readonly class ExtraccionPedido
                 'entrega_indicaciones' => $texto('Indicaciones para el repartidor en la entrega: referencias de dónde es y qué hacer ahí ("tocar fuerte", "dejar con el vigilante"). Sin las calles de cruce. Vacío si no las dice.'),
                 'sentido' => [
                     'type' => 'string',
-                    'enum' => [self::SENTIDO_ENVIAR, self::SENTIDO_RECIBIR, self::NO_DICHO],
-                    'description' => 'enviar si el cliente quiere mandar algo desde su lugar a otra persona; recibir si quiere que le traigan algo a él ("que me traigan", "recoger una pintura y traérmela"); no_dicho si no queda claro.',
+                    'enum' => $conComida
+                        ? [self::SENTIDO_ENVIAR, self::SENTIDO_RECIBIR, self::SENTIDO_COMIDA, self::NO_DICHO]
+                        : [self::SENTIDO_ENVIAR, self::SENTIDO_RECIBIR, self::NO_DICHO],
+                    'description' => 'enviar si el cliente quiere mandar algo desde su lugar a otra persona; recibir si quiere que le traigan algo a él ("que me traigan", "recoger una pintura y traérmela"); '
+                        .($conComida ? 'comida si es un restaurante o negocio de alimentos que manda un pedido de comida a su cliente ("envío comida", "soy de un restaurante", "tengo un pedido de mi negocio"); ' : '')
+                        .'no_dicho si no queda claro.',
                 ],
+                'nombre_negocio' => $texto('Solo con <sentido> comida: el nombre del restaurante o negocio que escribe ("Pizza Dely" en "Ariana de Pizza Dely"). Vacío si no lo dice o en otro sentido.'),
+                'comida_pagada' => $siNo('Solo con <sentido> comida: si si la comida ya está pagada ("ya está pagado", "ya pagó", "pagó por transferencia"); no si hay que cobrársela al cliente al entregar ("cóbrale", "es contra entrega", "hay que cobrar"); no_dicho en otro caso.'),
+                'minutos_preparacion' => [
+                    'type' => 'integer',
+                    'description' => 'Solo con <sentido> comida: en cuántos minutos estará lista la comida para recogerla. "ya está listo" es 0, "en 15" es 15, "20 min" es 20, "media hora" es 30, "una hora" es 60, "hora y media" es 90. -1 si no lo dice o si da una hora exacta.',
+                ],
+                'hora_lista' => $texto('Solo con <sentido> comida: si dice una hora exacta en que estará lista la comida ("a las 3"), esa hora en formato de 24 horas HH:MM, calculada con <ahora>. Vacío en otro caso.'),
                 'remitente_nombre' => $texto('Nombre de quien entrega el paquete en la recogida (persona o negocio). Vacío si el mensaje no lo menciona.'),
                 'remitente_telefono' => $texto('Teléfono de quien entrega el paquete en la recogida, solo dígitos. Vacío si el mensaje no lo menciona.'),
                 'entrega_el_cliente' => $siNo('Solo con <sentido> enviar: si si el cliente dice que él mismo le da el paquete al repartidor ("yo", "yo lo entrego", "yo mismo", "aquí estoy yo"); no si dice que lo entrega otra persona ("mi hermana", "lo tiene Rosa"); no_dicho en otro caso o con <sentido> recibir.'),
@@ -204,7 +227,7 @@ final readonly class ExtraccionPedido
                 'descripcion_paquete', 'reaccion', 'pregunta_frecuente', 'cuando', 'fecha', 'hora', 'sentido',
                 'remitente_nombre', 'remitente_telefono', 'recogida_entre_calles', 'recogida_lugar', 'recogida_zona',
                 'recogida_indicaciones', 'entrega_entre_calles', 'entrega_lugar', 'entrega_zona', 'entrega_indicaciones',
-                'opcion_elegida', 'entrega_el_cliente',
+                'opcion_elegida', 'entrega_el_cliente', 'nombre_negocio', 'comida_pagada', 'minutos_preparacion', 'hora_lista',
             ],
             'additionalProperties' => false,
         ];
@@ -258,7 +281,7 @@ final readonly class ExtraccionPedido
             cuando: $cuando,
             fecha: $fecha,
             hora: $hora,
-            sentido: $opcion('sentido', [self::SENTIDO_ENVIAR, self::SENTIDO_RECIBIR]),
+            sentido: $opcion('sentido', [self::SENTIDO_ENVIAR, self::SENTIDO_RECIBIR, self::SENTIDO_COMIDA]),
             remitenteNombre: $texto('remitente_nombre'),
             remitenteTelefono: preg_replace('/\D+/', '', $texto('remitente_telefono')) ?? '',
             recogidaEntreCalles: $texto('recogida_entre_calles'),
@@ -271,6 +294,10 @@ final readonly class ExtraccionPedido
             entregaZona: $texto('entrega_zona'),
             opcionElegida: is_int($datos['opcion_elegida'] ?? null) && $datos['opcion_elegida'] > 0 && $datos['opcion_elegida'] <= 10 ? $datos['opcion_elegida'] : 0,
             entregaElCliente: $opcion('entrega_el_cliente', [self::SI, self::NO]),
+            nombreNegocio: mb_substr($texto('nombre_negocio'), 0, 120),
+            comidaPagada: $opcion('comida_pagada', [self::SI, self::NO]),
+            minutosPreparacion: is_int($datos['minutos_preparacion'] ?? null) && $datos['minutos_preparacion'] >= 0 ? $datos['minutos_preparacion'] : null,
+            horaLista: preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $texto('hora_lista')) === 1 ? $texto('hora_lista') : '',
         );
     }
 
@@ -311,6 +338,7 @@ final readonly class ExtraccionPedido
             || $this->aceptaDireccionOfrecida !== self::NO_DICHO || $this->descripcionPaquete !== ''
             || $this->cuando !== self::NO_DICHO || $this->remitenteNombre !== '' || $this->remitenteTelefono !== ''
             || $this->recogidaLugar !== '' || $this->entregaLugar !== '' || $this->recogidaIndicaciones !== ''
-            || $this->entregaIndicaciones !== '';
+            || $this->entregaIndicaciones !== '' || $this->nombreNegocio !== '' || $this->comidaPagada !== self::NO_DICHO
+            || $this->minutosPreparacion !== null || $this->horaLista !== '';
     }
 }

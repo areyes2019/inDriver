@@ -339,7 +339,7 @@ class PedidoController extends Controller
             ]);
         }
 
-        $data = $this->validarDatos($request);
+        $data = $this->validarDatos($request, pedido: $pedido);
         $this->rechazarCambioDeRuta($pedido, $data);
 
         // Capturado antes de update() (spec tenant/018): si cambia la agenda de un pedido ya
@@ -630,8 +630,19 @@ class PedidoController extends Controller
         }
     }
 
-    private function validarDatos(Request $request, bool $creando = false): array
+    /**
+     * @param  Pedido|null  $pedido  Al editar: la forma de pago de la comida (spec tenant/048, A-06) solo
+     *                               nace por WhatsApp, así que el Panel la acepta únicamente en un pedido
+     *                               que ya la tiene.
+     */
+    private function validarDatos(Request $request, bool $creando = false, ?Pedido $pedido = null): array
     {
+        $modalidades = [Pedido::RECEPTOR_PAGA_ENVIO, Pedido::REMITENTE_PAGA_ENVIO, Pedido::RECEPTOR_PAGA_ENVIO_PRODUCTOS];
+
+        if ($pedido?->modalidad_pago === Pedido::REMITENTE_PAGA_ENVIO_PRODUCTOS) {
+            $modalidades[] = Pedido::REMITENTE_PAGA_ENVIO_PRODUCTOS;
+        }
+
         $data = $request->validate([
             'id_cliente' => ['nullable', 'integer', 'exists:clientes,id_cliente'],
             'nombre_solicitante' => ['required', 'string', 'max:255'],
@@ -649,11 +660,7 @@ class PedidoController extends Controller
             'lo_antes_posible' => ['sometimes', 'boolean'],
             'hora_desde' => ['nullable', 'date_format:H:i'],
             'hora_hasta' => ['nullable', 'date_format:H:i'],
-            'modalidad_pago' => ['required', Rule::in([
-                'RECEPTOR_PAGA_ENVIO',
-                'REMITENTE_PAGA_ENVIO',
-                'RECEPTOR_PAGA_ENVIO_PRODUCTOS',
-            ])],
+            'modalidad_pago' => ['required', Rule::in($modalidades)],
             // Siempre llega redondeado al múltiplo de $5 más cercano (spec 006).
             'importe_envio' => ['required', 'numeric', 'min:5', 'multiple_of:5'],
             'importe_cobro' => ['nullable', 'numeric', 'min:0'],
@@ -703,7 +710,7 @@ class PedidoController extends Controller
 
         $data['lo_antes_posible'] = $loAntesPosible;
         $data['fecha_servicio'] = $data['fecha_servicio'] ?? HoraOperacion::hoy();
-        $data['importe_cobro'] = $data['modalidad_pago'] === 'RECEPTOR_PAGA_ENVIO_PRODUCTOS'
+        $data['importe_cobro'] = in_array($data['modalidad_pago'], [Pedido::RECEPTOR_PAGA_ENVIO_PRODUCTOS, Pedido::REMITENTE_PAGA_ENVIO_PRODUCTOS], true)
             ? ($data['importe_cobro'] ?? 0)
             : 0;
 

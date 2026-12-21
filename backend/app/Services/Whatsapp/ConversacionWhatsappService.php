@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Whatsapp;
 
+use App\Console\Commands\PublicarPedidosAgendados;
 use App\Models\Tenant\AutomaticoBitacora;
 use App\Models\Tenant\Cliente;
 use App\Models\Tenant\ConfiguracionTenant;
@@ -57,6 +58,33 @@ class ConversacionWhatsappService
     public const BOTON_ENVIAR = 'sentido_enviar';
 
     public const BOTON_RECIBIR = 'sentido_recibir';
+
+    /** spec tenant/048, RN-01: el tercer botón, solo con el envío de comida encendido. */
+    public const BOTON_COMIDA = 'sentido_comida';
+
+    /** spec tenant/048 §6: los botones de las preguntas de la comida. */
+    public const BOTON_COMIDA_PAGADA = 'comida_pagada';
+
+    public const BOTON_COMIDA_COBRAR = 'comida_cobrar';
+
+    public const BOTON_PAGA_RESTAURANTE = 'paga_restaurante';
+
+    public const BOTON_PAGA_CLIENTE = 'paga_cliente';
+
+    public const BOTON_LISTO_YA = 'listo_ya';
+
+    public const BOTON_LISTO_15 = 'listo_15';
+
+    public const BOTON_LISTO_OTRO = 'listo_otro';
+
+    public const BOTON_INDICACIONES_SI = 'indicaciones_si';
+
+    public const BOTON_INDICACIONES_NO = 'indicaciones_no';
+
+    /** spec tenant/048, RN-08: la dirección guardada del negocio. */
+    public const BOTON_GUARDADA_SI = 'guardada_si';
+
+    public const BOTON_GUARDADA_NO = 'guardada_no';
 
     /** RN-110: con un envío activo, el cliente dice si lo que escribió es un envío nuevo o sobre ese. */
     public const BOTON_NUEVO = 'envio_nuevo';
@@ -299,6 +327,7 @@ class ConversacionWhatsappService
                     $saludoDeHora,
                     $solicitud?->sentido !== null ? mb_strtolower((string) $solicitud->sentido) : null,
                     $activo?->numero_pedido,
+                    ConfiguracionTenant::envioComidaWhatsapp(),
                 );
             } catch (ExtraccionFallida) {
                 // RN-24: nunca silencio.
@@ -600,10 +629,20 @@ class ConversacionWhatsappService
         return $texto !== null && trim($texto) !== '' ? trim($texto) : $this->frases->decir('aviso_numero_nuevo');
     }
 
-    /** @return array<string, string> */
+    /**
+     * RN-102; con el envío de comida encendido, el tercer botón (spec tenant/048, RN-01).
+     *
+     * @return array<string, string>
+     */
     private function botonesSentido(): array
     {
-        return [self::BOTON_ENVIAR => '📦 Enviar algo', self::BOTON_RECIBIR => '🛵 Recibir algo'];
+        $botones = [self::BOTON_ENVIAR => '📦 Enviar algo', self::BOTON_RECIBIR => '🛵 Recibir algo'];
+
+        if (ConfiguracionTenant::envioComidaWhatsapp()) {
+            $botones[self::BOTON_COMIDA] = '🍔 Enviar comida';
+        }
+
+        return $botones;
     }
 
     private function primerNombre(?Cliente $cliente): ?string
@@ -630,7 +669,7 @@ class ConversacionWhatsappService
             return '';
         }
 
-        $conocidos = array_filter([$solicitud?->destinatario_nombre, $solicitud?->contacto_recogida_nombre, $cliente?->nombre]);
+        $conocidos = array_filter([$solicitud?->destinatario_nombre, $solicitud?->contacto_recogida_nombre, $cliente?->nombre, $solicitud?->nombre_negocio]);
 
         foreach ($conocidos as $nombre) {
             foreach (preg_split('/\s+/u', (string) $nombre) ?: [] as $palabra) {
@@ -759,8 +798,9 @@ class ConversacionWhatsappService
             $solicitud->paso = $paso;
             $solicitud->estado = WhatsappSolicitud::ABIERTA;
 
-            // RN-124: la pregunta de indicaciones al recoger se hace una sola vez.
-            if ($paso === 'indicaciones_recogida') {
+            // RN-124: la pregunta de indicaciones al recoger se hace una sola vez; en comida, la de
+            // indicaciones para el repartidor (spec tenant/048, RN-21 bis).
+            if ($paso === 'indicaciones_recogida' || $paso === 'comida_indicaciones') {
                 $solicitud->indicaciones_preguntadas = true;
             }
 
@@ -796,8 +836,8 @@ class ConversacionWhatsappService
                 array_shift($partes);
             }
 
-            // RN-153: "¿tú lo entregas?" lleva sus dos botones.
-            return new RespuestaBot(implode(' ', $partes), $paso === 'quien_entrega' ? $this->botonesQuienEntrega() : []);
+            // RN-153: "¿tú lo entregas?" lleva sus dos botones; las preguntas de la comida, los suyos.
+            return new RespuestaBot(implode(' ', $partes), $paso === 'quien_entrega' ? $this->botonesQuienEntrega() : $this->botonesDeComida($solicitud, $paso));
         }
 
         if ($solicitud->importe_envio === null && ! $this->cotizar($solicitud)) {
@@ -830,10 +870,40 @@ class ConversacionWhatsappService
             $resumen = $duda."\n\n".$resumen;
         }
 
-        return new RespuestaBot(
-            mb_substr($resumen, 0, 1024),
-            [self::BOTON_CONFIRMAR => 'Confirmar', self::BOTON_CORREGIR => 'Corregir', self::BOTON_CANCELAR => 'Cancelar'],
-        );
+        return new RespuestaBot(mb_substr($resumen, 0, 1024), $this->botonesDelResumen($solicitud));
+    }
+
+    /**
+     * RN-42; en comida, con los títulos de la spec tenant/048 (RN-33) y los mismos ids.
+     *
+     * @return array<string, string>
+     */
+    private function botonesDelResumen(WhatsappSolicitud $solicitud): array
+    {
+        return $solicitud->esComida()
+            ? [self::BOTON_CONFIRMAR => 'Confirmar envío', self::BOTON_CORREGIR => 'Modificar datos', self::BOTON_CANCELAR => 'Cancelar']
+            : [self::BOTON_CONFIRMAR => 'Confirmar', self::BOTON_CORREGIR => 'Corregir', self::BOTON_CANCELAR => 'Cancelar'];
+    }
+
+    /**
+     * spec tenant/048 §6: los botones de cada pregunta de la comida.
+     *
+     * @return array<string, string>
+     */
+    private function botonesDeComida(WhatsappSolicitud $solicitud, string $paso): array
+    {
+        if (! $solicitud->esComida()) {
+            return [];
+        }
+
+        return match ($paso) {
+            'recogida_ofrecida' => [self::BOTON_GUARDADA_SI => 'Sí, ahí', self::BOTON_GUARDADA_NO => 'Otra dirección'],
+            'comida_pagada' => [self::BOTON_COMIDA_PAGADA => 'Ya está pagado', self::BOTON_COMIDA_COBRAR => 'Cobrar al cliente'],
+            'quien_paga' => [self::BOTON_PAGA_RESTAURANTE => 'El restaurante', self::BOTON_PAGA_CLIENTE => 'El cliente'],
+            'comida_preparacion' => [self::BOTON_LISTO_YA => 'Ya está listo', self::BOTON_LISTO_15 => 'En 15 minutos', self::BOTON_LISTO_OTRO => 'Otro tiempo'],
+            'comida_indicaciones' => [self::BOTON_INDICACIONES_SI => 'Agregar indicaciones', self::BOTON_INDICACIONES_NO => 'Sin indicaciones'],
+            default => [],
+        };
     }
 
     /**
@@ -848,9 +918,12 @@ class ConversacionWhatsappService
             return $avisos;
         }
 
-        $orden = $solicitud->recibe()
-            ? ['hora', 'contacto_recogida_telefono', 'recogida', 'cliente_telefono', 'entrega', 'destinatario_telefono']
-            : ['hora', 'entrega', 'destinatario_telefono', 'contacto_recogida_telefono', 'cliente_telefono', 'recogida'];
+        $orden = match (true) {
+            $solicitud->recibe() => ['hora', 'contacto_recogida_telefono', 'recogida', 'cliente_telefono', 'entrega', 'destinatario_telefono'],
+            // spec tenant/048 §6: la comida pregunta primero dónde se recoge.
+            $solicitud->esComida() => ['recogida', 'entrega', 'destinatario_telefono', 'preparacion', 'cliente_telefono'],
+            default => ['hora', 'entrega', 'destinatario_telefono', 'contacto_recogida_telefono', 'cliente_telefono', 'recogida'],
+        };
 
         foreach ($orden as $dato) {
             if (isset($avisos[$dato])) {
@@ -973,6 +1046,11 @@ class ConversacionWhatsappService
      */
     private function siguientePaso(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): ?array
     {
+        // spec tenant/048 §6: la comida lleva su propio orden.
+        if ($solicitud->esComida()) {
+            return $this->pasosParaComida($solicitud, $conversacion, $cliente);
+        }
+
         // RN-66 y RN-67: una hora vaga o que no se puede se resuelve antes de seguir.
         if ($solicitud->pide_hora) {
             return ['hora', 'hora_exacta', []];
@@ -1140,9 +1218,131 @@ class ConversacionWhatsappService
         return null;
     }
 
+    /**
+     * spec tenant/048 §6: negocio, recogida, entrega, quien recibe, comida pagada o por cobrar,
+     * quién paga el envío, preparación e indicaciones. Lo que ya se sabe se salta.
+     *
+     * @return array{0: string, 1: string, 2: array<string, string>}|null
+     */
+    private function pasosParaComida(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): ?array
+    {
+        // RN-07: el restaurante que vuelve no repite su negocio.
+        if ($solicitud->nombre_negocio === null && trim((string) $cliente?->nombre_negocio) !== '') {
+            $solicitud->nombre_negocio = $cliente->nombre_negocio;
+        }
+
+        if ($solicitud->nombre_negocio === null) {
+            return ['comida_negocio', 'comida_negocio', []];
+        }
+
+        $negocio = (string) $solicitud->nombre_negocio;
+        // RN-42: lo que ve el repartidor, sin preguntarlo.
+        $solicitud->descripcion_paquete = mb_substr('🍕 Pedido de comida · '.$negocio, 0, ExtraccionPedido::MAX_DESCRIPCION);
+        $solicitud->contacto_recogida_nombre = mb_substr($negocio, 0, 255);
+
+        // RN-09: el teléfono del restaurante es el de su WhatsApp; solo se pregunta si no viene.
+        if ($cliente === null && $conversacion->telefono === null && $solicitud->cliente_telefono === null) {
+            return ['cliente_telefono', 'cliente_telefono', []];
+        }
+
+        if (! $solicitud->tieneRecogida()) {
+            return $this->ofrecerGuardadaDelNegocio($solicitud, $cliente, $negocio)
+                ?? ['recogida', 'comida_recogida', ['nombre' => $this->conNombre($cliente, $negocio), 'negocio' => $negocio]];
+        }
+
+        if (! $solicitud->tieneEntrega()) {
+            return ['entrega', 'comida_entrega', []];
+        }
+
+        // RN-11: si dio uno de los dos datos, se pregunta solo el otro.
+        if ($solicitud->destinatario_nombre === null) {
+            return ['destinatario_nombre', $solicitud->destinatario_telefono === null ? 'comida_destinatario' : 'comida_destinatario_nombre', []];
+        }
+
+        if ($solicitud->destinatario_telefono === null) {
+            return ['destinatario_telefono', 'comida_destinatario_telefono', ['nombre' => (string) $solicitud->destinatario_nombre]];
+        }
+
+        if ($solicitud->cobro_producto === null) {
+            return ['comida_pagada', 'comida_pagada', []];
+        }
+
+        $cobra = $solicitud->cobro_producto === ExtraccionPedido::SI;
+
+        if ($cobra && ($solicitud->importe_producto ?? 0) <= 0) {
+            return ['importe_producto', 'comida_importe', []];
+        }
+
+        // RN-30: sin ningún repartidor con la app nueva, el restaurante no puede pagar el envío si se cobra la comida.
+        if ($cobra && $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE && ! $this->ofertas->hayConductoresConAppDeComida()) {
+            $solicitud->quien_paga = null;
+
+            return ['quien_paga', 'comida_remitente_sin_app', []];
+        }
+
+        if ($solicitud->quien_paga === null) {
+            return ['quien_paga', 'comida_quien_paga', []];
+        }
+
+        if (! $solicitud->preparacionConocida()) {
+            return $solicitud->paso === 'comida_minutos'
+                ? ['comida_minutos', 'comida_minutos', []]
+                : ['comida_preparacion', 'comida_preparacion', []];
+        }
+
+        // RN-21 bis: si ya dio indicaciones, no se pregunta.
+        if (! $solicitud->indicaciones_preguntadas && ($solicitud->recogida_referencias ?? '') === '' && ($solicitud->entrega_referencias ?? '') === '') {
+            return ['comida_indicaciones', 'comida_indicaciones', []];
+        }
+
+        return null;
+    }
+
+    /**
+     * spec tenant/048, RN-08: la dirección guardada del negocio (o la más reciente del cliente),
+     * ofrecida una vez con "Sí, ahí" / "Otra dirección".
+     *
+     * @return array{0: string, 1: string, 2: array<string, string>}|null
+     */
+    private function ofrecerGuardadaDelNegocio(WhatsappSolicitud $solicitud, ?Cliente $cliente, string $negocio): ?array
+    {
+        if ($cliente === null || $solicitud->id_direccion_ofrecida !== null) {
+            return null;
+        }
+
+        $guardada = $cliente->direcciones()
+            ->whereNotNull('latitud')
+            ->whereNotNull('longitud')
+            ->where('alias', $negocio)
+            ->latest('updated_at')
+            ->latest('id_direccion')
+            ->first() ?? $this->direccionGuardada($cliente);
+
+        if ($guardada === null) {
+            return null;
+        }
+
+        $solicitud->id_direccion_ofrecida = $guardada->id_direccion;
+
+        return ['recogida_ofrecida', 'comida_recogida_ofrecida', ['negocio' => $negocio, 'direccion' => (string) $guardada->calle]];
+    }
+
+    /** spec tenant/048, RN-06: ", Ariana" para "¡Mucho gusto, Ariana!"; nada si solo se sabe el negocio. */
+    private function conNombre(?Cliente $cliente, string $negocio): string
+    {
+        $nombre = $this->primerNombre($cliente);
+
+        return $nombre === null || mb_stripos($negocio, $nombre) !== false ? '' : ", {$nombre}";
+    }
+
     /** RN-154: los pasos que preguntan por el propio cliente, no por la otra persona. */
     private function esPasoDelCliente(WhatsappSolicitud $solicitud, string $paso): bool
     {
+        // spec tenant/048: en la comida no hay "otra persona" antes que el restaurante.
+        if ($solicitud->esComida()) {
+            return false;
+        }
+
         $delCliente = $solicitud->recibe()
             ? ['cliente_telefono', 'cliente_nombre', 'entrega', 'entrega_ofrecida']
             : ['quien_entrega', 'contacto_recogida_nombre', 'contacto_recogida_telefono', 'cliente_telefono', 'cliente_nombre', 'recogida', 'recogida_ofrecida'];
@@ -1196,11 +1396,17 @@ class ConversacionWhatsappService
         // spec 031 v1.9, RN-103 y RN-104: el sentido se anota una vez, cuando el mensaje lo deja claro.
         if ($solicitud->sentido === null && $e->sentido !== ExtraccionPedido::NO_DICHO
             && ($e->intencion === ExtraccionPedido::INTENCION_PEDIDO || $e->traeDatos())) {
-            $solicitud->sentido = $e->sentido === ExtraccionPedido::SENTIDO_RECIBIR ? WhatsappSolicitud::RECIBIR : WhatsappSolicitud::ENVIAR;
+            // spec tenant/048, RN-03: con el envío de comida apagado, un restaurante sigue como Enviar.
+            $solicitud->sentido = match (true) {
+                $e->sentido === ExtraccionPedido::SENTIDO_RECIBIR => WhatsappSolicitud::RECIBIR,
+                $e->sentido === ExtraccionPedido::SENTIDO_COMIDA && ConfiguracionTenant::envioComidaWhatsapp() => WhatsappSolicitud::COMIDA,
+                default => WhatsappSolicitud::ENVIAR,
+            };
             $cambio = true;
         }
 
-        if ($e->descripcionPaquete !== '') {
+        // spec tenant/048, RN-42: en la comida, qué se envía lo pone el servidor.
+        if ($e->descripcionPaquete !== '' && ! $solicitud->esComida()) {
             $solicitud->descripcion_paquete = $e->descripcionPaquete;
             $cambio = true;
         }
@@ -1215,8 +1421,9 @@ class ConversacionWhatsappService
             $cambio = true;
         }
 
-        // Al preguntar su nombre, el cliente no está diciendo quién entrega.
-        if ($remitenteNombre !== '' && $solicitud->paso !== 'cliente_nombre') {
+        // Al preguntar su nombre, el cliente no está diciendo quién entrega. En la comida, quien
+        // entrega es el restaurante (spec tenant/048).
+        if ($remitenteNombre !== '' && $solicitud->paso !== 'cliente_nombre' && ! $solicitud->esComida()) {
             $solicitud->contacto_recogida_nombre = mb_substr($remitenteNombre, 0, 255);
             $cambio = true;
 
@@ -1226,7 +1433,7 @@ class ConversacionWhatsappService
             }
         }
 
-        if (! $solicitud->recibe() && $e->entregaElCliente !== ExtraccionPedido::NO_DICHO && $remitenteNombre === '') {
+        if (! $solicitud->recibe() && ! $solicitud->esComida() && $e->entregaElCliente !== ExtraccionPedido::NO_DICHO && $remitenteNombre === '') {
             $cambio = $this->anotarQuienEntrega($solicitud, $e->entregaElCliente === ExtraccionPedido::SI) || $cambio;
         }
 
@@ -1313,7 +1520,10 @@ class ConversacionWhatsappService
             $cambio = true;
         }
 
-        $cambio = $this->aplicarCuando($solicitud, $e, $avisos) || $cambio;
+        // spec tenant/048 §12: en la comida no hay programados; cuenta la preparación.
+        $cambio = $solicitud->esComida()
+            ? $this->aplicarComida($solicitud, $e, $textoOriginal, $conversacion, $cliente, $avisos) || $cambio
+            : $this->aplicarCuando($solicitud, $e, $avisos) || $cambio;
 
         if ($e->nombreCliente !== '' && $cliente === null && $solicitud->paso === 'cliente_nombre') {
             $this->registrarCliente($conversacion, $e->nombreCliente, $solicitud->cliente_telefono);
@@ -1321,6 +1531,170 @@ class ConversacionWhatsappService
         }
 
         return $cambio;
+    }
+
+    /**
+     * spec tenant/048 §6: el negocio, si la comida está pagada, su importe, la preparación y las
+     * indicaciones. Devuelve si cambió algo.
+     *
+     * @param  array<string, string>  $avisos  dato => aviso
+     */
+    private function aplicarComida(WhatsappSolicitud $solicitud, ExtraccionPedido $e, string $textoOriginal, WhatsappConversacion $conversacion, ?Cliente $cliente, array &$avisos): bool
+    {
+        $cambio = false;
+        $texto = trim($textoOriginal);
+
+        // RN-06: si la IA no separó el negocio, a "¿cómo se llama tu negocio?" la respuesta corta es el negocio.
+        $negocio = $e->nombreNegocio;
+
+        if ($negocio === '' && $solicitud->paso === 'comida_negocio') {
+            $negocio = $e->remitenteNombre !== '' ? $e->remitenteNombre
+                : (! $e->traeDatos() && $texto !== '' && mb_strlen($texto) <= 60 ? $texto : '');
+        }
+
+        if ($negocio !== '') {
+            $solicitud->nombre_negocio = mb_substr($negocio, 0, 120);
+            $cambio = true;
+
+            // RN-06: el cliente nuevo se registra con su nombre o, si no lo dio, con el del negocio.
+            if ($cliente === null && ($conversacion->telefono !== null || $solicitud->cliente_telefono !== null)) {
+                $this->registrarCliente($conversacion, $e->nombreCliente !== '' ? $e->nombreCliente : $negocio, $solicitud->cliente_telefono);
+            }
+        }
+
+        // RN-12: "ya está pagado" deja la comida sin cobro; "cóbrale" pide el importe.
+        if ($e->comidaPagada === ExtraccionPedido::SI) {
+            $solicitud->cobro_producto = ExtraccionPedido::NO;
+            $solicitud->importe_producto = null;
+            $cambio = true;
+        } elseif ($e->comidaPagada === ExtraccionPedido::NO && $e->importeProducto <= 0) {
+            $solicitud->cobro_producto = ExtraccionPedido::SI;
+            $cambio = true;
+        }
+
+        // RN-13: "$250.00" o "250 pesos" a la pregunta del importe, aunque la IA no lo haya leído.
+        if ($solicitud->paso === 'importe_producto' && $e->importeProducto <= 0
+            && preg_match('/^\D{0,3}(\d{1,6}(?:[.,]\d{1,2})?)\s*(pesos|mxn)?\s*$/iu', $texto, $partes) === 1) {
+            $importe = round((float) str_replace(',', '.', $partes[1]), 2);
+
+            if ($importe > 0) {
+                $solicitud->cobro_producto = ExtraccionPedido::SI;
+                $solicitud->importe_producto = $importe;
+                $cambio = true;
+            }
+        }
+
+        // RN-16: un número solo a la pregunta de la preparación son minutos.
+        $minutos = $e->minutosPreparacion;
+
+        if ($minutos === null && $e->horaLista === '' && in_array($solicitud->paso, ['comida_preparacion', 'comida_minutos'], true)
+            && preg_match('/^\s*(\d{1,3})\s*(m|min|mins|minutos)?\.?\s*$/iu', $texto, $partes) === 1) {
+            $minutos = (int) $partes[1];
+        }
+
+        if ($minutos !== null || $e->horaLista !== '') {
+            $cambio = $this->aplicarPreparacion($solicitud, $minutos, $e->horaLista, $avisos) || $cambio;
+        }
+
+        // RN-21: si la IA no separó las indicaciones, la respuesta entera va a la entrega.
+        if (in_array($solicitud->paso, ['comida_indicaciones', 'comida_indicaciones_texto'], true)
+            && $e->recogidaIndicaciones === '' && $e->entregaIndicaciones === '' && ! $e->traeDatos()
+            && $texto !== '' && ! $this->esNegativa($texto)) {
+            $cambio = $this->anotarIndicaciones($solicitud, 'entrega', '', $texto) || $cambio;
+        }
+
+        return $cambio;
+    }
+
+    /**
+     * spec tenant/048, RN-16 a RN-20: cuándo estará lista la comida y, con eso, si se publica al
+     * confirmar o se agenda. Una hora exacta puede pasar de 3 horas (RN-18); unos minutos no.
+     *
+     * @param  array<string, string>  $avisos  dato => aviso
+     */
+    private function aplicarPreparacion(WhatsappSolicitud $solicitud, ?int $minutos, string $hora, array &$avisos): bool
+    {
+        $lista = null;
+
+        if ($hora !== '') {
+            $lista = HoraOperacion::momento(HoraOperacion::hoy(), $hora)->setTimezone(config('app.timezone'));
+
+            if ($lista->lte(now())) {
+                $avisos['preparacion'] = $this->frases->decir('comida_hora_pasada', [], $this->recientesDelBot);
+
+                return false;
+            }
+
+            $minutos = (int) ceil(($lista->getTimestamp() - now()->getTimestamp()) / 60);
+        } elseif ($minutos !== null && $minutos > ExtraccionPedido::MAX_MINUTOS_PREPARACION) {
+            $avisos['preparacion'] = $this->frases->decir('comida_mas_de_tres_horas', [], $this->recientesDelBot);
+
+            return false;
+        }
+
+        $solicitud->minutos_preparacion = $minutos;
+        $solicitud->lista_en = $lista ?? now()->addMinutes((int) $minutos);
+
+        if (! $this->agendarComida($solicitud, $avisos)) {
+            return false;
+        }
+
+        // spec tenant/045, RN-13: otra hora puede caer en otro horario y llevar otro precio.
+        if ($solicitud->importe_envio !== null
+            && $this->tarifas->esNocturno($this->momentoDe($solicitud)) !== (bool) $solicitud->tarifa_nocturna) {
+            $this->olvidarPrecio($solicitud);
+        }
+
+        return true;
+    }
+
+    /**
+     * spec tenant/048, RN-20: la hora lista se lleva al cuarto de hora anterior. Si así queda a menos
+     * de 15 minutos, el pedido es "lo antes posible"; si no, se agenda a esa hora y lo publica
+     * `pedidos:publicar-agendados` 15 minutos antes. Una hora fuera del horario se pregunta otra vez
+     * (RN-19).
+     *
+     * @param  array<string, string>  $avisos  dato => aviso
+     */
+    private function agendarComida(WhatsappSolicitud $solicitud, array &$avisos): bool
+    {
+        $solicitud->fecha_servicio = null;
+        $solicitud->hora_desde = null;
+
+        $redondeada = $this->horaListaRedondeada($solicitud);
+
+        if ($redondeada === null || $redondeada->lt(now()->addMinutes(Programacion::ANTICIPACION_MINUTOS))) {
+            return true;
+        }
+
+        $problema = Programacion::problema($redondeada->toDateString(), $redondeada->format('H:i'));
+
+        if ($problema !== null) {
+            $avisos['preparacion'] = $problema === Programacion::FUERA_DE_HORARIO
+                ? $this->frases->decir('comida_fuera_de_horario', ['horario' => HorarioAtencion::deLaFlotilla()->texto()], $this->recientesDelBot)
+                : $this->frases->decir('comida_minutos', [], $this->recientesDelBot);
+            $solicitud->minutos_preparacion = null;
+            $solicitud->lista_en = null;
+
+            return false;
+        }
+
+        $solicitud->fecha_servicio = $redondeada->toDateString();
+        $solicitud->hora_desde = $redondeada->format('H:i');
+
+        return true;
+    }
+
+    /** spec tenant/048, RN-20: 13:47 → 13:45, en la hora de la flotilla. */
+    private function horaListaRedondeada(WhatsappSolicitud $solicitud): ?Carbon
+    {
+        if ($solicitud->lista_en === null) {
+            return null;
+        }
+
+        $local = Carbon::instance($solicitud->lista_en)->setTimezone(HoraOperacion::zona())->setSecond(0);
+
+        return $local->subMinutes($local->minute % Programacion::PASO_MINUTOS);
     }
 
     /**
@@ -1623,8 +1997,9 @@ class ConversacionWhatsappService
             return $solicitud->opciones['punto'] === 'recogida' ? 'recogida' : 'entrega';
         }
 
-        // Al recibir, lo primero que se ubica es dónde se recoge; al enviar, a dónde se lleva.
-        if ($solicitud->recibe()) {
+        // Al recibir y en la comida (spec tenant/048 §6), lo primero que se ubica es dónde se recoge;
+        // al enviar, a dónde se lleva.
+        if ($solicitud->recibe() || $solicitud->esComida()) {
             return ! $solicitud->tieneRecogida() ? 'recogida' : 'entrega';
         }
 
@@ -1735,6 +2110,10 @@ class ConversacionWhatsappService
      */
     private function resumen(WhatsappSolicitud $solicitud, bool $conAvisos, ?Promocion $promocion = null, ?string $telefono = null): string
     {
+        if ($solicitud->esComida()) {
+            return $this->resumenDeComida($solicitud, $conAvisos, $promocion, $telefono);
+        }
+
         $recibe = $solicitud->recibe();
         $quienEntrega = $solicitud->contacto_recogida_nombre ?: 'quien te lo entrega';
         // RN-06 (versión 1.9): "remitente" es quien entrega en la recogida; "destinatario", quien recibe.
@@ -1814,23 +2193,149 @@ class ConversacionWhatsappService
         return implode("\n", $lineas);
     }
 
+    /**
+     * spec tenant/048, RN-31 y RN-32: el resumen de la comida, con lo que se cobra al cliente y lo
+     * que pasa con el dinero en cada combinación (§7). `$conPregunta` en falso: para la confirmación
+     * (RN-38), sin la pregunta ni el aviso del permiso.
+     */
+    private function resumenDeComida(WhatsappSolicitud $solicitud, bool $conAvisos, ?Promocion $promocion, ?string $telefono, bool $conPregunta = true): string
+    {
+        $negocio = (string) $solicitud->nombre_negocio;
+        $recibe = (string) $solicitud->destinatario_nombre;
+        $restaurantePaga = $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE;
+        $cobra = $solicitud->cobro_producto === ExtraccionPedido::SI;
+        $comida = $cobra ? (float) $solicitud->importe_producto : 0.0;
+        $normal = (float) $solicitud->importe_envio;
+        // spec tenant/044, RN-23: con envío gratis, nadie paga el envío; el regreso va sobre la tarifa normal.
+        $envio = $promocion !== null ? 0.0 : $normal;
+        $regreso = round($normal * PedidoEstadoService::PORCENTAJE_TARIFA_REGRESO / 100, 2);
+        $quienPaga = $restaurantePaga ? $negocio : $recibe;
+        $lineaEnvio = "🛵 Envío: {$this->pesos($normal)} ({$solicitud->km} km), lo paga {$quienPaga}";
+
+        if ($promocion !== null) {
+            $quedan = max(0, $this->promociones->restantesDe($promocion, (string) $telefono) - 1);
+            $lineaEnvio = "🛵 Envío: ~{$this->pesos($normal)}~ {$this->pesos(0)} ({$solicitud->km} km), gratis con {$promocion->codigo} 🎁 (te quedan {$quedan})";
+        }
+
+        // RN-28: lo que paga el cliente al recibir.
+        $total = $comida + ($restaurantePaga ? 0.0 : $envio);
+
+        $lineas = [
+            $this->frases->decir('comida_resumen'),
+            '',
+            (string) $solicitud->descripcion_paquete,
+            '⏱️ '.$this->preparacionEnPalabras($solicitud),
+            "📦 Recoger en: {$solicitud->recogida_direccion}",
+            ...(($solicitud->recogida_referencias ?? '') !== '' ? ["📝 Al recoger: {$solicitud->recogida_referencias}"] : []),
+            "📍 Entregar en: {$solicitud->entrega_direccion}",
+            ...(($solicitud->entrega_referencias ?? '') !== '' ? ["📝 Al entregar: {$solicitud->entrega_referencias}"] : []),
+            "👤 Recibe: {$recibe}, {$solicitud->destinatario_telefono}",
+            $cobra ? "💵 Comida: por cobrar {$this->pesos($comida)}" : '💵 Comida: ya pagada',
+            $lineaEnvio,
+            ...($solicitud->tarifa_nocturna ? ['🌙 '.$this->frases->decir('incluye_tarifa_nocturna')] : []),
+            $total > 0 ? "💰 {$recibe} paga al recibir: {$this->pesos($total)}" : "💰 {$recibe} no paga nada al recibir",
+        ];
+
+        if ($cobra) {
+            $lineas[] = '';
+
+            if ($restaurantePaga) {
+                // RN-24 a RN-27: el envío del restaurante se descuenta de lo que el repartidor adelanta.
+                $lineas[] = $comida > $envio
+                    ? ($envio > 0
+                        ? "Al recoger, el repartidor te entrega {$this->pesos($comida - $envio)} ({$this->pesos($comida)} de la comida menos {$this->pesos($envio)} del envío)."
+                        : "Al recoger, el repartidor te entrega {$this->pesos($comida)} por la comida.")
+                    : "Al recoger, tú le pagas {$this->pesos($envio - $comida)} al repartidor (el envío menos la comida).";
+                $lineas[] = "Si {$recibe} no paga, te regresa la comida y tú le pagas {$this->pesos($comida + $regreso)}, con {$this->pesos($regreso)} por el regreso.";
+            } else {
+                // D9, D10 y RN-09 de la spec 031, como hoy.
+                $devuelve = $comida + $envio + $regreso;
+                $lineas[] = "Al recoger, el repartidor te adelanta {$this->pesos($comida)} por la comida. Si {$recibe} no paga, te regresa la comida y tú le devuelves {$this->pesos($devuelve)}: el adelanto, "
+                    .($envio > 0 ? 'el envío ' : '')."y {$this->pesos($regreso)} por el regreso.";
+            }
+        }
+
+        if ($conPregunta && $conAvisos) {
+            $lineas[] = '';
+            $lineas[] = $this->frases->decir('resumen_avisos');
+        }
+
+        if ($conPregunta) {
+            $lineas[] = '';
+            $lineas[] = $this->frases->decir('comida_resumen_pregunta');
+        }
+
+        return implode("\n", $lineas);
+    }
+
+    /**
+     * spec tenant/048, RN-31: "Listo ya", "Listo a las 13:47 · buscamos la moto a las 13:30" o, si
+     * se publica al confirmar, "Listo a las 13:22".
+     */
+    private function preparacionEnPalabras(WhatsappSolicitud $solicitud): string
+    {
+        if ($solicitud->lista_en === null || (int) $solicitud->minutos_preparacion === 0) {
+            return 'Listo ya';
+        }
+
+        $lista = 'Listo a las '.Carbon::instance($solicitud->lista_en)->setTimezone(HoraOperacion::zona())->format('H:i');
+        $busqueda = $this->horaDeBusqueda($solicitud);
+
+        return $busqueda === null ? $lista : "{$lista} · buscamos la moto a las {$busqueda}";
+    }
+
+    /** spec tenant/048, RN-20 y RN-38: a qué hora se publica un pedido de comida agendado. */
+    private function horaDeBusqueda(WhatsappSolicitud $solicitud): ?string
+    {
+        if (! $solicitud->programada()) {
+            return null;
+        }
+
+        return HoraOperacion::momento((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde)
+            ->subMinutes(PublicarPedidosAgendados::ANTICIPACION_MINUTOS)
+            ->format('H:i');
+    }
+
     private function atenderBoton(string $boton, ?WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
     {
         if ($boton === self::BOTON_CANCELAR) {
             return $this->cancelar($solicitud);
         }
 
-        // spec 031 v1.9, RN-102: Enviar algo / Recibir algo. Si la hoja ya venció, empieza otra.
-        if ($boton === self::BOTON_ENVIAR || $boton === self::BOTON_RECIBIR) {
+        // spec 031 v1.9, RN-102: Enviar algo / Recibir algo, y Enviar comida (spec tenant/048, RN-01).
+        // Si la hoja ya venció, empieza otra.
+        if (in_array($boton, [self::BOTON_ENVIAR, self::BOTON_RECIBIR, self::BOTON_COMIDA], true)) {
             $solicitud ??= new WhatsappSolicitud(['id_conversacion' => $conversacion->id_conversacion, 'estado' => WhatsappSolicitud::ABIERTA]);
 
             if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO) {
                 return $this->texto('pulsa_boton');
             }
 
-            $solicitud->sentido = $boton === self::BOTON_RECIBIR ? WhatsappSolicitud::RECIBIR : WhatsappSolicitud::ENVIAR;
+            $solicitud->sentido = match (true) {
+                $boton === self::BOTON_RECIBIR => WhatsappSolicitud::RECIBIR,
+                // RN-03: un botón viejo con el interruptor ya apagado sigue como Enviar.
+                $boton === self::BOTON_COMIDA && ConfiguracionTenant::envioComidaWhatsapp() => WhatsappSolicitud::COMIDA,
+                default => WhatsappSolicitud::ENVIAR,
+            };
 
             return $this->avanzar($solicitud, $conversacion, $cliente, '', false, []);
+        }
+
+        // spec tenant/048 §6: los botones de las preguntas de la comida.
+        if (in_array($boton, [
+            self::BOTON_COMIDA_PAGADA, self::BOTON_COMIDA_COBRAR, self::BOTON_PAGA_RESTAURANTE, self::BOTON_PAGA_CLIENTE,
+            self::BOTON_LISTO_YA, self::BOTON_LISTO_15, self::BOTON_LISTO_OTRO, self::BOTON_INDICACIONES_SI,
+            self::BOTON_INDICACIONES_NO, self::BOTON_GUARDADA_SI, self::BOTON_GUARDADA_NO,
+        ], true)) {
+            if ($solicitud === null) {
+                return $this->texto('sin_pendiente');
+            }
+
+            if ($solicitud->estado === WhatsappSolicitud::CONFIRMANDO) {
+                return $this->texto('pulsa_boton');
+            }
+
+            return $this->atenderBotonDeComida($boton, $solicitud, $conversacion, $cliente);
         }
 
         // spec 031 v1.11, RN-153: "Yo lo entrego" / "Otra persona".
@@ -1882,10 +2387,60 @@ class ConversacionWhatsappService
         if ($boton === self::BOTON_CORREGIR) {
             $solicitud->update(['estado' => WhatsappSolicitud::ABIERTA, 'paso' => 'correccion']);
 
-            return $this->texto('que_cambiamos');
+            // spec tenant/048, RN-34.
+            return $this->texto($solicitud->esComida() ? 'comida_que_cambiamos' : 'que_cambiamos');
         }
 
         return $this->confirmar($solicitud, $conversacion, $cliente);
+    }
+
+    /**
+     * spec tenant/048 §6: lo que anota cada botón de la comida antes de seguir con la siguiente
+     * pregunta. "Otro tiempo" y "Agregar indicaciones" piden el dato por escrito.
+     */
+    private function atenderBotonDeComida(string $boton, WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
+    {
+        $avisos = [];
+
+        switch ($boton) {
+            case self::BOTON_COMIDA_PAGADA:
+                $solicitud->cobro_producto = ExtraccionPedido::NO;
+                $solicitud->importe_producto = null;
+                break;
+            case self::BOTON_COMIDA_COBRAR:
+                $solicitud->cobro_producto = ExtraccionPedido::SI;
+                break;
+            case self::BOTON_PAGA_RESTAURANTE:
+                $solicitud->quien_paga = ExtraccionPedido::PAGA_REMITENTE;
+                break;
+            case self::BOTON_PAGA_CLIENTE:
+                $solicitud->quien_paga = ExtraccionPedido::PAGA_DESTINATARIO;
+                break;
+            case self::BOTON_LISTO_YA:
+            case self::BOTON_LISTO_15:
+                $this->aplicarPreparacion($solicitud, $boton === self::BOTON_LISTO_YA ? 0 : 15, '', $avisos);
+                break;
+            case self::BOTON_LISTO_OTRO:
+                $solicitud->paso = 'comida_minutos';
+                $solicitud->minutos_preparacion = null;
+                $solicitud->lista_en = null;
+                $solicitud->fecha_servicio = null;
+                $solicitud->hora_desde = null;
+
+                return $this->avanzar($solicitud, $conversacion, $cliente, '', false, []);
+            case self::BOTON_INDICACIONES_SI:
+                $solicitud->fill(['paso' => 'comida_indicaciones_texto', 'indicaciones_preguntadas' => true])->save();
+
+                return $this->texto('comida_indicaciones_texto');
+            case self::BOTON_INDICACIONES_NO:
+                $solicitud->indicaciones_preguntadas = true;
+                break;
+            case self::BOTON_GUARDADA_SI:
+                $this->usarDireccionOfrecida($solicitud, $cliente, 'recogida', $avisos);
+                break;
+        }
+
+        return $this->avanzar($solicitud, $conversacion, $cliente, '', $boton !== self::BOTON_GUARDADA_NO, $avisos);
     }
 
     /** RN-110. */
@@ -1913,8 +2468,14 @@ class ConversacionWhatsappService
      */
     private function confirmar(WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
     {
+        // spec tenant/048, RN-37: si la comida ya casi está lista, se publica de una vez en lugar de agendarla.
+        if ($solicitud->esComida() && $solicitud->programada() && $solicitud->estado === WhatsappSolicitud::CONFIRMANDO
+            && HoraOperacion::momento((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde)->lt(now()->addMinutes(Programacion::ANTICIPACION_MINUTOS))) {
+            $solicitud->fill(['fecha_servicio' => null, 'hora_desde' => null])->save();
+        }
+
         // RN-67: si el cliente tardó en confirmar, la hora ya puede no servir. No se crea nada.
-        $problema = $solicitud->programada() && $solicitud->estado === WhatsappSolicitud::CONFIRMANDO
+        $problema = $solicitud->programada() && ! $solicitud->esComida() && $solicitud->estado === WhatsappSolicitud::CONFIRMANDO
             ? $this->problemaConLaHora((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde)
             : null;
 
@@ -1945,7 +2506,7 @@ class ConversacionWhatsappService
 
             return new RespuestaBot(
                 mb_substr($this->resumen($solicitud, $cliente?->avisos_whatsapp !== false, $promocion, $telefono), 0, 900),
-                [self::BOTON_CONFIRMAR => 'Confirmar', self::BOTON_CORREGIR => 'Corregir', self::BOTON_CANCELAR => 'Cancelar'],
+                $this->botonesDelResumen($solicitud),
             );
         }
 
@@ -1958,6 +2519,12 @@ class ConversacionWhatsappService
             $folio = $solicitud->fresh()?->pedido?->numero_pedido;
 
             return $this->texto('ya_confirmado', ['folio' => $folio ?? 'tu pedido']);
+        }
+
+        // spec tenant/048, RN-06: un restaurante que todavía no quedó registrado, con el nombre del negocio.
+        if ($solicitud->esComida() && $cliente === null && ($conversacion->telefono !== null || $solicitud->cliente_telefono !== null)) {
+            $this->registrarCliente($conversacion, (string) $solicitud->nombre_negocio, $solicitud->cliente_telefono);
+            $cliente = $this->clienteDe($conversacion);
         }
 
         // spec tenant/044, RN-20: el envío gratis se aparta en la misma transacción que crea el pedido.
@@ -1982,7 +2549,7 @@ class ConversacionWhatsappService
 
             return new RespuestaBot(
                 mb_substr($this->resumen($solicitud->fresh(), $cliente?->avisos_whatsapp !== false, $promocion, $telefono), 0, 900),
-                [self::BOTON_CONFIRMAR => 'Confirmar', self::BOTON_CORREGIR => 'Corregir', self::BOTON_CANCELAR => 'Cancelar'],
+                $this->botonesDelResumen($solicitud),
             );
         } catch (\Throwable $e) {
             // Se devuelve a CONFIRMANDO para que el reintento del job lo intente otra vez.
@@ -1999,6 +2566,13 @@ class ConversacionWhatsappService
             $cliente->cambiarAvisosWhatsapp(true, 'Cliente por WhatsApp al confirmar su pedido');
         }
 
+        // spec tenant/048, RN-41: el negocio queda en el cliente para el siguiente pedido.
+        if ($solicitud->esComida()) {
+            $cliente?->forceFill(['nombre_negocio' => mb_substr((string) $solicitud->nombre_negocio, 0, 120)])->save();
+
+            return $this->confirmacionDeComida($solicitud, $pedido, $cliente, $idPromocion !== null ? Promocion::find($idPromocion) : null, $telefono);
+        }
+
         // RN-44 (versión 1.3): la respuesta dice para cuándo quedó.
         return $solicitud->programada()
             ? $this->texto('confirmado_programado', [
@@ -2006,6 +2580,29 @@ class ConversacionWhatsappService
                 'cuando' => HoraOperacion::enPalabras((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde),
             ])
             : $this->texto('confirmado', ['folio' => $pedido->numero_pedido]);
+    }
+
+    /**
+     * spec tenant/048, RN-38 y RN-39: la confirmación de la comida, seguida del resumen. Solo dice que
+     * ya se busca una moto si el pedido se publicó; si se agendó, dice a qué hora se busca.
+     */
+    private function confirmacionDeComida(WhatsappSolicitud $solicitud, Pedido $pedido, ?Cliente $cliente, ?Promocion $promocion, string $telefono): RespuestaBot
+    {
+        $variables = [
+            'nombre' => $this->conNombre($cliente, (string) $solicitud->nombre_negocio),
+            'folio' => (string) $pedido->numero_pedido,
+            'flotilla' => (string) (tenant()?->nombre_comercial ?? ''),
+        ];
+        $busqueda = $this->horaDeBusqueda($solicitud);
+        $confirmado = $busqueda !== null
+            ? $this->frases->decir('comida_confirmado_agendado', [...$variables, 'hora' => $busqueda])
+            : $this->frases->decir('comida_confirmado', $variables);
+
+        $resumen = $this->resumenDeComida($solicitud, false, $promocion, $telefono, conPregunta: false);
+        // El primer renglón del resumen ("Así quedaría tu envío:") ya no aplica.
+        $resumen = implode("\n", array_slice(explode("\n", $resumen), 2));
+
+        return new RespuestaBot(mb_substr($confirmado."\n\n".$resumen, 0, 1024));
     }
 
     /**
@@ -2023,7 +2620,7 @@ class ConversacionWhatsappService
             ?? $solicitud->cliente_telefono
             ?? $this->telefonoMexicano((string) $cliente?->telefono);
 
-        return [
+        $datos = [
             'id_cliente' => $cliente?->id_cliente,
             'origen' => 'WHATSAPP',
             'nombre_solicitante' => $recibe ? ($solicitud->destinatario_nombre ?? $cliente?->nombre) : $solicitud->destinatario_nombre,
@@ -2043,6 +2640,8 @@ class ConversacionWhatsappService
             'longitud_entrega' => $solicitud->entrega_lng,
             ...$this->agenda($solicitud),
             'modalidad_pago' => match (true) {
+                // spec tenant/048, D-03: el restaurante paga el envío y se cobra la comida.
+                $cobra && $solicitud->esComida() && $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE => Pedido::REMITENTE_PAGA_ENVIO_PRODUCTOS,
                 $cobra => 'RECEPTOR_PAGA_ENVIO_PRODUCTOS',
                 $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE => 'REMITENTE_PAGA_ENVIO',
                 default => 'RECEPTOR_PAGA_ENVIO',
@@ -2050,6 +2649,24 @@ class ConversacionWhatsappService
             'importe_envio' => $solicitud->importe_envio,
             'tarifa_nocturna' => (bool) $solicitud->tarifa_nocturna,
             'importe_cobro' => $cobra ? $solicitud->importe_producto : 0,
+        ];
+
+        if (! $solicitud->esComida()) {
+            return $datos;
+        }
+
+        // spec tenant/048, RN-42: quien entrega es el restaurante, con el teléfono de su WhatsApp, y la
+        // hora en que estará lista la comida va primero en las indicaciones de recogida (hora exacta).
+        $preparacion = $solicitud->lista_en === null || (int) $solicitud->minutos_preparacion === 0
+            ? '🍕 Ya está listo'
+            : '🍕 Listo a las '.Carbon::instance($solicitud->lista_en)->setTimezone(HoraOperacion::zona())->format('H:i');
+        $referencias = trim((string) $solicitud->recogida_referencias);
+
+        return [
+            ...$datos,
+            'contacto_recogida_nombre' => mb_substr((string) $solicitud->nombre_negocio, 0, 120),
+            'contacto_recogida_telefono' => $telefonoCliente,
+            'referencias_recogida' => mb_substr($referencias !== '' ? "{$preparacion}; {$referencias}" : $preparacion, 0, PedidoNota::MAX_TEXTO),
         ];
     }
 
@@ -2084,6 +2701,14 @@ class ConversacionWhatsappService
         }
 
         $solicitud->update(['estado' => WhatsappSolicitud::CANCELADA]);
+
+        // spec tenant/048, RN-40: en la comida, de vuelta al menú con los tres botones.
+        if ($solicitud->esComida()) {
+            return new RespuestaBot(
+                $this->frases->decir('cancelado').' '.$this->frases->decir('que_necesitas', [], $this->recientesDelBot),
+                $this->botonesSentido(),
+            );
+        }
 
         return $this->texto('cancelado');
     }
@@ -2194,14 +2819,21 @@ class ConversacionWhatsappService
             ->whereBetween('longitud', [$lng - 0.0002, $lng + 0.0002])
             ->first();
 
+        // spec tenant/048, RN-08 y RN-41: la dirección del restaurante se guarda con su negocio.
+        $alias = $solicitud->esComida() ? mb_substr((string) $solicitud->nombre_negocio, 0, 120) : 'WhatsApp';
+
         if ($existente !== null) {
+            if ($solicitud->esComida()) {
+                $existente->alias = $alias;
+            }
+
             $existente->touch();
 
             return;
         }
 
         $cliente->direcciones()->create([
-            'alias' => 'WhatsApp',
+            'alias' => $alias,
             'calle' => mb_substr((string) $solicitud->{"{$punto}_direccion"}, 0, 255),
             'latitud' => $lat,
             'longitud' => $lng,
@@ -2223,8 +2855,18 @@ class ConversacionWhatsappService
             'Sentido' => match ($solicitud->sentido) {
                 WhatsappSolicitud::RECIBIR => 'el cliente recibe (le traen algo)',
                 WhatsappSolicitud::ENVIAR => 'el cliente envía',
+                WhatsappSolicitud::COMIDA => 'un restaurante manda comida a su cliente',
                 default => null,
             },
+            // spec tenant/048 §12.
+            'Negocio' => $solicitud->nombre_negocio,
+            'Comida' => ! $solicitud->esComida() || $solicitud->cobro_producto === null ? null
+                : ($solicitud->cobro_producto === ExtraccionPedido::SI
+                    ? 'por cobrar'.(($solicitud->importe_producto ?? 0) > 0 ? ' $'.$solicitud->importe_producto : '')
+                    : 'ya pagada'),
+            'Preparación' => $solicitud->lista_en !== null
+                ? ((int) $solicitud->minutos_preparacion === 0 ? 'ya está lista' : 'lista en '.$solicitud->minutos_preparacion.' minutos')
+                : null,
             'Qué se envía' => $solicitud->descripcion_paquete,
             'Para cuándo' => $solicitud->programada()
                 ? $solicitud->fecha_servicio.' a las '.$solicitud->hora_desde

@@ -26,7 +26,7 @@ class WhatsappConversacionResource extends JsonResource
 
         return [
             'id_conversacion' => $this->id_conversacion,
-            'nombre' => $this->cliente?->nombre ?? $this->nombre_perfil ?? $this->telefono ?? 'Sin nombre',
+            'nombre' => $this->cliente?->nombreConNegocio() ?? $this->nombre_perfil ?? $this->telefono ?? 'Sin nombre',
             'telefono' => $this->telefono,
             'id_cliente' => $this->id_cliente,
             // spec tenant/047, D-42: la tiendita morada es para los números de un cliente registrado.

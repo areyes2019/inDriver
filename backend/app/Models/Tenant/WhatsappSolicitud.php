@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'quien_paga', 'cobro_producto', 'importe_producto', 'importe_envio', 'cotizado_en', 'tarifa_nocturna', 'km', 'cliente_telefono', 'id_pedido',
     'sentido', 'contacto_recogida_nombre', 'contacto_recogida_telefono', 'recogida_referencias', 'entrega_referencias',
     'indicaciones_preguntadas', 'opciones', 'quien_entrega', 'paso_al_cliente_dicho',
+    'nombre_negocio', 'minutos_preparacion', 'lista_en',
 ])]
 class WhatsappSolicitud extends Model
 {
@@ -37,6 +38,12 @@ class WhatsappSolicitud extends Model
 
     /** RN-104: el cliente quiere que le traigan algo; él es quien recibe. */
     public const RECIBIR = 'RECIBIR';
+
+    /**
+     * spec tenant/048, RN-03: un restaurante manda un pedido de comida a su cliente. El restaurante es
+     * quien entrega en la recogida.
+     */
+    public const COMIDA = 'COMIDA';
 
     /** spec tenant/031 v1.11, RN-153: al enviar, el cliente le da el paquete al repartidor. */
     public const ENTREGA_CLIENTE = 'CLIENTE';
@@ -70,6 +77,8 @@ class WhatsappSolicitud extends Model
             'indicaciones_preguntadas' => 'boolean',
             'paso_al_cliente_dicho' => 'boolean',
             'opciones' => 'array',
+            'minutos_preparacion' => 'integer',
+            'lista_en' => 'datetime',
         ];
     }
 
@@ -99,10 +108,22 @@ class WhatsappSolicitud extends Model
         return $this->sentido === self::RECIBIR;
     }
 
-    /** RN-153: al enviar, quien le da el paquete al repartidor es otra persona. */
+    /** spec tenant/048: la modalidad de comida. */
+    public function esComida(): bool
+    {
+        return $this->sentido === self::COMIDA;
+    }
+
+    /** spec tenant/048, RN-17: ya se sabe cuándo estará lista la comida. */
+    public function preparacionConocida(): bool
+    {
+        return $this->lista_en !== null;
+    }
+
+    /** RN-153: al enviar, quien le da el paquete al repartidor es otra persona. En comida es el restaurante. */
     public function entregaOtraPersona(): bool
     {
-        return ! $this->recibe() && $this->quien_entrega === self::ENTREGA_OTRA;
+        return ! $this->recibe() && ! $this->esComida() && $this->quien_entrega === self::ENTREGA_OTRA;
     }
 
     public function tieneRecogida(): bool

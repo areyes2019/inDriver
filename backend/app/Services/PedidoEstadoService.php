@@ -278,14 +278,15 @@ class PedidoEstadoService
 
     /**
      * El comprador no pagó (spec tenant/031): solo hay regreso si el repartidor adelantó un
-     * producto. La tarifa queda fija aquí, para que un cambio posterior del porcentaje no altere lo
-     * que ya se le dijo al repartidor (RN-07).
+     * producto, también cuando quien entrega paga el envío (spec tenant/048, RN-45). La tarifa queda
+     * fija aquí, para que un cambio posterior del porcentaje no altere lo que ya se le dijo al
+     * repartidor (RN-07).
      *
      * @throws ValidationException si el pedido no es contra entrega.
      */
     private function iniciarRegreso(Pedido $pedido): void
     {
-        if ($pedido->modalidad_pago !== 'RECEPTOR_PAGA_ENVIO_PRODUCTOS' || (float) $pedido->importe_cobro <= 0) {
+        if (! $pedido->cobraProducto() || (float) $pedido->importe_cobro <= 0) {
             throw ValidationException::withMessages([
                 'estado' => 'Solo un pedido contra entrega puede regresar al vendedor.',
             ]);

@@ -297,6 +297,41 @@ it('keeps importe_cobro when modalidad_pago is RECEPTOR_PAGA_ENVIO_PRODUCTOS', f
     expect((float) $response->json('importe_cobro'))->toBe(500.0);
 });
 
+it('does not let the Panel create REMITENTE_PAGA_ENVIO_PRODUCTOS but keeps it when editing such a pedido (spec 048, A-06)', function () {
+    $tenant = pedidoTenant();
+    $admin = pedidoUsuario($tenant);
+
+    $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos([
+            'modalidad_pago' => 'REMITENTE_PAGA_ENVIO_PRODUCTOS',
+            'importe_cobro' => 250,
+        ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('modalidad_pago');
+
+    $creado = $this->actingAs($admin, 'usuario')
+        ->postJson('/api/v1/t/cafe-luna/pedidos', pedidoDatosValidos([
+            'modalidad_pago' => 'RECEPTOR_PAGA_ENVIO_PRODUCTOS',
+            'importe_cobro' => 250,
+        ]))
+        ->assertCreated()
+        ->json();
+
+    tenancy()->initialize($tenant);
+    Pedido::whereKey($creado['id_pedido'])->update(['modalidad_pago' => 'REMITENTE_PAGA_ENVIO_PRODUCTOS']);
+    tenancy()->end();
+
+    $response = $this->actingAs($admin, 'usuario')
+        ->putJson("/api/v1/t/cafe-luna/pedidos/{$creado['id_pedido']}", pedidoDatosValidos([
+            'modalidad_pago' => 'REMITENTE_PAGA_ENVIO_PRODUCTOS',
+            'importe_cobro' => 300,
+        ]))
+        ->assertOk();
+
+    expect($response->json('modalidad_pago'))->toBe('REMITENTE_PAGA_ENVIO_PRODUCTOS')
+        ->and((float) $response->json('importe_cobro'))->toBe(300.0);
+});
+
 it('allows a Despachador to read clientes and configuracion, but not manage them', function () {
     $tenant = pedidoTenant();
     $despachador = pedidoUsuario($tenant, ['email' => 'd@cafeluna.com', 'rol' => 'Despachador']);

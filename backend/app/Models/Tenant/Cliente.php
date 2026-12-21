@@ -19,7 +19,7 @@ use Laravel\Sanctum\HasApiTokens;
  * escriben el acceso a la app y la conciliación de teléfonos, nunca un `update()` con datos de una
  * petición.
  */
-#[Fillable(['nombre', 'telefono', 'email', 'referencia', 'estado'])]
+#[Fillable(['nombre', 'nombre_negocio', 'telefono', 'email', 'referencia', 'estado'])]
 class Cliente extends Model implements AuthenticatableContract
 {
     use Authenticatable, HasApiTokens;
@@ -48,6 +48,22 @@ class Cliente extends Model implements AuthenticatableContract
             'email_verificado_en' => 'datetime',
             'telefono_verificado_en' => 'datetime',
         ];
+    }
+
+    /**
+     * spec tenant/048, D-02: "Ariana · Pizza Dely" cuando el cliente tiene negocio. Si el nombre ya es
+     * el del negocio (se registró solo con él, RN-06), no se repite.
+     */
+    public function nombreConNegocio(): string
+    {
+        $nombre = trim((string) $this->nombre);
+        $negocio = trim((string) $this->nombre_negocio);
+
+        if ($negocio === '' || mb_strtolower($negocio) === mb_strtolower($nombre)) {
+            return $nombre;
+        }
+
+        return $nombre === '' ? $negocio : "{$nombre} · {$negocio}";
     }
 
     /**

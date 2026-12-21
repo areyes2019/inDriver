@@ -127,12 +127,27 @@ const cobroAlVendedor = computed(() => {
   const viaje = props.viaje
   if (viaje === null || (viaje.estado !== 'EN_REGRESO' && viaje.estado !== 'DEVUELTO')) return null
 
-  // spec tenant/044, RN-23: con envío gratis, el vendedor no paga el envío en el regreso.
-  return (
-    Number(viaje.importe_cobro ?? 0) +
-    (viaje.promocion ? 0 : Number(viaje.importe_envio ?? 0)) +
-    Number(viaje.tarifa_regreso ?? 0)
-  )
+  // spec tenant/048, §7: con el envío descontado del adelanto, el restaurante solo paga la comida
+  // y el regreso. spec tenant/044, RN-23: con envío gratis, el vendedor no paga el envío.
+  const envio =
+    viaje.modalidad_pago === 'REMITENTE_PAGA_ENVIO_PRODUCTOS' || viaje.promocion
+      ? 0
+      : Number(viaje.importe_envio ?? 0)
+  return Number(viaje.importe_cobro ?? 0) + envio + Number(viaje.tarifa_regreso ?? 0)
+})
+
+/**
+ * spec tenant/048, §7 (combinación 3): el repartidor cobra la comida al entregar y al recoger le
+ * entrega al restaurante la comida menos el envío. Si la comida no alcanza, el restaurante le paga
+ * la diferencia (A-03). Con promoción no se descuenta nada (A-04).
+ */
+const comidaConEnvioDescontado = computed(() => {
+  const viaje = props.viaje
+  if (viaje === null || viaje.modalidad_pago !== 'REMITENTE_PAGA_ENVIO_PRODUCTOS') return null
+
+  const comida = Number(viaje.importe_cobro ?? 0)
+  const alRecoger = comida - (viaje.promocion ? 0 : Number(viaje.importe_envio ?? 0))
+  return { comida, alRecoger }
 })
 
 const cancelable = computed(() => (props.viaje ? sePuedeCancelar(props.viaje.estado) : false))
@@ -376,6 +391,32 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             <div class="mt-2 flex items-center justify-between">
               <span class="text-sm text-body">Envío a cobrar</span>
               <span class="text-sm font-semibold text-heading">{{ importeFormateado(0) }}</span>
+            </div>
+          </template>
+          <template v-if="comidaConEnvioDescontado">
+            <div class="mt-2 flex items-center justify-between">
+              <span class="text-sm text-body">Forma de pago</span>
+              <span class="text-sm font-semibold text-heading">
+                Remitente paga envío · cobrar producto
+              </span>
+            </div>
+            <div class="mt-2 flex items-center justify-between">
+              <span class="text-sm text-body">Cobrar al recibir</span>
+              <span class="text-sm font-semibold text-heading">
+                {{ importeFormateado(comidaConEnvioDescontado.comida) }}
+              </span>
+            </div>
+            <div class="mt-2 flex items-center justify-between">
+              <span class="text-sm text-body">
+                {{
+                  comidaConEnvioDescontado.alRecoger >= 0
+                    ? 'Entrega al recoger'
+                    : 'Recibe del restaurante al recoger'
+                }}
+              </span>
+              <span class="text-sm font-semibold text-heading">
+                {{ importeFormateado(Math.abs(comidaConEnvioDescontado.alRecoger)) }}
+              </span>
             </div>
           </template>
           <div v-if="cobroAlVendedor !== null" class="mt-2 flex items-center justify-between">

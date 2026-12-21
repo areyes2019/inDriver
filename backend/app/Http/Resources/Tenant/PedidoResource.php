@@ -45,7 +45,8 @@ class PedidoResource extends JsonResource
             'id_pedido' => $this->id_pedido,
             'numero_pedido' => $this->numero_pedido,
             'id_cliente' => $this->id_cliente,
-            'cliente_nombre' => $this->cliente?->nombre,
+            // spec tenant/048, D-02: con el negocio, si lo tiene.
+            'cliente_nombre' => $this->cliente?->nombreConNegocio(),
             'nombre_solicitante' => $this->nombre_solicitante,
             'telefono_solicitante' => $this->telefono_solicitante,
             // spec tenant/046, RN-04: quien contrató sin ser cliente registrado.

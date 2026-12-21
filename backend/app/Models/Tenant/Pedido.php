@@ -86,6 +86,21 @@ class Pedido extends Model
 
     public const AMBIENTE_TEST = 'test';
 
+    /** Formas de pago (spec tenant/031 §4). Quien recibe paga el envío. */
+    public const RECEPTOR_PAGA_ENVIO = 'RECEPTOR_PAGA_ENVIO';
+
+    /** Quien entrega paga el envío. */
+    public const REMITENTE_PAGA_ENVIO = 'REMITENTE_PAGA_ENVIO';
+
+    /** Contra entrega: quien recibe paga el envío y un producto que el repartidor adelanta. */
+    public const RECEPTOR_PAGA_ENVIO_PRODUCTOS = 'RECEPTOR_PAGA_ENVIO_PRODUCTOS';
+
+    /**
+     * spec tenant/048, D-03: quien entrega paga el envío y al que recibe se le cobra un producto. El
+     * repartidor adelanta el producto menos el envío al recoger y cobra el producto al entregar.
+     */
+    public const REMITENTE_PAGA_ENVIO_PRODUCTOS = 'REMITENTE_PAGA_ENVIO_PRODUCTOS';
+
     protected $table = 'pedidos';
 
     protected $primaryKey = 'id_pedido';
@@ -140,6 +155,18 @@ class Pedido extends Model
             'adicional_receptor' => 'decimal:2',
             'adicional_acuerdo' => 'decimal:2',
         ];
+    }
+
+    /** spec tenant/048 §7: el envío lo paga quien entrega en la recogida, haya producto o no. */
+    public function remitentePagaEnvio(): bool
+    {
+        return in_array($this->modalidad_pago, [self::REMITENTE_PAGA_ENVIO, self::REMITENTE_PAGA_ENVIO_PRODUCTOS], true);
+    }
+
+    /** Hay un producto que el repartidor adelanta y le cobra a quien recibe (spec 031 D9, spec 048 D-03). */
+    public function cobraProducto(): bool
+    {
+        return in_array($this->modalidad_pago, [self::RECEPTOR_PAGA_ENVIO_PRODUCTOS, self::REMITENTE_PAGA_ENVIO_PRODUCTOS], true);
     }
 
     public function cliente(): BelongsTo

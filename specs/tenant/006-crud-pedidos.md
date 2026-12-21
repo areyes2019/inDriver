@@ -1353,3 +1353,27 @@ El punto 6 de la ventana queda así:
    anticipación y una fuera del horario, aunque se manden a mano.
 8. Cambiar el día o la hora borra el cálculo y hay que volver a calcular.
 9. Editar un envío viejo con fecha lejana sigue funcionando.
+
+## Cambios por la spec 048 (envío de comida por WhatsApp, 2026-12-20)
+
+Implementado el 2026-12-20, sin desplegar. El detalle vive en la spec tenant/048.
+
+- **Forma de pago nueva** `REMITENTE_PAGA_ENVIO_PRODUCTOS` en `pedidos.modalidad_pago` (migración del
+  enum en los 4 tenants): quien entrega paga el envío y al que recibe se le cobra un producto. El
+  repartidor adelanta `importe_cobro − importe_envio` al recoger (o nada, si el producto vale lo
+  mismo o menos que el envío, y quien entrega paga la diferencia) y cobra `importe_cobro` al entregar.
+  Ejemplo: comida $250, envío $50 → entrega $200 al recoger y cobra $250.
+- **Regreso:** si el que recibe no paga, quien entrega le paga al repartidor lo adelantado, el envío y
+  la tarifa de regreso ($200 + $50 + $15 = $265 en el ejemplo). Con promoción de envío gratis no hay
+  descuento ni envío en el regreso (spec 048, RN-27).
+- En esta versión solo nace por WhatsApp. El Panel (ventana "Nuevo envío" y `UiModalidadPagoSelector`)
+  **no** la ofrece para crear; la muestra en la lista y el detalle como "Remitente paga envío ·
+  cobrar producto" y la conserva al editar (la validación de `PedidoController` la acepta en una
+  edición de un pedido que ya la tiene).
+- `importe_envio` sigue siendo la ganancia del viaje y la base de la comisión; `importe_cobro` nunca
+  se suma a ella.
+- **Programación:** un pedido de comida agendado usa las mismas reglas de "Horario: hoy o mañana, de
+  15 en 15", pero su hora sale de la hora en que estará lista la comida redondeada **hacia atrás**
+  (spec 048, RN-20).
+- `clientes.nombre_negocio` (nuevo, opcional): el Panel muestra al cliente como "Ariana · Pizza Dely"
+  cuando lo tiene.

@@ -151,3 +151,20 @@ Con la 1.7.2, al navegar con el mapa de fondo, el panel de abajo queda cerrado y
 - Al aceptar, el viaje activo de la app (respuesta del pedido del conductor) agrega `referencias_recogida`, `referencias_entrega`, `contacto_recogida_nombre`, `contacto_recogida_telefono` y `notas` (lista con texto y hora). La app los muestra en la tarjeta del viaje activo, con botón para llamar a quien entrega.
 - Una nota nueva (spec 031, RN-126) con el viaje asignado manda un push al repartidor ("Nota nueva de tu envío PED-…") y actualiza el viaje activo en tiempo real.
 - Requiere versión nueva de la app del repartidor en Google Play; las versiones anteriores ignoran los campos nuevos sin fallar.
+
+## Cambios por la spec 048 (envío de comida por WhatsApp, 2026-12-20)
+
+Implementado el 2026-12-20, sin desplegar. El detalle vive en la spec tenant/048.
+
+- Un envío con `modalidad_pago = REMITENTE_PAGA_ENVIO_PRODUCTOS` se ofrece solo a repartidores con
+  `version_app ≥ VERSION_MINIMA_COMIDA` (código de versión de la primera APK que lo soporta), con el
+  mismo filtro que ya usa la spec 046 en `OfertaPedidoService`. Las demás formas de pago se ofrecen a
+  todos, como hoy.
+- La oferta ya lleva `modalidad_pago`, `importe_envio` e `importe_cobro`; con la forma nueva la app
+  muestra "Envío $50 · Entregas $200 al recoger". En el viaje: recogida "Entrega $200 al restaurante
+  ($250 de comida menos $50 del envío)", entrega "Cobrar $250", regreso "El restaurante te paga $265".
+  La regla vive en `panda_expess/src/utils/dineroViaje.js`.
+- "Pago estimado" sigue mostrando `importe_envio`.
+- Un pedido de comida se reconoce por `descripcion_paquete` ("🍕 Pedido de comida · {negocio}"); la
+  hora en que estará lista va al inicio de `referencias_recogida`. No hay campos nuevos en la oferta.
+- Requiere versión nueva de la app del repartidor en Google Play.

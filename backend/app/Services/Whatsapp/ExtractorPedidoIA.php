@@ -79,6 +79,30 @@ class ExtractorPedidoIA
           no_dicho; no supongas que lo quiere ya.
         TXT;
 
+    /** spec tenant/048 §12: solo con el envío de comida encendido en la flotilla. */
+    private const SISTEMA_COMIDA = <<<'TXT'
+        - Si <sentido> es comida, quien escribe es un restaurante o negocio de alimentos que manda un
+          pedido a su cliente. El restaurante es quien entrega en la recogida (remitente) y
+          "destinatario" es su cliente. El nombre del negocio va en nombre_negocio y el de la persona
+          que escribe en nombre_cliente: en "Ariana de Pizza Dely", nombre_cliente es Ariana y
+          nombre_negocio es Pizza Dely. Si solo dice el negocio, deja nombre_cliente vacío.
+        - Con sentido comida, "ya está pagado", "ya pagó", "pagó por transferencia" es comida_pagada
+          = si; "cóbrale", "es contra entrega", "hay que cobrar" es comida_pagada = no. El importe de
+          la comida va en importe_producto, como número sin signo ni texto ("$250.00", "250 pesos" y
+          "doscientos cincuenta" son 250). No sumes el envío.
+        - Con sentido comida, "el restaurante", "nosotros", "yo" a la pregunta de quién paga el envío
+          es remitente; "el cliente", "él", "ella" es destinatario.
+        - Con sentido comida, el tiempo de preparación va en minutos_preparacion: "ya está listo" es
+          0, "en 15" es 15, "20 min" es 20, "media hora" es 30, "una hora" es 60, "hora y media" es
+          90. Si dice una hora exacta ("a las 3"), va en hora_lista calculada con <ahora> y
+          minutos_preparacion es -1. No confundas la preparación con la hora de un envío programado:
+          con sentido comida, cuando es no_dicho.
+        - Con sentido comida, las indicaciones para el repartidor van en recogida_indicaciones si son
+          para el restaurante ("pregunta por Luis en caja") y en entrega_indicaciones si son para el
+          cliente ("toca el timbre del 2"). Si no queda claro, van en entrega_indicaciones.
+        - Con sentido comida, no anotes qué se envía: lo pone el sistema.
+        TXT;
+
     public function __construct(
         private readonly Client $cliente,
         private readonly PreguntasFrecuentes $preguntas = new PreguntasFrecuentes,
@@ -89,10 +113,11 @@ class ExtractorPedidoIA
      * @param  string|null  $saludo  El saludo de la hora si toca saludar (RN-36), o `null` si no.
      * @param  string|null  $sentido  spec 031 v1.9, RN-104: "enviar" o "recibir" si ya se sabe.
      * @param  string|null  $envioActivo  RN-107: el folio del envío en curso, si hay.
+     * @param  bool  $conComida  spec tenant/048, RN-03: si la flotilla tiene encendido el envío de comida.
      *
      * @throws ExtraccionFallida
      */
-    public function extraer(array $hoja, ?string $ultimaPregunta, string $mensaje, ?string $saludo = null, ?string $sentido = null, ?string $envioActivo = null): ExtraccionPedido
+    public function extraer(array $hoja, ?string $ultimaPregunta, string $mensaje, ?string $saludo = null, ?string $sentido = null, ?string $envioActivo = null, bool $conComida = false): ExtraccionPedido
     {
         $lineasHoja = $hoja === []
             ? 'Todavía no hay datos.'
@@ -113,11 +138,12 @@ class ExtractorPedidoIA
                 model: (string) config('services.anthropic.modelo_whatsapp'),
                 maxTokens: 4000,
                 // La lista no cambia entre mensajes, así que va con las instrucciones (spec tenant/042, D-03).
-                system: self::SISTEMA."\n\n<preguntas_frecuentes>\n".$this->preguntas->paraIa()."\n</preguntas_frecuentes>",
+                system: self::SISTEMA.($conComida ? "\n".self::SISTEMA_COMIDA : '')
+                    ."\n\n<preguntas_frecuentes>\n".$this->preguntas->paraIa()."\n</preguntas_frecuentes>",
                 messages: [['role' => 'user', 'content' => $contenido]],
                 outputConfig: [
                     'effort' => 'low',
-                    'format' => ['type' => 'json_schema', 'schema' => ExtraccionPedido::esquema()],
+                    'format' => ['type' => 'json_schema', 'schema' => ExtraccionPedido::esquema($conComida)],
                 ],
             );
         } catch (APIException $e) {

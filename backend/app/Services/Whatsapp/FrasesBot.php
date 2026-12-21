@@ -230,6 +230,92 @@ class FrasesBot
             '¿Me pasas tu teléfono a 10 dígitos, para anotarte?',
         ],
 
+        // spec tenant/048 §6: envío de comida para restaurantes. La primera versión es la del dueño.
+        'comida_negocio' => [
+            '¡Perfecto! 🍔🛵 ¿Cuál es el nombre de tu restaurante o negocio?',
+            '¡Va! 🍔🛵 ¿Cómo se llama tu restaurante o negocio?',
+        ],
+        'comida_recogida' => [
+            '¡Mucho gusto{nombre}! 😊 ¿En qué dirección se encuentra {negocio}? Puedes escribirme la dirección o compartirme la ubicación. 📍',
+            '¡Mucho gusto{nombre}! 😊 ¿Dónde está {negocio}? Escríbeme la dirección o compárteme la ubicación. 📍',
+        ],
+        'comida_recogida_ofrecida' => [
+            '¿Lo recogemos en {negocio}, {direccion}?',
+            '¿Pasamos por el pedido a {negocio}, en {direccion}?',
+        ],
+        'comida_entrega' => [
+            '¿En qué dirección vamos a entregar el pedido? Puedes escribirme la dirección o compartir la ubicación de tu cliente.',
+            '¿A qué dirección llevamos el pedido? Escríbemela o comparte la ubicación de tu cliente.',
+        ],
+        'comida_destinatario' => [
+            '¿Cuál es el nombre y número de teléfono del cliente que recibirá el pedido?',
+            '¿Cómo se llama tu cliente y cuál es su teléfono?',
+        ],
+        'comida_destinatario_nombre' => [
+            '¿Cómo se llama el cliente que recibirá el pedido?',
+        ],
+        'comida_destinatario_telefono' => [
+            '¿Cuál es el teléfono de {nombre}, a 10 dígitos?',
+            '¿Me pasas el teléfono de {nombre}? A 10 dígitos, porfa.',
+        ],
+        'comida_pagada' => [
+            '¿El pedido ya está pagado o necesitamos cobrarle al cliente al momento de la entrega?',
+            '¿La comida ya está pagada o se la cobramos al cliente al entregar?',
+        ],
+        'comida_importe' => [
+            '¿Cuál es el importe total de la comida que debemos cobrarle al cliente, sin incluir el costo del envío? 💵',
+            '¿Cuánto le cobramos al cliente por la comida, sin contar el envío? 💵',
+        ],
+        'comida_quien_paga' => [
+            '¿Quién pagará el costo del envío? 🛵',
+            '¿El envío lo paga el restaurante o el cliente? 🛵',
+        ],
+        // RN-30: ningún repartidor de la flotilla tiene todavía la app que muestra esta combinación.
+        'comida_remitente_sin_app' => [
+            'Por ahora no puedo cobrar la comida cuando el restaurante paga el envío. ¿Lo paga el cliente junto con la comida? 🛵',
+        ],
+        'comida_preparacion' => [
+            '¿En cuánto tiempo estará listo el pedido para recogerlo? 🍕',
+            '¿Para cuándo estará listo el pedido? 🍕',
+        ],
+        'comida_minutos' => [
+            '¿En cuántos minutos estará listo tu pedido? ⏱️',
+        ],
+        'comida_hora_pasada' => [
+            'Esa hora ya pasó. ¿En cuántos minutos estará listo tu pedido? ⏱️',
+        ],
+        'comida_fuera_de_horario' => [
+            'A esa hora no estamos dando servicio; atendemos {horario}. ¿Para qué hora estará listo tu pedido?',
+        ],
+        'comida_mas_de_tres_horas' => [
+            'Para más de 3 horas, dime a qué hora quieres que lo recojamos. ⏱️',
+        ],
+        'comida_indicaciones' => [
+            '¿Tienes alguna indicación especial para el repartidor?',
+            '¿Algo que deba saber el repartidor?',
+        ],
+        'comida_indicaciones_texto' => [
+            '📝 Escribe las indicaciones que debe tener en cuenta el repartidor al recoger o entregar el pedido.',
+        ],
+        'comida_resumen' => [
+            'Así quedaría tu envío:',
+            'Te dejo el resumen de tu envío:',
+        ],
+        'comida_resumen_pregunta' => [
+            '¿Confirmamos tu envío?',
+        ],
+        'comida_que_cambiamos' => [
+            '¿Qué dato deseas modificar?',
+            'Claro, ¿qué dato cambiamos?',
+        ],
+        // RN-38 y RN-39: la confirmación promete el enlace, que llega con el aviso de repartidor asignado.
+        'comida_confirmado' => [
+            "✅ ¡Envío confirmado{nombre}! Tu folio es {folio}.\n\n🐼 Gracias por confiar en {flotilla}. Ya estamos buscando una moto 🛵. En cuanto un repartidor lo tome te mando el enlace para seguirlo en tiempo real.",
+        ],
+        'comida_confirmado_agendado' => [
+            "✅ ¡Envío confirmado{nombre}! Tu folio es {folio}.\n\n🐼 Gracias por confiar en {flotilla}. Buscamos la moto a las {hora}, unos minutos antes de que esté lista. En cuanto un repartidor lo tome te mando el enlace para seguirlo en tiempo real.",
+        ],
+
         // spec tenant/031, D26 y RN-66/RN-67: la hora de un programado.
         'hora_exacta' => [
             '¿A qué hora exacta lo quieres? Por ejemplo, hoy a las 11:00.',

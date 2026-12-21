@@ -27,6 +27,13 @@ class OfertaPedidoService
     public const MAX_INTENTOS = 3;
 
     /**
+     * spec tenant/048, RN-44: la primera versión de la app del repartidor (1.8.0) que muestra la forma
+     * de pago de la comida en la que el restaurante paga el envío. Las anteriores no la conocen y le
+     * dirían que adelante la comida completa.
+     */
+    public const VERSION_MINIMA_COMIDA = 15;
+
+    /**
      * Crea una oferta por cada conductor elegible, con su propia ventana de 45s, y programa el
      * job que la cierra si nadie responde (RN-01, RN-03).
      */
@@ -291,6 +298,17 @@ class OfertaPedidoService
      * spec tenant/031 v1.9, RN-139: si ahora mismo hay a quién ofrecerle un envío, con el mismo
      * criterio base que `conductoresElegibles()`: DISPONIBLE y sin pedido activo.
      */
+    /**
+     * spec tenant/048, RN-30: si en la flotilla hay algún repartidor activo con la app que conoce la
+     * forma de pago de la comida en la que el restaurante paga el envío.
+     */
+    public function hayConductoresConAppDeComida(): bool
+    {
+        return Conductor::where('estado', 'ACTIVO')
+            ->where('version_app', '>=', self::VERSION_MINIMA_COMIDA)
+            ->exists();
+    }
+
     public function hayConductoresDisponibles(): bool
     {
         return Conductor::where('disponibilidad', 'DISPONIBLE')
@@ -318,6 +336,11 @@ class OfertaPedidoService
 
         if ($tieneModificacion) {
             $base->where('version_app', '>=', ModificacionRutaService::VERSION_MINIMA_APP);
+        }
+
+        // spec tenant/048, RN-44: la comida por cobrar con el envío del restaurante, solo a la app nueva.
+        if ($pedido->modalidad_pago === Pedido::REMITENTE_PAGA_ENVIO_PRODUCTOS) {
+            $base->where('version_app', '>=', self::VERSION_MINIMA_COMIDA);
         }
 
         $idsDescartados = PedidoOferta::where('id_pedido', $pedido->id_pedido)

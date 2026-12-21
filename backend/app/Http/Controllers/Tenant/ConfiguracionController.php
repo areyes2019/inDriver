@@ -197,6 +197,7 @@ class ConfiguracionController extends Controller
             'app_clientes' => ConfiguracionTenant::obtener(ConfiguracionTenant::APP_CLIENTES, 'No'),
             'avisar_quien_recibe' => ConfiguracionTenant::obtener(ConfiguracionTenant::AVISAR_QUIEN_RECIBE, 'No'),
             'audios_whatsapp' => ConfiguracionTenant::obtener(ConfiguracionTenant::AUDIOS_WHATSAPP, 'No'),
+            'envio_comida_whatsapp' => ConfiguracionTenant::obtener(ConfiguracionTenant::ENVIO_COMIDA_WHATSAPP, 'No'),
             // spec tenant/044, D-07: solo se lee; lo cambia Moto Panda.
             'promociones' => ConfiguracionTenant::promocionesHabilitadas(),
             'app_logo_url' => MarcaFlotilla::logoUrl(),
@@ -248,6 +249,29 @@ class ConfiguracionController extends Controller
         ]);
 
         return response()->json(['audios_whatsapp' => $data['audios_whatsapp']]);
+    }
+
+    /**
+     * Interruptor del envío de comida por WhatsApp (spec tenant/048, D-07).
+     */
+    public function envioComidaWhatsapp(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'envio_comida_whatsapp' => ['required', Rule::in(['Si', 'No'])],
+        ]);
+
+        ConfiguracionTenant::establecer(ConfiguracionTenant::ENVIO_COMIDA_WHATSAPP, $data['envio_comida_whatsapp']);
+
+        Auditoria::create([
+            'id_usuario' => $request->user('usuario')->id_usuario,
+            'tabla_afectada' => 'configuraciones_tenant',
+            'accion' => 'EDICION',
+            'descripcion' => $data['envio_comida_whatsapp'] === 'Si'
+                ? 'Se prendió el envío de comida por WhatsApp'
+                : 'Se apagó el envío de comida por WhatsApp',
+        ]);
+
+        return response()->json(['envio_comida_whatsapp' => $data['envio_comida_whatsapp']]);
     }
 
     /**
