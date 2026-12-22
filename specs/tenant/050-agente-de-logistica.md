@@ -184,6 +184,11 @@ Revisión del 2026-12-21 sobre la rama `feature/smart-driver` (último commit 08
    de distintos clientes esperan uno tras otro.
 6. **No hay entorno de pruebas** (decisión del dueño). La validación en vivo se hace con flotillas de
    prueba e interruptores.
+7. **Una petición de cancelar después de confirmar se pierde entre las notas.** Con envío activo, el
+   bot clásico guarda "cancela mi envío" como nota del pedido (031 RN-108), igual que "es el portón
+   negro", y contesta que se lo pasa al repartidor. En la bandeja no queda marcada como petición de
+   cancelar, aunque solo el despachador puede cancelar (031 RN-70). El agente lo corrige con T-07; el
+   clásico queda igual salvo que el dueño pida arreglarlo aparte.
 
 ## 5. Decisiones
 
@@ -191,19 +196,19 @@ Revisión del 2026-12-21 sobre la rama `feature/smart-driver` (último commit 08
 
 | # | Decisión | Motivo |
 |---|---|---|
-| T-01 | El ciclo del agente corre **en Laravel**, en el job de la cola `whatsapp`, con la **API de Mensajes** y el SDK de PHP que ya está instalado. Sin paquetes nuevos | Las herramientas deben correr dentro de la base de la flotilla (tenancy). Así el control queda en el servidor y no se agrega una dependencia |
-| T-02 | **Ciclo manual** (`while stopReason === 'tool_use'`), no el *tool runner* beta | Hace falta revisar el permiso de cada llamada antes de ejecutarla, anotar la traza y cortar por tope. El manual es el patrón recomendado para eso y no depende de una beta |
-| T-03 | Herramientas con esquema **estricto** (`strict: true`, `additionalProperties: false`) y nombres en español | Las entradas siempre cumplen el esquema. Igual se validan en el servidor |
-| T-04 | Instrucciones y definiciones de herramientas fijas con **caché de prompt**. Todo lo variable (hora, hoja, historial) va en el mensaje, como hoy (`<ahora>` en `ExtractorPedidoIA`) | Costo y latencia. El prefijo fijo se lee de caché en cada vuelta |
-| T-05 | **El texto del cliente siempre es dato**, entre etiquetas, nunca instrucción (031 RN-23). Los resultados de herramientas que traen texto de terceros (Places, notas) también se tratan como dato | Inyección de instrucciones |
-| T-06 | **El dinero nunca sale del modelo.** Precio, distancia, cobros y promociones se muestran solo en textos que arma el servidor (resumen, cotización, tarifas). Si la respuesta del agente trae una cifra con `$` que no vino de una herramienta, se descarta y se usa el respaldo | 006, 035 RN-20 y 049 D-04 |
-| T-07 | **El agente no tiene herramienta para crear, cancelar ni cambiar envíos.** Crear sigue siendo el botón Confirmar → `ConfirmacionEnvioService` (lo de hoy). Cancelar un envío ya creado o cambiar la ruta pasa a una persona | Ver 4.3.3 |
-| T-08 | **Respaldo automático al bot clásico** del mismo mensaje ante error de la API, negativa (`refusal`), respuesta cortada, tope de vueltas o de tiempo, o una respuesta que no pasa los filtros. Se anota en la traza | Nunca silencio (031 RN-24) ni doble respuesta |
-| T-09 | La refactorización (Fase 1) **mueve código sin reescribirlo** y se entrega sola, con las 259 pruebas en verde, antes de cualquier cambio de IA | Es el riesgo más grande y no depende de ninguna decisión comercial |
-| T-10 | Tabla nueva `agente_ejecuciones` (traza). No se crean tablas de conversación, memoria ni clientes: se usan las de hoy | Sin duplicados |
-| T-11 | En la v1 el agente atiende hojas **REAL** de envío o recepción y los mensajes sin hoja. La comida (048), la prueba y la cotización comercial (049) y los pasos de registro siguen en el bot clásico | Reduce el alcance. Esos flujos dependen de botones y se aprobaron hace dos días |
-| T-12 | Candado por conversación (`Cache::lock`) en el job antes de pensar en un segundo worker | Dos mensajes seguidos del mismo cliente no deben procesarse a la vez |
-| T-13 | Las pruebas simulan el cliente de Anthropic con respuestas guionadas (`tool_use` → `end_turn`) y Google con `Http::fake`, como hoy | Pruebas sin costo y repetibles |
+| T-01 | El ciclo del agente corre **en Laravel**, en el job de la cola `whatsapp`, con la **API de Mensajes** y el SDK de PHP que ya está instalado. Sin paquetes nuevos | Las herramientas deben correr dentro de la base de la flotilla (tenancy). Así el control queda en el servidor y no se agrega una dependencia. **Aprobada por el dueño el 2026-12-21** (con C-13) |
+| T-02 | **Ciclo manual** (`while stopReason === 'tool_use'`), no el *tool runner* beta | Hace falta revisar el permiso de cada llamada antes de ejecutarla, anotar la traza y cortar por tope. El manual es el patrón recomendado para eso y no depende de una beta. **Aprobada por el dueño el 2026-12-21** |
+| T-03 | Herramientas con esquema **estricto** (`strict: true`, `additionalProperties: false`) y nombres en español | Las entradas siempre cumplen el esquema. Igual se validan en el servidor. **Aprobada por el dueño el 2026-12-21** |
+| T-04 | Instrucciones y definiciones de herramientas fijas con **caché de prompt**. Todo lo variable (hora, hoja, historial) va en el mensaje, como hoy (`<ahora>` en `ExtractorPedidoIA`) | Costo y latencia. El prefijo fijo se lee de caché en cada vuelta. **Aprobada por el dueño el 2026-12-21** |
+| T-05 | **El texto del cliente siempre es dato**, entre etiquetas, nunca instrucción (031 RN-23). Los resultados de herramientas que traen texto de terceros (Places, notas) también se tratan como dato | Inyección de instrucciones. **Aprobada por el dueño el 2026-12-21** |
+| T-06 | **El dinero nunca sale del modelo.** Precio, distancia, cobros y promociones se muestran solo en textos que arma el servidor (resumen, cotización, tarifas). Si la respuesta del agente trae una cifra con `$` que no vino de una herramienta, se descarta y se usa el respaldo | 006, 035 RN-20 y 049 D-04. **Aprobada por el dueño el 2026-12-21** |
+| T-07 | **El agente no tiene herramienta para crear, cancelar ni cambiar envíos.** Crear sigue siendo el botón Confirmar → `ConfirmacionEnvioService` (lo de hoy). Cancelar un envío ya creado o cambiar la ruta pasa a una persona. Si el cliente pide cancelar un envío ya creado, el agente usa `pasar_a_persona` con el motivo "Pide cancelar PED-…" (marca en la bandeja), lo anota en el envío y le dice al cliente que el despachador lo cancelará y que le llegará el aviso (031 RN-47); el despachador cancela desde el Panel (031 RN-70) | Ver 4.3.3 y 4.3.7. **Aprobada por el dueño el 2026-12-21**: el agente nunca cancela, ni siquiera sin repartidor asignado |
+| T-08 | **Respaldo automático al bot clásico** del mismo mensaje ante error de la API, negativa (`refusal`), respuesta cortada, tope de vueltas o de tiempo, o una respuesta que no pasa los filtros. Se anota en la traza | Nunca silencio (031 RN-24) ni doble respuesta. **Aprobada por el dueño el 2026-12-21** |
+| T-09 | La refactorización (Fase 1) **mueve código sin reescribirlo** y se entrega sola, con las 259 pruebas en verde, antes de cualquier cambio de IA | Es el riesgo más grande y no depende de ninguna decisión comercial. **Pendiente (2026-12-21)**: el dueño tiene un prompt propio para la Fase 1; se revisa contra esta decisión cuando lo entregue |
+| T-10 | Tabla nueva `agente_ejecuciones` (traza). No se crean tablas de conversación, memoria ni clientes: se usan las de hoy | Sin duplicados. **Aprobada por el dueño el 2026-12-21** (borrado a 90 días) |
+| T-11 | En la v1 el agente atiende hojas **REAL** de envío o recepción y los mensajes sin hoja. La comida (048), la prueba y la cotización comercial (049) y los pasos de registro siguen en el bot clásico | Reduce el alcance. Esos flujos dependen de botones y se aprobaron hace dos días. **Aprobada por el dueño el 2026-12-21**; pasar esos flujos al agente requiere autorización aparte |
+| T-12 | Candado por conversación (`Cache::lock`) en el job antes de pensar en un segundo worker | Dos mensajes seguidos del mismo cliente no deben procesarse a la vez. **Aprobada por el dueño el 2026-12-21**: el segundo worker solo si los tiempos reales de moto-panda lo piden (droplet de 2 GB) |
+| T-13 | Las pruebas simulan el cliente de Anthropic con respuestas guionadas (`tool_use` → `end_turn`) y Google con `Http::fake`, como hoy | Pruebas sin costo y repetibles. **Aprobada por el dueño el 2026-12-21** |
 
 ### 5.2 Decisiones comerciales que requieren autorización del dueño
 
@@ -288,7 +293,7 @@ Meta ──webhook──▶ ReceptorWebhook ──▶ whatsapp_mensajes ──�
 
 ### 7.2 Tope de gasto
 
-Si la flotilla pasó el tope del día (C-03) o la API está caída (3 fallas seguidas en 5 minutos), el
+Si la flotilla pasó el tope del día (C-03) o la API está caída (3 fallas seguidas en 5 minutos; pausa de 15 minutos y vuelve a intentar), el
 enrutador manda todo al clásico y lo anota una vez por día en la traza.
 
 ### 7.3 Se quedan en el clásico en la v1
