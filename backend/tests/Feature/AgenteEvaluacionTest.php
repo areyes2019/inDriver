@@ -1,8 +1,11 @@
 <?php
 
 use App\Models\Tenant\AgenteEjecucion;
+use App\Models\Tenant\AgenteObjetivo;
 use App\Models\Tenant\Cliente;
 use App\Models\Tenant\ConfiguracionTenant;
+use App\Models\Tenant\DireccionCliente;
+use App\Models\Tenant\Pedido;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
@@ -117,6 +120,32 @@ it('corre un caso con el agente sin dejar nada guardado y califica lo medible (E
         ->and(ConfiguracionTenant::agenteLogistica())->toBeFalse();
 });
 
+it('prepara lo que el cliente ya tenía (envíos, un envío a medias, direcciones) y lo deshace al terminar (§5.7)', function () {
+    $recibidos = claudeGuionado(claudeResponde('end_turn', [dice('Hola. ¿Seguimos con tus llaves?')]));
+    $punto = ['recogida' => 'Hidalgo 10, Centro', 'recogida_lat' => 20.52, 'recogida_lng' => -100.81, 'entrega' => 'Morelos 20, Alameda', 'entrega_lat' => 20.53, 'entrega_lng' => -100.82];
+
+    $resultado = app(EvaluadorAgente::class)->correr([
+        'id' => 'inv-22', 'mensajes' => ['Hola'],
+        'antes' => [
+            'envios' => [[...$punto, 'que_se_envia' => 'Documentos', 'dias' => 2]],
+            'pendiente' => ['descripcion_paquete' => 'Unas llaves', 'entrega_direccion' => 'Morelos 20, Alameda', 'entrega_lat' => 20.53, 'entrega_lng' => -100.82, 'horas' => 30],
+            'direcciones' => [['calle' => 'Hidalgo', 'numero' => '10', 'colonia' => 'Centro', 'latitud' => 20.52, 'longitud' => -100.81]],
+        ],
+        'esperado' => ['direcciones_guardadas' => 1, 'persona' => false],
+    ], EvaluadorAgente::AGENTE);
+    $contenido = (string) $recibidos[0][0]['content'];
+
+    expect($resultado['fallas'])->toBe([])
+        ->and($contenido)->toContain('Documentos')
+        ->and($contenido)->toContain('<pendiente_anterior>')
+        ->and($contenido)->toContain('Unas llaves')
+        ->and($contenido)->toContain('Hidalgo 10')
+        ->and(Pedido::count())->toBe(0)
+        ->and(AgenteObjetivo::count())->toBe(0)
+        ->and(WhatsappSolicitud::count())->toBe(0)
+        ->and(DireccionCliente::count())->toBe(0);
+});
+
 it('contesta la confirmación del caso mientras el agente siga preguntando, hasta dos veces', function () {
     claudeGuionado(
         claudeResponde('end_turn', [dice('¿La recogida es en López Mateos 809, El Vergel?')]),
@@ -151,7 +180,7 @@ it('sin --confirmar solo lista los casos inventados y no corre nada', function (
     tenancy()->end();
 
     $this->artisan('agente:evaluar', ['--casos' => 'inventados'])
-        ->expectsOutputToContain('20 casos, con el agente y con el bot de siempre.')
+        ->expectsOutputToContain('24 casos, con el agente y con el bot de siempre.')
         ->expectsOutputToContain('inv-06: Restaurante manda comida')
         ->expectsOutputToContain('Agrega --confirmar')
         ->assertSuccessful();

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Agente\Evaluacion;
 
 use App\Models\Tenant\AgenteEjecucion;
+use App\Models\Tenant\AgenteObjetivo;
 use App\Models\Tenant\Cliente;
 use App\Models\Tenant\ConfiguracionTenant;
+use App\Models\Tenant\Pedido;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
@@ -42,7 +44,7 @@ class EvaluadorAgente
     private const COMPARABLES_CON_CLASICO = ['hoja', 'sin_hoja', 'persona', 'resumen', 'comida'];
 
     /**
-     * @param  array{id: string, mensajes: list<string|array{boton: string}>, esperado: array<string, mixed>, cliente?: string, confirmacion?: string}  $caso
+     * @param  array{id: string, mensajes: list<string|array{boton: string}>, esperado: array<string, mixed>, cliente?: string, confirmacion?: string, antes?: array<string, mixed>}  $caso
      * @return array{modo: string, respuestas: list<string>, observado: array<string, mixed>, fallas: list<string>, costo_usd: float, segundos: float, error: ?string}
      */
     public function correr(array $caso, string $modo): array
@@ -56,8 +58,9 @@ class EvaluadorAgente
             ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_TELEFONOS_PRUEBA, self::TELEFONO_DE_PRUEBA);
 
             Cliente::where('telefono', self::TELEFONO_DE_PRUEBA)->delete();
-            Cliente::create(['nombre' => $caso['cliente'] ?? self::CLIENTE_DE_PRUEBA, 'telefono' => self::TELEFONO_DE_PRUEBA, 'estado' => 'Activo']);
+            $cliente = Cliente::create(['nombre' => $caso['cliente'] ?? self::CLIENTE_DE_PRUEBA, 'telefono' => self::TELEFONO_DE_PRUEBA, 'estado' => 'Activo']);
             $conversacion = WhatsappConversacion::create(['usuario_whatsapp' => 'EVAL.'.Str::random(12), 'telefono' => '521'.self::TELEFONO_DE_PRUEBA]);
+            $this->prepararAntes((array) ($caso['antes'] ?? []), $cliente, $conversacion);
 
             $respuestas = [];
             foreach ($caso['mensajes'] as $i => $mensaje) {
@@ -152,6 +155,46 @@ class EvaluadorAgente
     }
 
     /**
+     * E4 (§5.7): lo que el cliente ya tenía antes de escribir: envíos anteriores, un envío a medias y
+     * direcciones guardadas. Se crea dentro de la transacción del caso y se deshace con ella.
+     *
+     * @param  array{envios?: list<array<string, mixed>>, pendiente?: array<string, mixed>, direcciones?: list<array<string, mixed>>}  $antes
+     */
+    private function prepararAntes(array $antes, Cliente $cliente, WhatsappConversacion $conversacion): void
+    {
+        foreach ($antes['envios'] ?? [] as $i => $envio) {
+            $dias = (int) ($envio['dias'] ?? 1);
+            $pedido = Pedido::create([
+                'numero_pedido' => 'EVAL-'.Str::upper(Str::random(6)).$i, 'estado' => $envio['estado'] ?? 'ENTREGADO', 'origen' => 'WHATSAPP',
+                'id_cliente' => $cliente->id_cliente, 'nombre_solicitante' => $cliente->nombre, 'telefono_solicitante' => self::TELEFONO_DE_PRUEBA,
+                'descripcion_paquete' => $envio['que_se_envia'] ?? null,
+                'direccion_recogida' => $envio['recogida'], 'latitud_recogida' => $envio['recogida_lat'], 'longitud_recogida' => $envio['recogida_lng'],
+                'direccion_entrega' => $envio['entrega'], 'latitud_entrega' => $envio['entrega_lat'], 'longitud_entrega' => $envio['entrega_lng'],
+                'fecha_servicio' => now()->subDays($dias)->toDateString(), 'lo_antes_posible' => true,
+                'modalidad_pago' => $envio['modalidad_pago'] ?? Pedido::REMITENTE_PAGA_ENVIO, 'importe_envio' => 45, 'importe_cobro' => 0,
+            ]);
+            Pedido::whereKey($pedido->id_pedido)->update(['created_at' => now()->subDays($dias)]);
+        }
+
+        if (isset($antes['pendiente'])) {
+            $horas = (int) ($antes['pendiente']['horas'] ?? 30);
+            $hoja = WhatsappSolicitud::create([
+                ...array_diff_key($antes['pendiente'], ['horas' => true]),
+                'id_conversacion' => $conversacion->id_conversacion,
+                'estado' => WhatsappSolicitud::ABIERTA,
+                'sentido' => $antes['pendiente']['sentido'] ?? WhatsappSolicitud::ENVIAR,
+            ]);
+            WhatsappSolicitud::whereKey($hoja->id_solicitud)->update(['updated_at' => now()->subHours($horas)]);
+            AgenteObjetivo::create(['id_conversacion' => $conversacion->id_conversacion, 'id_cliente' => $cliente->id_cliente, 'id_solicitud' => $hoja->id_solicitud,
+                'tipo' => 'pedir_envio', 'descripcion' => 'Pedir un envío', 'prioridad' => 'normal', 'estado' => 'esperando_informacion']);
+        }
+
+        foreach ($antes['direcciones'] ?? [] as $direccion) {
+            $cliente->direcciones()->create(['alias' => 'WhatsApp', ...$direccion]);
+        }
+    }
+
+    /**
      * @param  string|array{boton: string}  $mensaje
      */
     private function escribir(WhatsappConversacion $conversacion, string|array $mensaje, int $i): RespuestaBot
@@ -210,6 +253,7 @@ class EvaluadorAgente
             'resumen' => collect($respuestas)->contains(fn (RespuestaBot $r) => array_key_exists(ConversacionWhatsappService::BOTON_CONFIRMAR, $r->botones)),
             'persona' => $conversacion->fresh()->pide_persona_en !== null,
             'comida' => $hoja?->sentido === WhatsappSolicitud::COMIDA,
+            'direcciones_guardadas' => Cliente::where('telefono', self::TELEFONO_DE_PRUEBA)->first()?->direcciones()->count() ?? 0,
             'agente' => [
                 'respondio' => $trazas->where('resultado', AgenteEjecucion::RESPONDIO)->count(),
                 'respaldos' => $trazas->where('resultado', AgenteEjecucion::RESPALDO)->pluck('detalle')->values()->all(),

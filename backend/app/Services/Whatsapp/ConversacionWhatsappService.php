@@ -3240,7 +3240,8 @@ class ConversacionWhatsappService
             if ($solicitud->esComercial()) {
                 $this->ventas->cerrarHoja($solicitud, WhatsappSolicitud::DESCARTADA);
             } else {
-                $solicitud->update(['estado' => WhatsappSolicitud::DESCARTADA]);
+                // spec tenant/050 E4-03: sin tocar updated_at, que sigue diciendo su último movimiento.
+                WhatsappSolicitud::withoutTimestamps(fn () => $solicitud->update(['estado' => WhatsappSolicitud::DESCARTADA]));
             }
 
             return null;

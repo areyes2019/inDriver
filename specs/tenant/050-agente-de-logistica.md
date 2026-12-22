@@ -603,6 +603,35 @@ Decisiones cerradas el 2026-12-22. Lo que se construye en la etapa 04, sin tabla
 5. Herramienta `quitar_direccion_guardada`, solo tras el sí del cliente (E4-05).
 6. Pruebas de cada punto y casos nuevos en la evaluación (corrida con aviso previo, C-09).
 
+**Implementado el 2026-12-22** (sin desplegar; sin migraciones):
+
+- `VerEnvios`: cada uno de los últimos envíos trae `id_recogida`, `id_entrega` (puntos con origen
+  `envio_anterior`) y `paga_el_envio`; `costumbre` cuando los 2 últimos no cancelados coinciden en
+  quién paga. Llega en `<envios>` en cada mensaje (E4-02, hueco 1).
+- Estado de objetivo nuevo `en_pausa` (`AgenteObjetivo::EN_PAUSA`, sin columna nueva). Un
+  `pedir_envio` cuya hoja venció por tiempo (DESCARTADA, no CANCELADA), con algo anotado, que es la
+  última hoja de la conversación y con último movimiento de hace menos de 7 días queda en pausa en
+  vez de descartarse. `ObjetivosAgente::pausado()` lo ofrece en `<pendiente_anterior>` (solo si no
+  hay hoja abierta) y cierra como `vencido` los que ya no se pueden retomar (E4-03).
+- Para medir los 7 días, la hoja que vence se descarta **sin tocar `updated_at`** (bot
+  `solicitudVigente` y `ContextoAgente::hojaAbierta`); nada más leía esa fecha en hojas descartadas.
+- Herramienta `retomar_pendiente` (borrador): `seguir` true abre una hoja nueva copiando la vencida
+  sin precio, promoción, pasos ni folio, con la hora solo si todavía se puede programar, liga el
+  objetivo y devuelve los puntos; false cierra el objetivo como descartado.
+- `<platicas_anteriores>`: hasta 3 objetivos cerrados de los últimos 30 días de la conversación o
+  del cliente, "fecha: descripción (folio) → resultado", sin IA (E4-04).
+- Herramienta `quitar_direccion_guardada` (atención): solo puntos con origen `direccion_guardada`;
+  la primera llamada deja la pregunta pendiente 2 h en caché; borra solo si se vuelve a pedir en un
+  mensaje posterior (`ContextoAgente::turno`) (E4-05).
+- Instrucciones del agente: sección "Lo que recuerdas del cliente", con la regla de ambigüedad
+  (hueco 2).
+- Panel (047, bandeja): etiqueta "en pausa, se puede retomar" para el estado nuevo.
+- Evaluación: los casos admiten `antes` (envíos anteriores, un envío a medias, direcciones
+  guardadas), creados dentro de la transacción que se deshace; `direcciones_guardadas` se observa.
+  Casos nuevos inv-21..inv-24 (otro igual, retomar sí, retomar no, quitar dirección): 24 inventados.
+- Pruebas: `AgenteMemoriaTest` (9) y una en `AgenteEvaluacionTest`; 364 del agente y del bot en
+  verde. Falta: desplegar (con aviso) y correr los 4 casos nuevos (C-09, con aviso de costo).
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje

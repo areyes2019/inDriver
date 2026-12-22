@@ -8,6 +8,7 @@ use App\Models\Tenant\AgenteObjetivo;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Services\Agente\Herramientas\HerramientaDeHoja;
 use App\Services\Whatsapp\HojaEnvioService;
+use App\Support\HoraOperacion;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -24,6 +25,11 @@ class ObjetivosAgente
 {
     /** Los puntos ubicados duran lo que una hoja (031 RN-45): 2 horas desde el último mensaje. */
     public const MINUTOS_PUNTOS = 120;
+
+    /** Las pláticas anteriores que ve el agente (E4-04): hasta 3, de los últimos 30 días. */
+    public const PLATICAS_ANTERIORES = 3;
+
+    public const DIAS_DE_PLATICAS = 30;
 
     public function __construct(private readonly HojaEnvioService $hojas) {}
 
@@ -51,13 +57,20 @@ class ObjetivosAgente
      */
     public function ponerAlDia(AgenteObjetivo $objetivo): bool
     {
+        $hoja = $objetivo->tipo === 'pedir_envio' && $objetivo->id_solicitud !== null ? $objetivo->hoja : null;
+
+        // E4-03: el envío que se quedó a medias porque su hoja venció queda en pausa, no se pierde.
+        if ($hoja !== null && $this->sePuedeRetomar($hoja)) {
+            $objetivo->update(['estado' => AgenteObjetivo::EN_PAUSA, 'resultado' => 'La hoja venció sin confirmar; se le ofrece al cliente si vuelve a escribir.']);
+
+            return false;
+        }
+
         if ($objetivo->updated_at !== null && $objetivo->updated_at->lt(now()->subHours(AgenteObjetivo::HORAS_SIN_NOVEDAD))) {
             $objetivo->update(['estado' => 'vencido', 'resultado' => 'Sin novedad en '.AgenteObjetivo::HORAS_SIN_NOVEDAD.' horas.']);
 
             return false;
         }
-
-        $hoja = $objetivo->tipo === 'pedir_envio' && $objetivo->id_solicitud !== null ? $objetivo->hoja : null;
 
         if ($hoja === null) {
             return true;
@@ -80,6 +93,95 @@ class ObjetivosAgente
         }
 
         return true;
+    }
+
+    /**
+     * E4-03: una hoja se puede retomar si venció por tiempo (el cliente no la canceló), traía algo
+     * anotado, es la última de la conversación y su último movimiento fue hace menos de 7 días.
+     */
+    public function sePuedeRetomar(WhatsappSolicitud $hoja): bool
+    {
+        $vencida = $hoja->estado === WhatsappSolicitud::DESCARTADA
+            || (in_array($hoja->estado, [WhatsappSolicitud::ABIERTA, WhatsappSolicitud::CONFIRMANDO], true)
+                && $hoja->updated_at->lt(now()->subHours($hoja->horasDeVida())));
+
+        $conDatos = $hoja->tieneRecogida() || $hoja->tieneEntrega() || trim((string) $hoja->descripcion_paquete) !== '';
+
+        return $vencida && $conDatos && ! $hoja->esComida() && ! $hoja->esComercial()
+            && $hoja->updated_at->gte(now()->subDays(AgenteObjetivo::DIAS_PARA_RETOMAR))
+            && ! WhatsappSolicitud::where('id_conversacion', $hoja->id_conversacion)->where('id_solicitud', '>', $hoja->id_solicitud)->exists();
+    }
+
+    /**
+     * E4-03: el envío en pausa que se le ofrece al cliente, si lo hay. Los que ya no se pueden retomar
+     * (pasaron 7 días o el cliente empezó otra hoja) se cierran como vencidos.
+     */
+    public function pausado(ContextoAgente $contexto): ?AgenteObjetivo
+    {
+        if ($contexto->conversacion === null) {
+            return null;
+        }
+
+        $pausados = AgenteObjetivo::where('id_conversacion', $contexto->conversacion->id_conversacion)
+            ->where('estado', AgenteObjetivo::EN_PAUSA)
+            ->latest('id_objetivo')
+            ->get();
+
+        $vigente = null;
+
+        foreach ($pausados as $objetivo) {
+            if ($vigente === null && $objetivo->hoja !== null && $this->sePuedeRetomar($objetivo->hoja)) {
+                $vigente = $objetivo;
+
+                continue;
+            }
+
+            $objetivo->update(['estado' => 'vencido', 'resultado' => 'No se retomó en '.AgenteObjetivo::DIAS_PARA_RETOMAR.' días.']);
+        }
+
+        return $vigente;
+    }
+
+    /**
+     * E4-04: lo que el cliente quiso y cómo terminó en sus últimas pláticas, armado con lo que los
+     * objetivos ya guardan; sin IA y sin el texto de los mensajes (C-04).
+     *
+     * @return list<string>
+     */
+    public function platicasAnteriores(ContextoAgente $contexto): array
+    {
+        $idConversacion = $contexto->conversacion?->id_conversacion;
+        $idCliente = $contexto->cliente?->id_cliente;
+
+        if ($idConversacion === null && $idCliente === null) {
+            return [];
+        }
+
+        return AgenteObjetivo::query()
+            ->where(function ($q) use ($idConversacion, $idCliente) {
+                $q->whereRaw('1 = 0');
+
+                if ($idConversacion !== null) {
+                    $q->orWhere('id_conversacion', $idConversacion);
+                }
+
+                if ($idCliente !== null) {
+                    $q->orWhere('id_cliente', $idCliente);
+                }
+            })
+            ->cerrados()
+            ->where('updated_at', '>=', now()->subDays(self::DIAS_DE_PLATICAS))
+            ->latest('updated_at')
+            ->latest('id_objetivo')
+            ->limit(self::PLATICAS_ANTERIORES)
+            ->get()
+            ->map(function (AgenteObjetivo $o) {
+                $fecha = $o->updated_at->setTimezone(HoraOperacion::zona())->locale('es')->isoFormat('D-MMM');
+                $final = trim((string) $o->resultado) !== '' ? (string) $o->resultado : $o->estado;
+
+                return mb_substr("{$fecha}: {$o->descripcion}".($o->folio !== null ? " ({$o->folio})" : '')." → {$final}", 0, 200);
+            })
+            ->all();
     }
 
     /**

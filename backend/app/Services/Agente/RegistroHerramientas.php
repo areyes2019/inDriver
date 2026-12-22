@@ -23,7 +23,7 @@ class RegistroHerramientas
 
     /**
      * Las herramientas del agente: las de consulta de la etapa 01 (§5.3), las de la hoja, el resumen
-     * y la atención de la Fase 2 (§5.5) y la de objetivos de la etapa 03 (§5.6). La política decide
+     * y la atención de la Fase 2 (§5.5) la de objetivos de la etapa 03 (§5.6) y las de memoria de la etapa 04 (§5.7). La política decide
      * cuáles se ofrecen en cada tarea.
      *
      * @var list<class-string<Herramienta>>
@@ -46,6 +46,8 @@ class RegistroHerramientas
         Herramientas\PasarAPersona::class,
         Herramientas\ActualizarObjetivo::class,
         Herramientas\PasarAlBotComida::class,
+        Herramientas\RetomarPendiente::class,
+        Herramientas\QuitarDireccionGuardada::class,
     ];
 
     /** Un resultado más grande que esto se rechaza en lugar de mandarse al modelo. */

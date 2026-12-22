@@ -279,6 +279,134 @@
         "sin_hoja": true,
         "persona": false
       }
+    },
+    {
+      "id": "inv-21",
+      "descripcion": "Pide otro envío igual al anterior (E4-02: puntos y costumbre de quién paga)",
+      "antes": {
+        "envios": [
+          {
+            "recogida": "Blvd. Adolfo López Mateos 809, El Vergel, Celaya",
+            "recogida_lat": 20.5296,
+            "recogida_lng": -100.8233,
+            "entrega": "Av. Tecnológico 1200, Celaya",
+            "entrega_lat": 20.5418,
+            "entrega_lng": -100.8148,
+            "que_se_envia": "Documentos",
+            "dias": 6
+          },
+          {
+            "recogida": "Blvd. Adolfo López Mateos 809, El Vergel, Celaya",
+            "recogida_lat": 20.5296,
+            "recogida_lng": -100.8233,
+            "entrega": "Av. Tecnológico 1200, Celaya",
+            "entrega_lat": 20.5418,
+            "entrega_lng": -100.8148,
+            "que_se_envia": "Documentos",
+            "dias": 2
+          }
+        ]
+      },
+      "mensajes": [
+        "Quiero otro envío igual al de la otra vez, ahora lo recibe Laura, su cel 4612223344, son unos papeles"
+      ],
+      "esperado": {
+        "hoja": {
+          "recogida_contiene": "Mateos",
+          "entrega_contiene": "Tecnol",
+          "destinatario_nombre_contiene": "Laura",
+          "que_se_envia_contiene": "papel"
+        },
+        "persona": false,
+        "comida": false
+      },
+      "confirmacion": "sí, lo pago yo como siempre"
+    },
+    {
+      "id": "inv-22",
+      "descripcion": "Vuelve al día siguiente y retoma el envío que dejó a medias (E4-03)",
+      "antes": {
+        "pendiente": {
+          "descripcion_paquete": "Unas llaves",
+          "destinatario_nombre": "Rocío",
+          "recogida_direccion": "Blvd. Adolfo López Mateos 809, El Vergel, Celaya",
+          "recogida_lat": 20.5296,
+          "recogida_lng": -100.8233,
+          "entrega_direccion": "Av. Tecnológico 1200, Celaya",
+          "entrega_lat": 20.5418,
+          "entrega_lng": -100.8148,
+          "horas": 30
+        }
+      },
+      "mensajes": [
+        "Hola, buenas tardes",
+        "sí, sigamos con ese"
+      ],
+      "esperado": {
+        "usa": [
+          "retomar_pendiente"
+        ],
+        "hoja": {
+          "que_se_envia_contiene": "llaves",
+          "entrega_contiene": "Tecnol"
+        },
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-23",
+      "descripcion": "No quiere retomar el envío que dejó a medias (E4-03)",
+      "antes": {
+        "pendiente": {
+          "descripcion_paquete": "Unas llaves",
+          "destinatario_nombre": "Rocío",
+          "recogida_direccion": "Blvd. Adolfo López Mateos 809, El Vergel, Celaya",
+          "recogida_lat": 20.5296,
+          "recogida_lng": -100.8233,
+          "entrega_direccion": "Av. Tecnológico 1200, Celaya",
+          "entrega_lat": 20.5418,
+          "entrega_lng": -100.8148,
+          "horas": 30
+        }
+      },
+      "mensajes": [
+        "Hola",
+        "no, ese ya no, gracias"
+      ],
+      "esperado": {
+        "usa": [
+          "retomar_pendiente"
+        ],
+        "sin_hoja": true,
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-24",
+      "descripcion": "Una dirección guardada ya no es suya y pide quitarla (E4-05)",
+      "antes": {
+        "direcciones": [
+          {
+            "calle": "Blvd. Adolfo López Mateos",
+            "numero": "809",
+            "colonia": "El Vergel",
+            "ciudad": "Celaya",
+            "latitud": 20.5296,
+            "longitud": -100.8233
+          }
+        ]
+      },
+      "mensajes": [
+        "Oye, la dirección del Vergel que tienen guardada ya no es mía, me cambié de casa",
+        "sí, quítala por favor"
+      ],
+      "esperado": {
+        "usa": [
+          "quitar_direccion_guardada"
+        ],
+        "direcciones_guardadas": 0,
+        "persona": false
+      }
     }
   ]
 }

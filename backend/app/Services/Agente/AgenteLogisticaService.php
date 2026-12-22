@@ -52,7 +52,7 @@ class AgenteLogisticaService
     public const MAX_CARACTERES = 600;
 
     /** Las etiquetas del contexto que nunca deben salir al cliente. */
-    private const ETIQUETAS = ['ahora', 'historial', 'cliente', 'hoja', 'objetivos', 'mensaje'];
+    private const ETIQUETAS = ['ahora', 'historial', 'cliente', 'envios', 'hoja', 'objetivos', 'pendiente_anterior', 'platicas_anteriores', 'puntos_ubicados', 'mensaje'];
 
     public function __construct(
         private readonly CicloAgente $ciclo,
@@ -207,6 +207,24 @@ class AgenteLogisticaService
 
         $vistas = $abiertos->map(fn ($objetivo) => $this->objetivos->vista($objetivo, $contexto))->all();
         $bloques[] = '<objetivos>'.($vistas === [] ? 'ninguno abierto' : json_encode($vistas, JSON_UNESCAPED_UNICODE)).'</objetivos>';
+
+        // E4-03: el envío que dejó a medias, para preguntarle si lo siguen.
+        $pausado = $hoja === null ? $this->objetivos->pausado($contexto) : null;
+
+        if ($pausado !== null && $pausado->hoja !== null) {
+            $bloques[] = '<pendiente_anterior>'.json_encode([
+                'id_objetivo' => $pausado->id_objetivo,
+                'dejado' => $pausado->hoja->updated_at->diffForHumans(),
+                'anotado' => HerramientaDeHoja::vista($pausado->hoja),
+            ], JSON_UNESCAPED_UNICODE).'</pendiente_anterior>';
+        }
+
+        // E4-04: cómo terminaron sus últimas pláticas, sin IA.
+        $platicas = $this->objetivos->platicasAnteriores($contexto);
+
+        if ($platicas !== []) {
+            $bloques[] = "<platicas_anteriores>\n".implode("\n", $platicas)."\n</platicas_anteriores>";
+        }
 
         if ($contexto->puntos() !== []) {
             $bloques[] = '<puntos_ubicados>'.json_encode(array_map(fn (array $p) => $p['direccion'], $contexto->puntos()), JSON_UNESCAPED_UNICODE).'</puntos_ubicados>';

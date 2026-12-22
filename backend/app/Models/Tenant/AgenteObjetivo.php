@@ -29,6 +29,14 @@ class AgenteObjetivo extends Model
 
     public const CERRADOS = ['resuelto', 'escalado', 'no_resoluble', 'descartado', 'vencido'];
 
+    /**
+     * E4-03: un envío que se quedó a medias porque su hoja venció. No se ve como abierto, pero se le
+     * ofrece al cliente cuando vuelve a escribir, hasta 7 días después de su último movimiento.
+     */
+    public const EN_PAUSA = 'en_pausa';
+
+    public const DIAS_PARA_RETOMAR = 7;
+
     /** E3-02: un objetivo abierto sin novedad en este tiempo se cierra solo. */
     public const HORAS_SIN_NOVEDAD = 24;
 
@@ -62,6 +70,14 @@ class AgenteObjetivo extends Model
     public function abierto(): bool
     {
         return in_array($this->estado, self::ABIERTOS, true);
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     */
+    public function scopeCerrados(Builder $query): void
+    {
+        $query->whereIn('estado', self::CERRADOS);
     }
 
     public function hoja(): BelongsTo

@@ -43,13 +43,18 @@ class ContextoAgente
      */
     private array $salidas = [];
 
+    /** Distingue este mensaje de los anteriores (E4-05: preguntar y borrar no pasan en el mismo). */
+    public readonly string $turno;
+
     public function __construct(
         public readonly string $slug,
         public readonly ?string $telefono,
         public readonly ?Cliente $cliente,
         public readonly ?WhatsappConversacion $conversacion,
         public readonly ?string $telefonoFlotilla = null,
-    ) {}
+    ) {
+        $this->turno = bin2hex(random_bytes(8));
+    }
 
     /**
      * Solo lee: a diferencia del bot, no liga el cliente a la conversación.
@@ -111,7 +116,8 @@ class ContextoAgente
 
         if ($hoja !== null && ! $hoja->esComercial() && ! $hoja->esComida()
             && $hoja->updated_at->lt(now()->subHours($hoja->horasDeVida()))) {
-            $hoja->update(['estado' => WhatsappSolicitud::DESCARTADA]);
+            // E4-03: sin tocar updated_at, que sigue diciendo su último movimiento.
+            WhatsappSolicitud::withoutTimestamps(fn () => $hoja->update(['estado' => WhatsappSolicitud::DESCARTADA]));
 
             return null;
         }

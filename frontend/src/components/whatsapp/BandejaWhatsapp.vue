@@ -290,6 +290,7 @@ const estadoObjetivo: Record<string, string> = {
   no_resoluble: 'no se pudo resolver',
   descartado: 'descartado',
   vencido: 'vencido',
+  en_pausa: 'en pausa, se puede retomar',
 }
 
 async function cargarLista() {
