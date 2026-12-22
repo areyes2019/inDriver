@@ -69,12 +69,12 @@ it('una sola palabra se cambia solo con mayúscula y sin artículo o colonia ant
     Cliente::create(['nombre' => 'Pato Flores', 'telefono' => '4615550001', 'estado' => 'Activo']);
     $conversacion = WhatsappConversacion::create(['usuario_whatsapp' => 'MX.PATO', 'telefono' => '5214615550001']);
 
-    mensajeDe($conversacion, WhatsappMensaje::ENTRANTE, ['texto' => 'Soy Pato, mando un pato de goma a calle lirio 706 colonia Las Flores, a las 10'], '2026-12-20 10:00:00');
+    mensajeDe($conversacion, WhatsappMensaje::ENTRANTE, ['texto' => 'Soy Pato, mando un pato de goma a calle lirio 706 colonia Las Flores, a las 10, exterior 109interior 11'], '2026-12-20 10:00:00');
 
     $anonimizador = new AnonimizadorCasos;
     $texto = $anonimizador->visitas('prueba')[0]['turnos'][0]['cliente'];
 
-    expect($texto)->not->toContain('Soy Pato')->not->toContain('lirio 706')
+    expect($texto)->not->toContain('Soy Pato')->not->toContain('lirio 706')->not->toContain('exterior 109')
         ->toContain('un pato de goma')->toContain('colonia Las Flores')->toContain('a las 10');
 });
 

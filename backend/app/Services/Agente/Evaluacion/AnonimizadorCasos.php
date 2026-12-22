@@ -107,7 +107,7 @@ class AnonimizadorCasos
 
         // El número exterior de una dirección: "Hidalgo 120", "#45", "No. 7", "número 300".
         // También en minúsculas ("seminario 122") cuando el número tiene 2 cifras o más, salvo cantidades y horas.
-        $texto = preg_replace_callback('/(#|\bno\.?\s*|\bnúm(?:ero)?\.?\s*|\b\p{Lu}[\p{L}.]+\s|\b(?!(?:las|los|unos|unas|son|como|más|mas|cada|tengo|por|para|entre|desde|hasta|con|sin)\s)\p{Ll}[\p{L}.]{2,}\s(?=\d{2}))(\d{1,5})\b(?!\s*(?:pesos|min|minutos|hrs?|horas|am|pm|kg|km|metros|cajas|piezas|paquetes))/u',
+        $texto = preg_replace_callback('/(#|\bno\.?\s*|\bnúm(?:ero)?\.?\s*|\b\p{Lu}[\p{L}.]+\s|\b(?!(?:las|los|unos|unas|son|como|más|mas|cada|tengo|por|para|entre|desde|hasta|con|sin)\s)\p{Ll}[\p{L}.]{2,}\s(?=\d{2}))(\d{1,5})(?!\d)(?!\s*(?:pesos|min|minutos|hrs?|horas|am|pm|kg|km|metros|cajas|piezas|paquetes))/u',
             fn (array $m): string => $m[1].$this->numeroInventado((int) $m[2]), $texto) ?? $texto;
 
         foreach ($this->reemplazos as $original => $inventado) {
