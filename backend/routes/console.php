@@ -45,6 +45,8 @@ Schedule::command('queue:work --queue=whatsapp --max-time=55 --sleep=1 --tries=3
 
 // spec tenant/031, RN-30.
 Schedule::command('whatsapp:purgar-mensajes')->daily();
+// spec tenant/050, T-10 y E3-01: la traza y los objetivos del agente, a los 90 días.
+Schedule::command('agente:purgar')->daily();
 // spec tenant/049, RN-46 y RN-52.
 Schedule::command('whatsapp:limpiar-ventas')->daily();
 

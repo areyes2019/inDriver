@@ -37,34 +37,12 @@ function usarEnConversacion(string $nombre, array $entrada, ContextoAgente $cont
     return usarHerramienta($nombre, $entrada, $contexto, PoliticaAutonomia::conversacion());
 }
 
-/** La entrada de anotar_en_hoja: lo que no se indica no cambia. */
-function hojaCon(array $cambios): array
-{
-    return array_merge([
-        'sentido' => '', 'que_se_envia' => '', 'id_recogida' => '', 'id_entrega' => '',
-        'indicaciones_recogida' => '', 'indicaciones_entrega' => '', 'sin_indicaciones_al_recoger' => false,
-        'quien_recibe_nombre' => '', 'quien_recibe_telefono' => '', 'quien_entrega' => '',
-        'quien_entrega_nombre' => '', 'quien_entrega_telefono' => '', 'no_sabe_telefono_de_quien_entrega' => false,
-        'quien_paga' => '', 'cobro_producto' => '', 'importe_producto' => 0, 'cuando' => '', 'fecha' => '', 'hora' => '',
-    ], $cambios);
-}
-
 /** Ubica la recogida (p1) y la entrega (p2) con el servidor. */
 function puntosDelEnvio(ContextoAgente $contexto): void
 {
     foreach (['Hidalgo 10, Centro', 'Morelos 20, Alameda'] as $direccion) {
         usarEnConversacion('ubicar_direccion', ['direccion' => $direccion, 'entre_calles' => '', 'lugar' => '', 'zona' => '', 'id_punto_cercano' => ''], $contexto);
     }
-}
-
-/** Un envío normal completo: Ana le manda un pastel a Alan, que paga el envío y $300 del pastel. */
-function hojaCompleta(): array
-{
-    return hojaCon([
-        'sentido' => 'enviar', 'que_se_envia' => 'Un pastel', 'id_recogida' => 'p1', 'id_entrega' => 'p2',
-        'quien_recibe_nombre' => 'Alan', 'quien_recibe_telefono' => '461 123 4567', 'quien_entrega' => 'el_cliente',
-        'quien_paga' => 'lado_entrega', 'cobro_producto' => 'si', 'importe_producto' => 300,
-    ]);
 }
 
 it('la política de solo consulta no ofrece las herramientas que escriben; la de conversación sí', function () {

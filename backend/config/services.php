@@ -66,6 +66,20 @@ return [
         // autorización del dueño.
         'modelo_agente' => env('WHATSAPP_AGENTE_MODELO', 'claude-haiku-5-5'),
         'esfuerzo_agente' => env('WHATSAPP_AGENTE_ESFUERZO', 'low'),
+        // spec tenant/050, §10.2 y etapa 03: topes por mensaje del agente de logística.
+        'topes_agente' => [
+            'vueltas' => (int) env('WHATSAPP_AGENTE_VUELTAS', 6),
+            'segundos' => (int) env('WHATSAPP_AGENTE_SEGUNDOS', 45),
+            'tokens' => (int) env('WHATSAPP_AGENTE_TOKENS', 80000),
+            'herramientas' => (int) env('WHATSAPP_AGENTE_HERRAMIENTAS', 12),
+            'google' => (int) env('WHATSAPP_AGENTE_GOOGLE', 6),
+            'usd' => (float) env('WHATSAPP_AGENTE_USD_POR_MENSAJE', 0.05),
+        ],
+        // USD por millón de tokens, para el costo de la traza y el tope del día (C-03).
+        'precios_agente' => [
+            'claude-haiku-5-5' => ['entrada' => 0.10, 'salida' => 0.50, 'cache_leida' => 0.01, 'cache_escrita' => 0.125],
+            'claude-sonnet-5-5' => ['entrada' => 2.00, 'salida' => 10.00, 'cache_leida' => 0.10, 'cache_escrita' => 2.50],
+        ],
     ],
 
     // spec tenant/031 v1.10, D33: Gemini solo pasa a texto los audios del cliente; la conversación

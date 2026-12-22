@@ -19,11 +19,12 @@ use Throwable;
 class RegistroHerramientas
 {
     /** Las restricciones de largo y rango que el modo estricto no admite (se revisan aquí). */
-    private const CLAVES_SOLO_SERVIDOR = ['maxLength', 'minLength', 'minimum', 'maximum', 'multipleOf'];
+    private const CLAVES_SOLO_SERVIDOR = ['maxLength', 'minLength', 'minimum', 'maximum', 'multipleOf', 'maxItems', 'minItems'];
 
     /**
-     * Las herramientas del agente: las de consulta de la etapa 01 (§5.3) y las de la hoja, el resumen
-     * y la atención de la Fase 2 (§5.5). La política decide cuáles se ofrecen en cada tarea.
+     * Las herramientas del agente: las de consulta de la etapa 01 (§5.3), las de la hoja, el resumen
+     * y la atención de la Fase 2 (§5.5) y la de objetivos de la etapa 03 (§5.6). La política decide
+     * cuáles se ofrecen en cada tarea.
      *
      * @var list<class-string<Herramienta>>
      */
@@ -43,6 +44,7 @@ class RegistroHerramientas
         Herramientas\MostrarResumen::class,
         Herramientas\AnotarEnEnvio::class,
         Herramientas\PasarAPersona::class,
+        Herramientas\ActualizarObjetivo::class,
     ];
 
     /** Un resultado más grande que esto se rechaza en lugar de mandarse al modelo. */
@@ -204,6 +206,10 @@ class RegistroHerramientas
             $limpio['properties'] = $limpio['properties'] === []
                 ? new \stdClass
                 : array_map(fn (array $p) => $this->paraApi($p), $limpio['properties']);
+        }
+
+        if (isset($limpio['items']) && is_array($limpio['items'])) {
+            $limpio['items'] = $this->paraApi($limpio['items']);
         }
 
         return $limpio;

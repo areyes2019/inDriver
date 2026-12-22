@@ -12,17 +12,31 @@ use App\Support\HoraOperacion;
 use Illuminate\Support\Facades\Log;
 
 /**
- * El ciclo del agente: razonar, pedir herramientas, observar y responder (spec tenant/050, §6.3).
+ * El ciclo del agente: razonar, pedir herramientas, observar y responder (spec tenant/050, §6.3 y §5.6).
  *
  * Es un ciclo propio (T-02): antes de cada herramienta el registro revisa el permiso y la entrada, y
- * el ciclo corta por tope de vueltas o de tiempo. El modelo elige qué consultar y puede pedir varias
- * herramientas en una misma vuelta; todos los resultados vuelven en un solo mensaje.
+ * el ciclo corta por sus topes (vueltas, tiempo, tokens, herramientas, consultas a Google y dinero,
+ * en `services.anthropic.topes_agente`) o cuando reintentar no avanza. El modelo elige qué consultar
+ * y puede pedir varias herramientas en una misma vuelta; todos los resultados vuelven en un solo
+ * mensaje. Nunca espera al cliente: termina la tarea y el siguiente mensaje empieza otra.
  */
 class CicloAgente
 {
+    /** Los topes si la configuración no los trae. */
     public const MAX_VUELTAS = 6;
 
-    public const MAX_SEGUNDOS = 60;
+    public const MAX_SEGUNDOS = 45;
+
+    public const MAX_TOKENS = 80000;
+
+    public const MAX_HERRAMIENTAS = 12;
+
+    public const MAX_GOOGLE = 6;
+
+    public const MAX_USD = 0.05;
+
+    /** Las herramientas que pueden pagar una consulta a Google (§10.2). */
+    public const USAN_GOOGLE = ['ubicar_direccion', 'cotizar', 'calcular_cambio_destino'];
 
     public const SISTEMA = <<<'TXT'
         Atiendes por WhatsApp a los clientes de una flotilla de motomandados en México. Ayudas a cotizar
@@ -45,12 +59,31 @@ class CicloAgente
         - Fíjate en el sentido del viaje: de dónde se recoge y a dónde se entrega. Al escribir, no
           los inviertas ("al parque" si el parque es el destino).
         - Si preguntan si hay motos o repartidores, consulta hay_repartidores antes de contestar.
+        - En <historial> están los mensajes recientes de la visita: úsalos para entender, sin repetir lo
+          que ya se dijo. En <puntos_ubicados> están los id_punto que ya se ubicaron en mensajes
+          anteriores: úsalos sin volver a buscarlos.
+
+        Objetivos del cliente:
+        - En <objetivos> ves lo que el cliente quiere lograr y sigue abierto, aunque lo haya pedido en
+          otro mensaje. Si cambia de tema, atiende lo nuevo sin perder lo anterior y, cuando venga al
+          caso, retoma lo pendiente.
+        - Un mensaje puede traer varias necesidades: atiende cada una con sus propios datos, sin
+          mezclarlas.
+        - Registra cada objetivo con actualizar_objetivo y actualízalo cuando avance: qué está
+          confirmado, qué falta, qué queda pendiente y su estado. Ciérralo como resuelto, escalado o
+          no_resoluble, con el resultado. No hace falta para un saludo o una duda que contestas en el
+          momento.
+        - Si un dato nuevo contradice lo anotado, pregunta cuál es el bueno antes de cambiarlo.
+        - Si una herramienta devuelve algo inesperado, cambia de plan: intenta de otra forma o pregunta.
+          Si no se puede resolver con lo que hay, dilo con claridad y ofrece una persona.
 
         Para pedir un envío:
         - En cuanto el cliente dé datos del envío, anótalos todos con anotar_en_hoja en esa misma vuelta,
           aunque todavía falte algo (por ejemplo, cuál de sus direcciones es "mi casa"); después pregunta
           lo que falte. Anota lo que diga el cliente con anotar_en_hoja. Las direcciones van como id_punto de
           ubicar_direccion o de las direcciones guardadas de ver_cliente.
+        - Al corregir o completar, manda en anotar_en_hoja solo los campos que cambian y deja vacíos los
+          demás: lo ya anotado se queda como está.
         - Pregunta solo lo que diga "faltan", una cosa a la vez. Cuando no falte nada, usa
           mostrar_resumen: el cliente ve el resumen con el precio y confirma con el botón.
         - Si el cliente ya no quiere el envío que estaba pidiendo, usa descartar_hoja.
@@ -77,11 +110,13 @@ class CicloAgente
     ) {}
 
     /**
-     * @param  list<array{cliente: string, agente: string}>  $historial  Los turnos anteriores de la visita, del más viejo al más nuevo (C-04).
+     * @param  list<array{cliente: string, agente: string}>  $historial  Los turnos anteriores, del más viejo al más nuevo (C-04), para el comando de prueba.
+     * @param  string  $situacion  Bloques que arma el servidor antes del mensaje: el historial de la visita, el cliente, la hoja y los objetivos abiertos.
      */
-    public function atender(string $mensaje, ContextoAgente $contexto, PoliticaAutonomia $politica, array $historial = []): ResultadoCiclo
+    public function atender(string $mensaje, ContextoAgente $contexto, PoliticaAutonomia $politica, array $historial = [], string $situacion = ''): ResultadoCiclo
     {
         $inicio = hrtime(true);
+        $topes = $this->topes();
         $herramientas = $this->registro->definiciones($politica);
         $mensajes = [];
 
@@ -90,10 +125,12 @@ class CicloAgente
             $mensajes[] = ['role' => 'assistant', 'content' => $turno['agente']];
         }
 
-        $mensajes[] = ['role' => 'user', 'content' => $this->contenido($mensaje)];
+        $mensajes[] = ['role' => 'user', 'content' => $this->contenido($mensaje, $situacion)];
         $ejecuciones = [];
         $tokens = ['entrada' => 0, 'salida' => 0, 'cache_leida' => 0, 'cache_escrita' => 0];
         $vueltas = 0;
+        $consultasGoogle = 0;
+        $fallas = [];
 
         // Por referencia: el cierre tiene que ver la traza, las vueltas y los tokens del momento.
         $terminar = function (string $final, ?string $respuesta = null, ?string $detalle = null, array $cifras = []) use (&$ejecuciones, &$vueltas, &$tokens, $inicio): ResultadoCiclo {
@@ -101,7 +138,7 @@ class CicloAgente
         };
 
         while (true) {
-            if ($this->ms($inicio) > self::MAX_SEGUNDOS * 1000) {
+            if ($this->ms($inicio) > $topes['segundos'] * 1000) {
                 return $terminar(ResultadoCiclo::TOPE_TIEMPO);
             }
 
@@ -116,23 +153,60 @@ class CicloAgente
             $vueltas++;
             $this->sumar($tokens, $respuesta);
 
+            if (array_sum($tokens) > $topes['tokens']) {
+                return $terminar(ResultadoCiclo::TOPE_TOKENS);
+            }
+
+            if (ResultadoCiclo::costo($tokens) > $topes['usd']) {
+                return $terminar(ResultadoCiclo::TOPE_COSTO);
+            }
+
             if ($respuesta->stopReason === 'tool_use') {
-                if ($vueltas >= self::MAX_VUELTAS) {
+                if ($vueltas >= $topes['vueltas']) {
                     return $terminar(ResultadoCiclo::TOPE_VUELTAS);
                 }
 
                 $resultados = [];
                 foreach ($respuesta->content as $bloque) {
-                    if ($bloque instanceof ToolUseBlock) {
-                        $ejecucion = $this->registro->ejecutar($bloque->id, $bloque->name, $this->entrada($bloque), $contexto, $politica);
-                        $ejecuciones[] = $ejecucion;
-                        $resultados[] = [
-                            'type' => 'tool_result',
-                            'toolUseID' => $bloque->id,
-                            'content' => (string) json_encode($ejecucion->resultado->toArray(), JSON_UNESCAPED_UNICODE),
-                            'isError' => $ejecucion->resultado->fallo(),
-                        ];
+                    if (! $bloque instanceof ToolUseBlock) {
+                        continue;
                     }
+
+                    if (count($ejecuciones) >= $topes['herramientas']) {
+                        return $terminar(ResultadoCiclo::TOPE_HERRAMIENTAS);
+                    }
+
+                    $entrada = $this->entrada($bloque);
+
+                    if (in_array($bloque->name, self::USAN_GOOGLE, true) && $consultasGoogle >= $topes['google']) {
+                        // Ya no se paga otra consulta: el modelo puede preguntarle al cliente.
+                        $ejecucion = new EjecucionHerramienta($bloque->id, $bloque->name, $entrada,
+                            ResultadoHerramienta::rechazado('TOPE_GOOGLE', 'Ya no se pueden buscar más direcciones ni rutas en este mensaje. Pregunta al cliente o pasa a una persona.'), 0, 0);
+                    } else {
+                        $ejecucion = $this->registro->ejecutar($bloque->id, $bloque->name, $entrada, $contexto, $politica);
+
+                        if (in_array($bloque->name, self::USAN_GOOGLE, true) && ! $ejecucion->deMemoria && $ejecucion->intentos > 0) {
+                            $consultasGoogle++;
+                        }
+                    }
+
+                    $ejecuciones[] = $ejecucion;
+
+                    if ($ejecucion->resultado->fallo()) {
+                        $llave = $bloque->name.':'.json_encode($entrada);
+                        $fallas[$llave] = ($fallas[$llave] ?? 0) + 1;
+
+                        if ($fallas[$llave] >= 2) {
+                            return $terminar(ResultadoCiclo::SIN_PROGRESO, detalle: $bloque->name);
+                        }
+                    }
+
+                    $resultados[] = [
+                        'type' => 'tool_result',
+                        'toolUseID' => $bloque->id,
+                        'content' => (string) json_encode($ejecucion->resultado->toArray(), JSON_UNESCAPED_UNICODE),
+                        'isError' => $ejecucion->resultado->fallo(),
+                    ];
                 }
 
                 $mensajes[] = ['role' => 'assistant', 'content' => $respuesta->content];
@@ -148,6 +222,23 @@ class CicloAgente
                 default => $terminar(ResultadoCiclo::CORTADA, detalle: (string) $respuesta->stopReason),
             };
         }
+    }
+
+    /**
+     * @return array{vueltas: int, segundos: int, tokens: int, herramientas: int, google: int, usd: float}
+     */
+    private function topes(): array
+    {
+        $config = (array) config('services.anthropic.topes_agente', []);
+
+        return [
+            'vueltas' => (int) ($config['vueltas'] ?? self::MAX_VUELTAS),
+            'segundos' => (int) ($config['segundos'] ?? self::MAX_SEGUNDOS),
+            'tokens' => (int) ($config['tokens'] ?? self::MAX_TOKENS),
+            'herramientas' => (int) ($config['herramientas'] ?? self::MAX_HERRAMIENTAS),
+            'google' => (int) ($config['google'] ?? self::MAX_GOOGLE),
+            'usd' => (float) ($config['usd'] ?? self::MAX_USD),
+        ];
     }
 
     /**
@@ -171,12 +262,15 @@ class CicloAgente
         return $terminar(ResultadoCiclo::RESPONDIO, $texto);
     }
 
-    private function contenido(string $mensaje): string
+    private function contenido(string $mensaje, string $situacion = ''): string
     {
         $ahora = now()->setTimezone(HoraOperacion::zona());
         $dias = [1 => 'lunes', 2 => 'martes', 3 => 'miércoles', 4 => 'jueves', 5 => 'viernes', 6 => 'sábado', 7 => 'domingo'];
+        $situacion = trim($situacion);
 
-        return '<ahora>'.$dias[$ahora->dayOfWeekIso].' '.$ahora->format('Y-m-d, H:i')."</ahora>\n<mensaje>\n{$mensaje}\n</mensaje>";
+        return '<ahora>'.$dias[$ahora->dayOfWeekIso].' '.$ahora->format('Y-m-d, H:i').'</ahora>'
+            .($situacion !== '' ? "\n{$situacion}" : '')
+            ."\n<mensaje>\n{$mensaje}\n</mensaje>";
     }
 
     /**

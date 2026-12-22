@@ -9,7 +9,7 @@ namespace App\Services\Agente;
  *
  * Las herramientas estrictas ya garantizan el esquema del lado de Anthropic; esto es la segunda
  * revisión. Cubre lo que usan las herramientas: objetos sin propiedades extra, textos con
- * enumeración y largo, enteros, números y booleanos.
+ * enumeración y largo, enteros, números, booleanos y listas con tope de elementos.
  */
 class ValidadorEsquema
 {
@@ -25,6 +25,7 @@ class ValidadorEsquema
             'integer' => is_int($valor) ? $this->rango($valor, $esquema, $ruta) : ["{$ruta} debe ser un entero"],
             'number' => is_int($valor) || is_float($valor) ? $this->rango($valor, $esquema, $ruta) : ["{$ruta} debe ser un número"],
             'boolean' => is_bool($valor) ? [] : ["{$ruta} debe ser verdadero o falso"],
+            'array' => $this->lista($valor, $esquema, $ruta),
             default => ["{$ruta} tiene un tipo que el validador no conoce"],
         };
     }
@@ -58,6 +59,28 @@ class ValidadorEsquema
             }
 
             array_push($problemas, ...$this->validar($dato, $propiedades[$clave], "{$ruta}.{$clave}"));
+        }
+
+        return $problemas;
+    }
+
+    /**
+     * @param  array<string, mixed>  $esquema
+     * @return list<string>
+     */
+    private function lista(mixed $valor, array $esquema, string $ruta): array
+    {
+        if (! is_array($valor) || ! array_is_list($valor)) {
+            return ["{$ruta} debe ser una lista"];
+        }
+
+        if (isset($esquema['maxItems']) && count($valor) > $esquema['maxItems']) {
+            return ["{$ruta} pasa de {$esquema['maxItems']} elementos"];
+        }
+
+        $problemas = [];
+        foreach ($valor as $i => $elemento) {
+            array_push($problemas, ...$this->validar($elemento, $esquema['items'] ?? [], "{$ruta}[{$i}]"));
         }
 
         return $problemas;

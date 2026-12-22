@@ -137,6 +137,27 @@ class ConfiguracionTenant extends Model
         return static::obtener(self::AGENTE_VENTAS_WHATSAPP, 'No') === 'Si';
     }
 
+    /**
+     * El agente de logística atiende el texto libre de WhatsApp (spec tenant/050, §12 y C-01): `No` o
+     * `Si`. Sin fijar, `No`: el bot de siempre atiende todo, idéntico a antes del agente.
+     */
+    public const AGENTE_LOGISTICA = 'agente_logistica';
+
+    /** C-03: tope de gasto del agente por día, en dólares. Sin fijar, 2. */
+    public const AGENTE_TOPE_USD_DIA = 'agente_tope_usd_dia';
+
+    public const AGENTE_TOPE_USD_DIA_OMISION = '2';
+
+    public static function agenteLogistica(): bool
+    {
+        return static::obtener(self::AGENTE_LOGISTICA, 'No') === 'Si';
+    }
+
+    public static function agenteTopeUsdDia(): float
+    {
+        return max(0.0, (float) static::obtener(self::AGENTE_TOPE_USD_DIA, self::AGENTE_TOPE_USD_DIA_OMISION));
+    }
+
     public static function avisarQuienRecibe(): bool
     {
         return static::obtener(self::AVISAR_QUIEN_RECIBE, 'No') === 'Si';

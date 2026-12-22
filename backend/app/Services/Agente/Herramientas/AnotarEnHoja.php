@@ -178,7 +178,7 @@ class AnotarEnHoja extends HerramientaDeHoja
         $faltan = $this->faltan($hoja, $contexto);
 
         return ResultadoHerramienta::ok([
-            'hoja' => $this->vista($hoja),
+            'hoja' => self::vista($hoja),
             'avisos' => array_values($avisos),
             'faltan' => $faltan,
         ], [

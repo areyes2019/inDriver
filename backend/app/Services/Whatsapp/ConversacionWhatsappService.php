@@ -16,6 +16,7 @@ use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappEventoComercial;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
+use App\Services\Agente\AgenteLogisticaService;
 use App\Services\Cliente\ConciliacionClientesService;
 use App\Services\CotizacionPedidoService;
 use App\Services\CreacionPedidoService;
@@ -164,6 +165,7 @@ class ConversacionWhatsappService
         private readonly VentasWhatsappService $ventas,
         private readonly HojaEnvioService $hojas,
         private readonly ResumenEnvioService $resumenes,
+        private readonly AgenteLogisticaService $agente,
     ) {}
 
     /**
@@ -312,6 +314,16 @@ class ConversacionWhatsappService
         }
 
         $this->ultimoTextoDelCliente = $texto;
+
+        // spec tenant/050, §7: con el interruptor encendido, el texto libre lo atiende el agente de
+        // logística. Si no contesta, sigue el flujo de siempre con el mismo mensaje (T-08).
+        if ($this->tocaAlAgente($conversacion, $cliente, $solicitud, $texto, $ubicacion, $enlace)) {
+            $delAgente = $this->agente->atender($conversacion, $cliente, $texto, $telefonoFlotilla, $pendientes);
+
+            if ($delAgente !== null) {
+                return $delAgente;
+            }
+        }
 
         $nuevaVisita = $solicitud === null && $activo === null;
         $saludoDeHora = ! $nuevaVisita && ! $saludoDelCodigo && $this->tocaSaludar($conversacion) ? $this->frases->saludo() : null;
@@ -3190,6 +3202,22 @@ class ConversacionWhatsappService
         }
 
         return $this->texto('cancelado');
+    }
+
+    /**
+     * spec tenant/050, §7.1 y §7.3: lo que se queda en el flujo de siempre aunque el agente esté
+     * encendido. Las ubicaciones y los enlaces de Maps siguen con el bot en la v1; sin cliente
+     * registrado también, porque el registro (y la bienvenida comercial de 049) los lleva el bot.
+     */
+    private function tocaAlAgente(WhatsappConversacion $conversacion, ?Cliente $cliente, ?WhatsappSolicitud $solicitud, string $texto, ?WhatsappMensaje $ubicacion, ?string $enlace): bool
+    {
+        return ConfiguracionTenant::agenteLogistica()
+            && trim($texto) !== ''
+            && $ubicacion === null
+            && $enlace === null
+            && $cliente !== null
+            && $conversacion->paso_comercial === null
+            && ($solicitud === null || (! $solicitud->esComida() && ! $solicitud->esComercial()));
     }
 
     /**

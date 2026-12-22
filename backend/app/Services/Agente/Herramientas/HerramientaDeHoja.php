@@ -88,7 +88,7 @@ abstract class HerramientaDeHoja implements Herramienta
      *
      * @return array<string, mixed>
      */
-    protected function vista(WhatsappSolicitud $hoja): array
+    public static function vista(WhatsappSolicitud $hoja): array
     {
         return array_filter([
             'sentido' => match ($hoja->sentido) {

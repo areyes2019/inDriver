@@ -1,7 +1,6 @@
 <?php
 
 use Anthropic\Core\Exceptions\APIConnectionException;
-use Anthropic\Messages\Message;
 use App\Models\Tenant\DireccionCliente;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
@@ -31,54 +30,6 @@ beforeEach(function () {
 afterEach(function () {
     cerrarFlotillaDelAgente();
 });
-
-/**
- * @param  list<array<string, mixed>>  $contenido
- * @param  array<string, mixed>  $extra
- */
-function claudeResponde(string $stopReason, array $contenido, array $extra = []): Message
-{
-    return Message::fromArray(array_merge([
-        'id' => 'msg_'.uniqid(),
-        'type' => 'message',
-        'role' => 'assistant',
-        'model' => 'claude-haiku-5-5',
-        'stop_reason' => $stopReason,
-        'stop_sequence' => null,
-        'content' => $contenido,
-        'usage' => ['input_tokens' => 100, 'output_tokens' => 20, 'cache_read_input_tokens' => 800, 'cache_creation_input_tokens' => 0],
-    ], $extra));
-}
-
-/** @param  array<string, mixed>  $entrada */
-function pideHerramienta(string $nombre, array $entrada = [], ?string $id = null): array
-{
-    return ['type' => 'tool_use', 'id' => $id ?? 'toolu_'.uniqid(), 'name' => $nombre, 'input' => $entrada === [] ? new stdClass : $entrada];
-}
-
-function dice(string $texto): array
-{
-    return ['type' => 'text', 'text' => $texto];
-}
-
-/**
- * Claude contesta en orden lo que se le da; guarda los mensajes que recibió en cada vuelta.
- *
- * @return ArrayObject<int, list<array<string, mixed>>>
- */
-function claudeGuionado(Message ...$respuestas): ArrayObject
-{
-    $recibidos = new ArrayObject;
-    test()->mock(ModeloAgente::class)
-        ->shouldReceive('responder')
-        ->andReturnUsing(function (string $sistema, array $herramientas, array $mensajes) use (&$respuestas, $recibidos) {
-            $recibidos[] = $mensajes;
-
-            return array_shift($respuestas);
-        });
-
-    return $recibidos;
-}
 
 function atender(string $mensaje): ResultadoCiclo
 {
@@ -159,6 +110,42 @@ it('corta por tope de vueltas', function () {
 
     expect($resultado->final)->toBe(ResultadoCiclo::TOPE_VUELTAS)
         ->and($resultado->vueltas)->toBe(CicloAgente::MAX_VUELTAS);
+});
+
+it('corta por los topes de tokens, dinero y herramientas de la configuración (§5.6)', function (string $tope, mixed $valor, string $final) {
+    config(["services.anthropic.topes_agente.{$tope}" => $valor]);
+    claudeGuionado(
+        claudeResponde('tool_use', [pideHerramienta('hay_repartidores', [], 'toolu_1'), pideHerramienta('ver_tarifas', [], 'toolu_2')]),
+        claudeResponde('end_turn', [dice('Sí hay motos.')]),
+    );
+
+    expect(atender('¿Hay motos?')->final)->toBe($final);
+})->with([
+    'tokens' => ['tokens', 500, ResultadoCiclo::TOPE_TOKENS],
+    'dinero' => ['usd', 0.00001, ResultadoCiclo::TOPE_COSTO],
+    'herramientas' => ['herramientas', 1, ResultadoCiclo::TOPE_HERRAMIENTAS],
+]);
+
+it('pasado el tope de consultas a Google la herramienta se rechaza y el agente puede preguntar al cliente', function () {
+    config(['services.anthropic.topes_agente.google' => 1]);
+    $ubicar = fn (string $direccion, string $id) => pideHerramienta('ubicar_direccion', ['direccion' => $direccion, 'entre_calles' => '', 'lugar' => '', 'zona' => '', 'id_punto_cercano' => ''], $id);
+    claudeGuionado(
+        claudeResponde('tool_use', [$ubicar('Hidalgo 10, Centro', 'toolu_1'), $ubicar('Morelos 20, Alameda', 'toolu_2')]),
+        claudeResponde('end_turn', [dice('¿Me confirmas la dirección de entrega?')]),
+    );
+
+    $resultado = atender('De Hidalgo 10 a Morelos 20');
+
+    expect($resultado->final)->toBe(ResultadoCiclo::RESPONDIO)
+        ->and($resultado->ejecuciones[0]->resultado->estado)->toBe('ok')
+        ->and($resultado->ejecuciones[1]->resultado->errores[0]['codigo'])->toBe('TOPE_GOOGLE');
+});
+
+it('el costo sale de los tokens y de los precios del modelo; un modelo sin precio se cuenta con el más caro', function () {
+    $tokens = ['entrada' => 1_000_000, 'salida' => 1_000_000, 'cache_leida' => 1_000_000, 'cache_escrita' => 0];
+
+    expect(ResultadoCiclo::costo($tokens, 'claude-haiku-5-5'))->toBe(0.61)
+        ->and(ResultadoCiclo::costo($tokens, 'modelo-nuevo'))->toBe(12.1);
 });
 
 it('una falla de la API, una negativa o una respuesta cortada no dan respuesta utilizable (T-08)', function () {

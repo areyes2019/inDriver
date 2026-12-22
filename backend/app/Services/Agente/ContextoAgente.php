@@ -29,6 +29,9 @@ class ContextoAgente
     /** @var array<string, ResultadoHerramienta> */
     private array $consultasHechas = [];
 
+    /** @var array<int, true> */
+    private array $objetivosTocados = [];
+
     /**
      * Lo que el servidor le mandaría al cliente además de la respuesta del agente (el resumen con
      * sus botones). En la Fase 2 nadie lo envía: el comando de prueba lo muestra (F2-02).
@@ -144,7 +147,7 @@ class ContextoAgente
             }
         }
 
-        $id = 'p'.(count($this->puntos) + 1);
+        $id = 'p'.(max([0, ...array_map(fn (string $k) => (int) substr($k, 1), array_keys($this->puntos))]) + 1);
         $this->puntos[$id] = ['direccion' => $direccion, 'lat' => $lat, 'lng' => $lng, 'origen' => $origen];
 
         return $id;
@@ -156,6 +159,50 @@ class ContextoAgente
     public function punto(string $id): ?array
     {
         return $this->puntos[$id] ?? null;
+    }
+
+    /**
+     * Todos los puntos de la tarea, para guardarlos con los objetivos (§5.6, E3-01).
+     *
+     * @return array<string, array{direccion: string, lat: float, lng: float, origen: string}>
+     */
+    public function puntos(): array
+    {
+        return $this->puntos;
+    }
+
+    /**
+     * Los puntos que el servidor ubicó en mensajes anteriores: el modelo los sigue viendo con el mismo
+     * identificador. Solo se aceptan con sus cuatro datos.
+     *
+     * @param  array<string, mixed>  $puntos
+     */
+    public function restaurarPuntos(array $puntos): void
+    {
+        foreach ($puntos as $id => $punto) {
+            if (is_string($id) && preg_match('/^p\d+$/', $id) === 1 && is_array($punto)
+                && isset($punto['direccion'], $punto['lat'], $punto['lng'], $punto['origen'])) {
+                $this->puntos[$id] = [
+                    'direccion' => (string) $punto['direccion'],
+                    'lat' => (float) $punto['lat'],
+                    'lng' => (float) $punto['lng'],
+                    'origen' => (string) $punto['origen'],
+                ];
+            }
+        }
+    }
+
+    public function marcarObjetivo(int $idObjetivo): void
+    {
+        $this->objetivosTocados[$idObjetivo] = true;
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function objetivosTocados(): array
+    {
+        return array_keys($this->objetivosTocados);
     }
 
     /** Idempotencia: una misma llamada del modelo (por su id) se atiende una sola vez. */

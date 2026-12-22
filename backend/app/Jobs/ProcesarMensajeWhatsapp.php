@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Models\Tenant as TenantModel;
+use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\WhatsappNumero;
 use App\Services\ModificacionRuta\ModificacionRutaService;
@@ -18,6 +19,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -47,6 +49,9 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
     /** @var array<int, int> */
     public array $backoff = [10, 30];
 
+    /** T-12: lo más que espera un mensaje a que termine el anterior; con lo que tarda el suyo cabe en `$timeout`. */
+    private const SEGUNDOS_DE_ESPERA = 45;
+
     /**
      * @param  bool  $retomar  spec tenant/031 v1.9, RN-137 y RN-138: el bot vuelve tras una pausa y
      *                         contesta lo que llegó mientras tanto, aunque ya esté marcado como atendido.
@@ -71,12 +76,33 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
         }
 
         try {
-            $this->atender($cliente, $conversacion);
+            $this->conCandado(fn () => $this->atender($cliente, $conversacion));
         } finally {
             if (! $yaInicializado) {
                 tenancy()->end();
             }
         }
+    }
+
+    /**
+     * spec tenant/050, T-12: con el agente de logística encendido, dos mensajes seguidos del mismo
+     * cliente se atienden uno tras otro. Si el candado no se libera a tiempo, el job se reintenta.
+     * Apagado, todo sigue como antes.
+     */
+    private function conCandado(callable $atender): void
+    {
+        if (! ConfiguracionTenant::agenteLogistica()) {
+            $atender();
+
+            return;
+        }
+
+        $idConversacion = WhatsappMensaje::whereKey($this->idMensaje)->value('id_conversacion');
+
+        // La caché por defecto y no la fachada a secas: con la tenencia iniciada, esa pide etiquetas.
+        Cache::store(config('cache.default'))
+            ->lock('whatsapp:conversacion:'.$this->tenant->getTenantKey().':'.$idConversacion, $this->timeout + self::SEGUNDOS_DE_ESPERA)
+            ->block(self::SEGUNDOS_DE_ESPERA, $atender);
     }
 
     public function failed(\Throwable $e): void

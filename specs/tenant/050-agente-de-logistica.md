@@ -205,7 +205,7 @@ Revisión del 2026-12-21 sobre la rama `feature/smart-driver` (último commit 08
 | T-07 | **El agente no tiene herramienta para crear, cancelar ni cambiar envíos.** Crear sigue siendo el botón Confirmar → `ConfirmacionEnvioService` (lo de hoy). Cancelar un envío ya creado o cambiar la ruta pasa a una persona. Si el cliente pide cancelar un envío ya creado, el agente usa `pasar_a_persona` con el motivo "Pide cancelar PED-…" (marca en la bandeja), lo anota en el envío y le dice al cliente que el despachador lo cancelará y que le llegará el aviso (031 RN-47); el despachador cancela desde el Panel (031 RN-70) | Ver 4.3.3 y 4.3.7. **Aprobada por el dueño el 2026-12-21**: el agente nunca cancela, ni siquiera sin repartidor asignado |
 | T-08 | **Respaldo automático al bot clásico** del mismo mensaje ante error de la API, negativa (`refusal`), respuesta cortada, tope de vueltas o de tiempo, o una respuesta que no pasa los filtros. Se anota en la traza | Nunca silencio (031 RN-24) ni doble respuesta. **Aprobada por el dueño el 2026-12-21** |
 | T-09 | La refactorización (Fase 1) **mueve código sin reescribirlo** y se entrega sola, con las 259 pruebas en verde, antes de cualquier cambio de IA | Es el riesgo más grande y no depende de ninguna decisión comercial. **Resuelta por el dueño el 2026-12-21 con su prompt de la etapa 01**: primero el registro y las herramientas de consulta (no necesitan la refactorización); al final de la misma etapa, por separado, la extracción del borrador moviendo código, con las 259 pruebas sin tocar |
-| T-10 | Tabla nueva `agente_ejecuciones` (traza). No se crean tablas de conversación, memoria ni clientes: se usan las de hoy | Sin duplicados. **Aprobada por el dueño el 2026-12-21** (borrado a 90 días) |
+| T-10 | Tabla nueva `agente_ejecuciones` (traza). No se crean tablas de conversación, memoria ni clientes: se usan las de hoy | Sin duplicados. **Aprobada por el dueño el 2026-12-21** (borrado a 90 días). **Cambiada por E3-01 (2026-12-21)**: se agrega una segunda tabla, `agente_objetivos` (§5.6) |
 | T-11 | En la v1 el agente atiende hojas **REAL** de envío o recepción y los mensajes sin hoja. La comida (048), la prueba y la cotización comercial (049) y los pasos de registro siguen en el bot clásico | Reduce el alcance. Esos flujos dependen de botones y se aprobaron hace dos días. **Aprobada por el dueño el 2026-12-21**; pasar esos flujos al agente requiere autorización aparte |
 | T-12 | Candado por conversación (`Cache::lock`) en el job antes de pensar en un segundo worker | Dos mensajes seguidos del mismo cliente no deben procesarse a la vez. **Aprobada por el dueño el 2026-12-21**: el segundo worker solo si los tiempos reales de moto-panda lo piden (droplet de 2 GB) |
 | T-13 | Las pruebas simulan el cliente de Anthropic con respuestas guionadas (`tool_use` → `end_turn`) y Google con `Http::fake`, como hoy | Pruebas sin costo y repetibles. **Aprobada por el dueño el 2026-12-21** |
@@ -384,6 +384,69 @@ manda el mismo resumen con los mismos botones, Confirmar funciona sin cambios (E
   2. Guardar entre mensajes los puntos ubicados (`id_punto`) de la conversación: en el comando persisten en
      el mismo `ContextoAgente`, pero con WhatsApp cada mensaje arma un contexto nuevo.
   3. El motivo de `pasar_a_persona` sin envío, en la traza (ya anotado arriba).
+
+### 5.6 Etapa 03 del dueño: razonamiento orientado a objetivos (Fase 3)
+
+El prompt de la etapa 03 (2026-12-21) se suma a la Fase 3 de §11: orquestador con objetivos
+persistibles, ciclo observar → comprender → recuperar contexto → objetivo → investigar → plan →
+herramientas → evaluar → replanificar → comunicar → supervisar, topes configurables, traza sin
+razonamiento interno e interruptor con el bot clásico de respaldo. Confirmar sigue siendo
+obligatorio para crear un envío (E1-02, T-07): los botones son comodidad y confirmación.
+
+| # | Decisión | Estado |
+|---|---|---|
+| E3-01 | Tabla nueva `agente_objetivos` (por flotilla): id, conversación, cliente, descripción, tipo, prioridad, estado (nuevo, investigando, planificando, esperando información, esperando autorización, ejecutando, supervisando, resuelto, escalado, no resoluble), datos confirmados, faltantes, restricciones, acciones pendientes, autorizaciones necesarias, resultado verificable y fechas. El objetivo de pedir un envío **apunta** a la hoja (`id_solicitud`) y sus faltantes salen de `faltantes()`: no copia sus datos. Los demás guardan solo lo que necesitan (folio, `id_punto` con su ubicación, cifras calculadas por el servidor). Guarda los puntos ubicados entre mensajes (pendiente 2 de §5.5). Se borra a los 90 días. No modifica tablas existentes. Cambia T-10 | **Aprobada por el dueño el 2026-12-21** |
+| E3-02 | Supervisar compromisos pendientes = retomar los objetivos abiertos **cuando el cliente vuelve a escribir** (aunque sea de otro tema): el agente los ve en su contexto y los retoma o cierra. Ningún proceso espera y el agente no manda mensajes por su cuenta. Un objetivo sin novedad en 24 h se cierra solo. Los mensajes por iniciativa del agente (seguimientos internos) son regla comercial nueva y quedan para la Fase 5, con autorización aparte | **Aprobada por el dueño el 2026-12-21** |
+| E3-03 | Orden de la Fase 3, cada parte con sus pruebas en verde y desplegada **apagada**: **3a** motor (objetivos y orquestador, historial C-04, traza `agente_ejecuciones`, topes de vueltas, tiempo, tokens, herramientas y USD por mensaje y por día, pausa ante fallas de la API, candado por conversación, filtros, enrutador con interruptor y respaldo al clásico, los 3 pendientes de §5.5 y pruebas de pláticas no lineales, ambiguas, con varios objetivos, correcciones, interrupciones y errores de herramientas; con el interruptor apagado, las 259 pruebas del bot sin tocarlas); **3b** Panel (interruptor y tope en Configuración → WhatsApp, 🤖 en la bandeja, traza en Ver detalle); **3c** evaluación (60 a 100 casos de C-09 más necesidades que el árbol no contempla; `agente:evaluar` con autorización de cada corrida). La Fase 4 (aviso de privacidad y encendido en moto-panda) se autoriza aparte | **Aprobada por el dueño el 2026-12-21** |
+
+
+#### Parte 3a: el motor (implementada el 2026-12-21, sin desplegar)
+
+Cómo quedó, pieza por pieza. Todo está apagado por omisión (`agente_logistica = No`).
+
+| Pieza | Qué hace |
+|---|---|
+| Migración `2026_12_26_100000_create_agente_tables` | Crea `agente_objetivos` (E3-01) y `agente_ejecuciones` (T-10). No toca tablas existentes |
+| `AgenteObjetivo`, `AgenteEjecucion` | Modelos. `AgenteEjecucion::gastoDeHoy()` suma el costo del día de la flotilla (C-03) |
+| `ConfiguracionTenant::agenteLogistica()` y `agenteTopeUsdDia()` | El interruptor (`No` por omisión) y el tope del día (USD 2 por omisión). El Panel los mostrará en 3b |
+| `config/services.php` → `anthropic.topes_agente` y `precios_agente` | Topes por mensaje: 6 vueltas, 45 s, 80 000 tokens, 12 herramientas, 6 consultas a Google y USD 0.05; precios de Haiku 5.5 y Sonnet 5.5 para el costo. Se cambian con variables `WHATSAPP_AGENTE_*` sin tocar código |
+| `AgenteLogisticaService` (orquestador) | Revisa la pausa y el tope del día; arma el contexto (`<historial>` de 20 mensajes en 24 h, `<cliente>`, `<hoja>`, `<objetivos>`, `<puntos_ubicados>`); corre el ciclo; filtra la respuesta (sin "usted", hasta 600 caracteres, sin etiquetas internas; las cifras ya las revisa el ciclo, T-06); guarda una fila de traza por mensaje con herramientas, objetivos tocados, tokens y costo; devuelve el resumen del servidor con sus botones y la frase del agente antes (§6.3 paso 6). Con cualquier falla devuelve `null` y contesta el bot de siempre (T-08) |
+| `ObjetivosAgente` | Pone al día los objetivos antes de cada mensaje: cierra los que llevan 24 h sin novedad (`vencido`, E3-02) y resuelve el de pedir un envío cuando su hoja se confirmó (con el folio) o lo descarta si se canceló. Guarda y restaura los puntos ubicados entre mensajes |
+| Herramienta `actualizar_objetivo` (nivel borrador) | El modelo registra o pone al día cada objetivo. El servidor decide de quién es (conversación y cliente del contexto), rechaza objetivos de otra conversación, folios de otro cliente, objetivos ya cerrados y más de 6 abiertos. Pedir un envío se liga a la hoja, sus faltantes salen de la hoja y **no** se puede marcar resuelto: se resuelve solo con Confirmar (E1-02) |
+| `CicloAgente` | Topes desde la configuración y finales nuevos: `tope_tokens`, `tope_costo`, `tope_herramientas` y `sin_progreso` (la misma herramienta con la misma entrada falla dos veces). Pasado el tope de Google, la consulta se rechaza (`TOPE_GOOGLE`) y el modelo puede preguntarle al cliente. Instrucciones nuevas: objetivos, varias necesidades sin mezclar, contradicciones, cambio de plan, y **mandar solo lo que cambia** en `anotar_en_hoja` (pendiente 1 de §5.5) |
+| Enrutador `tocaAlAgente()` en `ConversacionWhatsappService` | Va justo antes del extractor del bot: todo lo de antes (BAJA/ALTA, pausa, inactivo, botones, promociones, enlace de Maps, audios) sigue igual y en el mismo orden. Con el interruptor encendido, el texto libre va al agente salvo los casos de §7.3. Si el agente no contesta, el mismo mensaje sigue por el flujo de siempre. Son 28 líneas nuevas en el bot y ninguna cambiada |
+| Candado en `ProcesarMensajeWhatsapp` (T-12) | Con el agente encendido, un mensaje espera hasta 45 s a que termine el anterior de la misma conversación; si no, el job se reintenta. Apagado, el job queda igual |
+| `agente:purgar` (diario) | Borra la traza y los objetivos de más de 90 días |
+
+Decisiones técnicas que tomé dentro de lo aprobado (se pueden cambiar sin tocar reglas del negocio):
+
+- **Tope de Google:** 6 por mensaje en lugar de los 3 de §10.2. Solo ubicar recogida y entrega y
+  cotizar ya suman 3 consultas, así que con 3 el agente no podía corregir una dirección.
+- **Enrutador:** es un método del bot (`tocaAlAgente`) en lugar de una clase `EnrutadorConversacion`
+  (§6.1), porque son siete condiciones y el lugar exacto dentro de `responder()` es lo que importa.
+- **Se quedan con el bot de siempre, además de §7.3:** quien no está registrado (el registro y la
+  bienvenida comercial de 049 los lleva el bot; esto cubre el caso "contacto nuevo con ventas"), las
+  ubicaciones compartidas y los enlaces de Maps (v1).
+- **Pendiente 3 de §5.5:** el motivo de `pasar_a_persona` sin envío queda en la traza, porque la
+  traza guarda la entrada de cada herramienta.
+- **Caché:** la pausa por fallas, el aviso diario del tope y el candado usan
+  `Cache::store(config('cache.default'))`, no la fachada sola (con la tenencia iniciada pide
+  etiquetas que la caché de base de datos no tiene; ver `FcmSender`).
+- Los puntos se guardan en los objetivos abiertos. Si el agente ubica una dirección sin haber
+  registrado un objetivo, ese punto no pasa al siguiente mensaje y tendría que ubicarlo otra vez.
+
+Resultado de las pruebas (2026-12-21): **338 en verde (1,811 comprobaciones)** en una sola corrida,
+las 259 del bot sin tocarlas más todas las del agente. Las nuevas (`AgenteOrquestadorTest` y los
+topes en `AgenteCicloTest`) cubren: interruptor apagado sin llamar al agente; respuesta con contexto
+y traza con costo; respaldo ante falla de la API; pausa tras 3 fallas; tope del día anotado una vez;
+los casos de §7.3; hoja armada por el agente, resumen con botones, Confirmar de siempre y objetivo
+resuelto; tres necesidades en un mensaje con sus propios datos y retomadas tras una interrupción;
+cierre a 24 h; puntos entre mensajes; cambio de plan ante un resultado inesperado y respaldo sin
+progreso; filtros de salida; reglas de `actualizar_objetivo`; candado del job; `agente:purgar`; topes
+de tokens, dinero, herramientas y Google, y el costo.
+
+Lo que falta para encender en una flotilla real: 3b (Panel), 3c (evaluación) y la Fase 4 (aviso de
+privacidad C-08 y encendido en moto-panda), cada una con su autorización.
 
 ## 6. Arquitectura
 
