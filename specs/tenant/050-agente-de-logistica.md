@@ -636,7 +636,11 @@ Decisiones cerradas el 2026-12-22. Lo que se construye en la etapa 04, sin tabla
   su entrada la sigue revisando `ValidadorEsquema`. Ojo para herramientas futuras: cada estricta
   nueva acerca a ese límite.
 - Pruebas: `AgenteMemoriaTest` (10) y una en `AgenteEvaluacionTest`; 364 del agente y del bot en
-  verde. Falta: desplegar (con aviso) y correr los 4 casos nuevos (C-09, con aviso de costo).
+  verde. Desplegado 3418986 el 2026-12-22 (backend y frontend, verify OK). Corrida de inv-21..24 en
+  moto-panda: 4/4, USD 0.005. Detalles vistos al leerla: en inv-21 el agente repite "¿tú le das el
+  paquete…?" porque la confirmación automática del caso no contesta eso (artefacto de la prueba); en
+  inv-24 ofrece "guardar tu nueva dirección", que ninguna herramienta hace (se guarda al confirmar un
+  envío, RN-40): ajuste de instrucciones pendiente de decidir.
 
 ## 6. Arquitectura
 
