@@ -96,6 +96,12 @@ class ActualizarObjetivo implements Herramienta
         $estado = (string) $entrada['estado'];
         $folio = strtoupper(trim((string) $entrada['folio']));
 
+        // Ajuste 2 de la parte 3c: el de pedir un envío de la hoja abierta ya lo creó el servidor; se
+        // actualiza ese en lugar de duplicarlo.
+        if ($id === 0 && $tipo === 'pedir_envio') {
+            $id = $this->objetivos->pedirEnvioDe($contexto, $contexto->hojaAbierta())?->id_objetivo ?? 0;
+        }
+
         if ($id === 0) {
             if ($this->objetivos->abiertos($contexto)->count() >= AgenteObjetivo::MAX_ABIERTOS) {
                 return ResultadoHerramienta::error('DEMASIADOS_OBJETIVOS', 'El cliente ya tiene '.AgenteObjetivo::MAX_ABIERTOS.' objetivos abiertos: cierra los que ya no apliquen.', true);

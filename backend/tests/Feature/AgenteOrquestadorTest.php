@@ -13,6 +13,7 @@ use App\Models\WhatsappNumero;
 use App\Services\Agente\AgenteLogisticaService;
 use App\Services\Agente\ContextoAgente;
 use App\Services\Agente\ModeloAgente;
+use App\Services\Agente\ObjetivosAgente;
 use App\Services\Agente\PoliticaAutonomia;
 use App\Services\Agente\RegistroHerramientas;
 use App\Services\Whatsapp\ConversacionWhatsappService;
@@ -384,6 +385,63 @@ it('los puntos que ubicó el servidor siguen sirviendo en el siguiente mensaje',
     expect(bloqueEnviado($recibidos, 'puntos_ubicados'))->toContain('"p1"')
         ->and($hoja->entrega_direccion)->toContain('Morelos 20')
         ->and($hoja->recogida_direccion)->toContain('Hidalgo 10');
+});
+
+it('los puntos sirven en el siguiente mensaje aunque no haya objetivos, y vencen a las 2 horas (ajuste 2 de la parte 3c)', function () {
+    encenderAgente();
+    clienteDelAgente();
+
+    claudeGuionado(
+        claudeResponde('tool_use', [ubicarEn('Morelos 20, Alameda', 'toolu_1')]),
+        claudeResponde('end_turn', [dice('Sí llegamos a Morelos 20. ¿De dónde sería?')]),
+    );
+    clienteEscribe($this->conversacion, ['texto' => '¿Llegan a Morelos 20?']);
+
+    expect(AgenteObjetivo::count())->toBe(0);
+
+    $recibidos = claudeGuionado(claudeResponde('end_turn', [dice('Va.')]));
+    clienteEscribe($this->conversacion, ['texto' => 'Ok']);
+
+    expect(bloqueEnviado($recibidos, 'puntos_ubicados'))->toContain('"p1"')->toContain('Morelos 20');
+
+    $this->travel(ObjetivosAgente::MINUTOS_PUNTOS + 1)->minutes();
+    $recibidos = claudeGuionado(claudeResponde('end_turn', [dice('Hola otra vez.')]));
+    clienteEscribe($this->conversacion, ['texto' => 'Hola']);
+
+    expect(bloqueEnviado($recibidos, 'puntos_ubicados'))->not->toContain('Morelos 20');
+});
+
+it('al anotar en la hoja el servidor crea el objetivo de pedir un envío y no lo duplica si el agente lo pide (ajuste 2 de la parte 3c)', function () {
+    encenderAgente();
+    clienteDelAgente();
+
+    claudeGuionado(
+        claudeResponde('tool_use', [pideHerramienta('anotar_en_hoja', hojaCon(['sentido' => 'enviar', 'que_se_envia' => 'Un pastel']), 'toolu_1')]),
+        claudeResponde('tool_use', [pideHerramienta('actualizar_objetivo', objetivoCon(['tipo' => 'pedir_envio', 'descripcion' => 'Mandar un pastel', 'estado' => 'esperando_informacion']), 'toolu_2')]),
+        claudeResponde('end_turn', [dice('¿De dónde lo recogemos?')]),
+    );
+    clienteEscribe($this->conversacion, ['texto' => 'Quiero mandar un pastel']);
+
+    $objetivo = AgenteObjetivo::sole();
+    expect($objetivo->tipo)->toBe('pedir_envio')
+        ->and($objetivo->id_solicitud)->toBe(WhatsappSolicitud::sole()->id_solicitud)
+        ->and($objetivo->descripcion)->toBe('Mandar un pastel')
+        ->and($objetivo->abierto())->toBeTrue()
+        ->and(AgenteEjecucion::sole()->pasos['objetivos'])->toBe([$objetivo->id_objetivo]);
+});
+
+it('una hoja que empezó con el bot de siempre recibe su objetivo cuando el agente anota en ella (ajuste 2 de la parte 3c)', function () {
+    encenderAgente();
+    clienteDelAgente();
+    $hoja = WhatsappSolicitud::create(['id_conversacion' => $this->conversacion->id_conversacion, 'estado' => WhatsappSolicitud::ABIERTA, 'sentido' => WhatsappSolicitud::ENVIAR]);
+
+    claudeGuionado(
+        claudeResponde('tool_use', [pideHerramienta('anotar_en_hoja', hojaCon(['que_se_envia' => 'Unos documentos']), 'toolu_1')]),
+        claudeResponde('end_turn', [dice('Anotado.')]),
+    );
+    clienteEscribe($this->conversacion, ['texto' => 'Son unos documentos']);
+
+    expect(AgenteObjetivo::sole())->tipo->toBe('pedir_envio')->id_solicitud->toBe($hoja->id_solicitud)->descripcion->toBe('Pedir un envío');
 });
 
 it('si una herramienta devuelve algo inesperado el agente cambia de plan; si reintenta lo mismo, contesta el bot de siempre', function () {

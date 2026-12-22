@@ -8,7 +8,9 @@ use App\Models\Tenant\AgenteObjetivo;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Services\Agente\Herramientas\HerramientaDeHoja;
 use App\Services\Whatsapp\HojaEnvioService;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Los objetivos del cliente entre mensajes (spec tenant/050, §5.6, E3-01 y E3-02).
@@ -20,6 +22,9 @@ use Illuminate\Support\Collection;
  */
 class ObjetivosAgente
 {
+    /** Los puntos ubicados duran lo que una hoja (031 RN-45): 2 horas desde el último mensaje. */
+    public const MINUTOS_PUNTOS = 120;
+
     public function __construct(private readonly HojaEnvioService $hojas) {}
 
     /**
@@ -78,7 +83,9 @@ class ObjetivosAgente
     }
 
     /**
-     * Restaura en el contexto los puntos que se ubicaron en mensajes anteriores.
+     * Restaura en el contexto los puntos que se ubicaron en mensajes anteriores: los de la memoria de
+     * la visita y, mientras queden, los que se guardaban en los objetivos (columna `puntos`, obsoleta
+     * desde el ajuste 2 de la parte 3c; no borrar todavía).
      *
      * @param  Collection<int, AgenteObjetivo>  $abiertos
      */
@@ -87,11 +94,15 @@ class ObjetivosAgente
         foreach ($abiertos as $objetivo) {
             $contexto->restaurarPuntos((array) $objetivo->puntos);
         }
+
+        if ($contexto->conversacion !== null) {
+            $contexto->restaurarPuntos((array) $this->cache()->get($this->llavePuntos($contexto), []));
+        }
     }
 
     /**
-     * Guarda los puntos de la tarea en los objetivos abiertos de la conversación, para el siguiente
-     * mensaje (pendiente 2 de la Fase 2).
+     * Guarda los puntos de la tarea en la memoria de la visita, para el siguiente mensaje, haya o no
+     * objetivos abiertos. Cada mensaje renueva las 2 horas.
      */
     public function guardarPuntos(ContextoAgente $contexto): void
     {
@@ -99,10 +110,69 @@ class ObjetivosAgente
             return;
         }
 
-        AgenteObjetivo::where('id_conversacion', $contexto->conversacion->id_conversacion)
-            ->abiertos()
-            ->get()
-            ->each(fn (AgenteObjetivo $objetivo) => $objetivo->update(['puntos' => $contexto->puntos()]));
+        $this->cache()->put($this->llavePuntos($contexto), $contexto->puntos(), now()->addMinutes(self::MINUTOS_PUNTOS));
+    }
+
+    /**
+     * El objetivo de pedir un envío ligado a la hoja: si no hay uno abierto, el servidor lo crea, o
+     * liga uno abierto que todavía no tenía hoja. `null` si la hoja la atiende el bot o el cliente ya
+     * tiene el máximo de objetivos abiertos.
+     */
+    public function asegurarPedirEnvio(ContextoAgente $contexto, WhatsappSolicitud $hoja): ?AgenteObjetivo
+    {
+        if ($contexto->conversacion === null || ! $hoja->exists || $hoja->esComida() || $hoja->esComercial()) {
+            return null;
+        }
+
+        $abiertos = $this->abiertos($contexto);
+        $objetivo = $abiertos->first(fn (AgenteObjetivo $o) => $o->tipo === 'pedir_envio' && $o->id_solicitud === $hoja->id_solicitud)
+            ?? $abiertos->first(fn (AgenteObjetivo $o) => $o->tipo === 'pedir_envio' && $o->id_solicitud === null);
+
+        if ($objetivo !== null) {
+            if ($objetivo->id_solicitud === null) {
+                $objetivo->update(['id_solicitud' => $hoja->id_solicitud]);
+                $contexto->marcarObjetivo($objetivo->id_objetivo);
+            }
+
+            return $objetivo;
+        }
+
+        if ($abiertos->count() >= AgenteObjetivo::MAX_ABIERTOS) {
+            return null;
+        }
+
+        $objetivo = AgenteObjetivo::create([
+            'id_conversacion' => $contexto->conversacion->id_conversacion,
+            'id_cliente' => $contexto->cliente?->id_cliente,
+            'id_solicitud' => $hoja->id_solicitud,
+            'tipo' => 'pedir_envio',
+            'descripcion' => 'Pedir un envío',
+            'prioridad' => 'normal',
+            'estado' => 'esperando_informacion',
+        ]);
+        $contexto->marcarObjetivo($objetivo->id_objetivo);
+
+        return $objetivo;
+    }
+
+    /** El objetivo abierto de pedir un envío ligado a esa hoja, si lo hay. */
+    public function pedirEnvioDe(ContextoAgente $contexto, ?WhatsappSolicitud $hoja): ?AgenteObjetivo
+    {
+        if ($hoja === null || ! $hoja->exists) {
+            return null;
+        }
+
+        return $this->abiertos($contexto)->first(fn (AgenteObjetivo $o) => $o->tipo === 'pedir_envio' && $o->id_solicitud === $hoja->id_solicitud);
+    }
+
+    private function cache(): Repository
+    {
+        return Cache::store(config('cache.default'));
+    }
+
+    private function llavePuntos(ContextoAgente $contexto): string
+    {
+        return 'agente:'.tenant()?->getTenantKey().':puntos:'.$contexto->conversacion?->id_conversacion;
     }
 
     /**

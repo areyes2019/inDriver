@@ -482,7 +482,7 @@ y 047 v1.5.
 Pruebas: dos del enrutador en `AgenteOrquestadorTest` (fuera de la lista no se llama a Claude; en la
 lista sí contesta) y la de la ruta en `AvisoQuienRecibeConfigTest`.
 
-#### La comida pasa al bot (implementada el 2026-12-21, sin desplegar)
+#### La comida pasa al bot (desplegada el 2026-12-21, 3b83652)
 
 En la primera prueba del dueño el agente armó como envío normal un pedido de comida de un negocio.
 Spec 031 v1.18 (D41, RN-177), 048 v1.2 y 047 v1.6.
@@ -502,6 +502,21 @@ implementación por texto.
 Pruebas: tres en `AgenteOrquestadorTest` (apagada no se ofrece; encendida pasa el mismo mensaje sin
 otra vuelta y el siguiente ya no pasa por el agente; con un envío a medias la hoja pasa a comida con
 lo que tenía y el objetivo se cierra) y el conteo de herramientas en `AgenteHojaTest`.
+
+#### Memoria de puntos y objetivo de pedir un envío (implementados el 2026-12-21, sin desplegar)
+
+En la primera prueba del dueño el agente registró objetivos en 9 de 28 mensajes; los puntos solo se
+guardaban en objetivos abiertos, así que en los demás volvió a buscar direcciones ya ubicadas. El
+dueño eligió las dos piezas (opción 3). Sin cambio de reglas comerciales ni de lo que ve el cliente.
+
+| Pieza | Qué hace |
+|---|---|
+| `ObjetivosAgente::guardarPuntos()` / `restaurarPuntos()` | Los puntos van a la caché por conversación (`agente:{flotilla}:puntos:{conversación}`) por 2 horas, renovadas en cada mensaje, haya o no objetivos (§9, capa 9.1b). Se siguen leyendo los de `agente_objetivos.puntos` mientras existan |
+| `ObjetivosAgente::asegurarPedirEnvio()` | Tras cada `anotar_en_hoja` correcto: si no hay un objetivo abierto de pedir un envío ligado a esa hoja, liga uno abierto sin hoja o crea "Pedir un envío" (`esperando_informacion`). No con hojas de comida, prueba o cotización ni pasando el máximo de 6. También cubre una hoja que empezó con el bot de siempre |
+| `actualizar_objetivo` | Con `id_objetivo` 0 y tipo `pedir_envio`, si ya hay uno abierto de la hoja actualiza ese en lugar de duplicarlo |
+
+Pruebas: tres en `AgenteOrquestadorTest` (los puntos sirven sin objetivos y vencen a las 2 horas; la
+primera anotación crea el objetivo y no se duplica; una hoja del bot recibe su objetivo).
 
 ## 6. Arquitectura
 
@@ -628,6 +643,7 @@ Reglas de todas las herramientas:
 | 9.1 Trabajo | El envío que se está armando | `whatsapp_solicitudes` (hoy) | 2 h como hoy |
 | 9.2 Conversación | Mensajes de la visita actual, máximo 20, máximo 24 h (C-04) | `whatsapp_mensajes` (hoy) | 90 días como hoy |
 | 9.3 Persistente | Cliente, negocio, direcciones guardadas, últimos envíos, ficha comercial | `clientes`, `direcciones_clientes`, `pedidos`, `whatsapp_conversaciones` (hoy) | Como hoy |
+| 9.1b Puntos ubicados | Los `id_punto` que ubicó el servidor en la visita, con dirección y coordenadas (2026-12-21, ajuste 2 de la parte 3c) | Caché del servidor por conversación (no en tablas); la columna `agente_objetivos.puntos` queda obsoleta, se lee mientras tenga datos y no se borra todavía | 2 h desde el último mensaje, como la hoja |
 | 9.4 Operativa | Cada ciclo: origen, modelo, herramientas llamadas (nombre, entrada resumida, éxito o error, ms), resultado (respondió, respaldo, tope, error), tokens de entrada, de caché y de salida, costo estimado en USD y duración | **`agente_ejecuciones`** (nueva, por flotilla) | 90 días |
 
 `agente_ejecuciones`: `id_ejecucion`, `id_conversacion` (nulable), `id_mensaje` (nulable),

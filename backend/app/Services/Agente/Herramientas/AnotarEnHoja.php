@@ -6,6 +6,7 @@ namespace App\Services\Agente\Herramientas;
 
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Services\Agente\ContextoAgente;
+use App\Services\Agente\ObjetivosAgente;
 use App\Services\Agente\ResultadoHerramienta;
 use App\Services\Whatsapp\ExtraccionPedido;
 use App\Services\Whatsapp\FrasesBot;
@@ -21,7 +22,7 @@ use App\Support\Programacion;
  */
 class AnotarEnHoja extends HerramientaDeHoja
 {
-    public function __construct(HojaEnvioService $hojas, private readonly FrasesBot $frases)
+    public function __construct(HojaEnvioService $hojas, private readonly FrasesBot $frases, private readonly ObjetivosAgente $objetivos)
     {
         parent::__construct($hojas);
     }
@@ -174,6 +175,9 @@ class AnotarEnHoja extends HerramientaDeHoja
         if ($hoja->isDirty() || ! $hoja->exists) {
             $hoja->save();
         }
+
+        // Ajuste 2 de la parte 3c: el objetivo de pedir un envío lo crea el servidor.
+        $this->objetivos->asegurarPedirEnvio($contexto, $hoja);
 
         $faltan = $this->faltan($hoja, $contexto);
 
