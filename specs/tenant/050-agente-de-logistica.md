@@ -642,7 +642,7 @@ Decisiones cerradas el 2026-12-22. Lo que se construye en la etapa 04, sin tabla
   inv-24 ofrece "guardar tu nueva dirección", que ninguna herramienta hace (se guarda al confirmar un
   envío, RN-40): instrucciones ajustadas el mismo día ("Tú no guardas direcciones nuevas"), desplegado 874f7ba; inv-24 otra vez bien (USD 0.002) y ya no promete guardarla.
 
-### 5.8 Etapa 05 del dueño: eventos proactivos y supervisión operativa (en decisiones)
+### 5.8 Etapa 05 del dueño: eventos proactivos y supervisión operativa (decisiones cerradas)
 
 Prompt de la etapa 05 recibido el 2026-12-22: el agente inicia tareas por situaciones que detecta
 Laravel (no solo por mensajes), investiga con herramientas, actúa o pide autorización, da
@@ -690,13 +690,13 @@ el Panel, tope de USD 2 al día por flotilla (C-03) y pausa tras 3 fallas de la 
 
 | ID | Pregunta | Propuesta | Estado |
 |---|---|---|---|
-| E5-01 | ¿Qué puede hacer el agente con un evento? | A: investiga y deja **propuesta o aviso al despachador** (nota del envío + aviso en el Panel), da seguimiento y lo cierra cuando ve que se resolvió; no ejecuta acciones ni escribe al cliente (C-11 tal como se aprobó) | Pendiente |
-| E5-02 | ¿Se construye ya o después de las 2 semanas de la v1 (C-11)? | Pendiente | Pendiente |
-| E5-03 | ¿Qué eventos entran en esta etapa? | Pendiente | Pendiente |
-| E5-04 | ¿Cómo convive con el modo automático (034)? | Pendiente | Pendiente |
-| E5-05 | Tabla nueva de eventos (dedupe, estado, correlación, seguimientos) y dónde lo ve el despachador | Pendiente | Pendiente |
-| E5-06 | Umbrales iniciales (configurables por flotilla) | Pendiente | Pendiente |
-| E5-07 | Costo: tope propio para eventos o el mismo de USD 2 al día | Pendiente | Pendiente |
+| E5-01 | ¿Qué puede hacer el agente con un evento? | A: investiga y deja **propuesta o aviso al despachador** (nota del envío + aviso en el Panel), da seguimiento y lo cierra cuando ve que se resolvió; no ejecuta acciones ni escribe al cliente (C-11 tal como se aprobó) | Aprobada el 2026-12-22 |
+| E5-02 | ¿Se construye ya o después de las 2 semanas de la v1 (C-11)? | A: ya, desplegado apagado con su propio interruptor por flotilla, separado del agente de WhatsApp; probado con eventos simulados; solo cambia la fecha de C-11 | Aprobada el 2026-12-22 |
+| E5-03 | ¿Qué eventos entran en esta etapa? | A: 9 eventos con agente: (1) publicado sin repartidor tras X min, (2) retraso en recogida, (3) retraso en entrega, (4) GPS perdido con envío en curso, (5) repartidor desconectado o devolvió el envío, (6) destinatario ausente (respuestas rápidas "No contesta el cliente" / "No encuentro la dirección"), (7) autorización de cambio de ruta vencida, (8) programado publicado que nadie toma, (9) cerrado por incidencia o devuelto (resumen y siguiente paso). Tomado, entregado, cancelado y cambio de destino sin IA: solo cierran avisos abiertos. Transferencias y compromisos fuera (no existe el dato) | Aprobada el 2026-12-22 |
+| E5-04 | ¿Cómo convive con el modo automático (034)? | A: trabajan por separado; el modo automático sigue igual (034 intacta); el agente lee la bitácora al investigar y la incluye en su aviso (p. ej. cuántas veces se reofreció y cuándo se cancelará); sin acciones duplicadas porque el agente no toca el envío (E5-01) | Aprobada el 2026-12-22 |
+| E5-05 | Tabla nueva de eventos (dedupe, estado, correlación, seguimientos) y dónde lo ve el despachador | A: tabla nueva de avisos del agente (identificador, tipo, envío, fecha, prioridad, contexto, correlación, estado, intentos, próxima revisión) y lista "Avisos del agente" en el Panel, en vivo por Reverb, enlazada al envío y visible en Ver detalle. **No se usan las notas del envío** (cada nota nueva le llega al repartidor por push): cambia la redacción de C-11 "en las notas" | Aprobada el 2026-12-22 |
+| E5-06 | Umbrales iniciales (configurables por flotilla) | A: editables por flotilla en Configuración. Iniciales: (1) sin repartidor 10 min de publicado, media; (2) recogida 30 min sin avanzar, media; (3) entrega 60 min, alta; (4) GPS 10 min sin señal con envío en curso, alta; (5) desconectado/devolvió, al momento, media; (6) destinatario ausente, al momento, alta; (7) autorización vencida, al momento, media; (8) programado sin tomar 10 min, media; (9) incidencia/devuelto, al momento, baja. Revisión cada 10 min; tras 3 revisiones sin cambio → "necesita persona" y deja de revisar; cierre automático al avanzar el envío. Sin límite de horario (no se escribe al cliente) | Aprobada el 2026-12-22 |
+| E5-07 | Costo: tope propio para eventos o el mismo de USD 2 al día | A: tope propio de USD 1 al día por flotilla, editable en Configuración; IA solo al investigar y al pasar a "necesita persona" (≈ USD 0.01 por aviso), revisiones con reglas fijas; máximo 30 investigaciones por hora por flotilla; pasado el tope o el máximo, el aviso sale igual con texto fijo sin IA | Aprobada el 2026-12-22 |
 
 Lo que resuelvo yo, salvo objeción: detección con reglas fijas en el programador (sin IA por cada
 posición GPS ni por cada cambio de estado); la IA solo cuando un evento pasa el filtro; un evento
