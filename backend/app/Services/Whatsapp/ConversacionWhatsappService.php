@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Whatsapp;
 
-use App\Console\Commands\PublicarPedidosAgendados;
 use App\Models\Tenant\AutomaticoBitacora;
 use App\Models\Tenant\Cliente;
 use App\Models\Tenant\ConfiguracionTenant;
@@ -37,7 +36,6 @@ use App\Support\TelefonoMexicano;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Log;
 
 /**
  * La conversación con la que un cliente pide un envío por WhatsApp (spec tenant/031, etapa 6).
@@ -117,9 +115,6 @@ class ConversacionWhatsappService
     /** RN-20: un pedido de WhatsApp que todavía no tiene repartidor. */
     private const ESTADOS_BUSCANDO = ['PENDIENTE', 'PUBLICADO'];
 
-    /** spec tenant/031, D26 y RN-67: un programado empieza a más tardar dentro de 24 horas. */
-    private const HORAS_MAXIMAS_PROGRAMADO = 24;
-
     /** Pasos en los que una ubicación compartida responde la pregunta (RN-41). */
     private const PASOS_DE_DIRECCION = ['entrega', 'recogida', 'recogida_ofrecida', 'entrega_ofrecida'];
 
@@ -167,6 +162,8 @@ class ConversacionWhatsappService
         private readonly OfertaPedidoService $ofertas,
         private readonly PedidoNotaService $notas,
         private readonly VentasWhatsappService $ventas,
+        private readonly HojaEnvioService $hojas,
+        private readonly ResumenEnvioService $resumenes,
     ) {}
 
     /**
@@ -1496,16 +1493,9 @@ class ConversacionWhatsappService
         return new RespuestaBot(mb_substr($resumen, 0, 1024), $this->botonesDelResumen($solicitud));
     }
 
-    /**
-     * RN-42; en comida, con los títulos de la spec tenant/048 (RN-33) y los mismos ids.
-     *
-     * @return array<string, string>
-     */
     private function botonesDelResumen(WhatsappSolicitud $solicitud): array
     {
-        return $solicitud->esComida()
-            ? [self::BOTON_CONFIRMAR => 'Confirmar envío', self::BOTON_CORREGIR => 'Modificar datos', self::BOTON_CANCELAR => 'Cancelar']
-            : [self::BOTON_CONFIRMAR => 'Confirmar', self::BOTON_CORREGIR => 'Corregir', self::BOTON_CANCELAR => 'Cancelar'];
+        return $this->resumenes->botonesDelResumen($solicitud);
     }
 
     /**
@@ -2422,26 +2412,9 @@ class ConversacionWhatsappService
         return $local->subMinutes($local->minute % Programacion::PASO_MINUTOS);
     }
 
-    /**
-     * RN-153: si el paquete lo entrega el cliente o alguien más. Si lo entrega él, se olvida a la
-     * otra persona que se hubiera anotado.
-     */
     private function anotarQuienEntrega(WhatsappSolicitud $solicitud, bool $elCliente): bool
     {
-        $quien = $elCliente ? WhatsappSolicitud::ENTREGA_CLIENTE : WhatsappSolicitud::ENTREGA_OTRA;
-
-        if ($solicitud->quien_entrega === $quien) {
-            return false;
-        }
-
-        $solicitud->quien_entrega = $quien;
-
-        if ($elCliente) {
-            $solicitud->contacto_recogida_nombre = null;
-            $solicitud->contacto_recogida_telefono = null;
-        }
-
-        return true;
+        return $this->hojas->anotarQuienEntrega($solicitud, $elCliente);
     }
 
     /** "no", "nada", "ninguna", "así está bien": no hay nada que agregar. */
@@ -2450,29 +2423,9 @@ class ConversacionWhatsappService
         return preg_match('/^\s*(no|nop|nada|ningun[ao]?|n[oó] gracias|as[ií] est[aá] bien|es todo|todo bien)\b[\s.!,]*$/iu', $texto) === 1;
     }
 
-    /**
-     * RN-121 y RN-123: suma las calles de cruce ("Entre …") y las indicaciones a las del punto, sin
-     * repetir, hasta 500 caracteres.
-     *
-     * @param  'entrega'|'recogida'  $punto
-     */
     private function anotarIndicaciones(WhatsappSolicitud $solicitud, string $punto, string $entreCalles, string $indicaciones): bool
     {
-        $nuevas = array_filter([
-            $entreCalles !== '' ? 'Entre '.preg_replace('/^\s*entre\s+/iu', '', $entreCalles) : null,
-            trim($indicaciones) !== '' ? trim($indicaciones) : null,
-        ]);
-        $campo = "{$punto}_referencias";
-        $actuales = (string) $solicitud->{$campo};
-        $agregar = array_filter($nuevas, fn (string $nueva) => mb_stripos($actuales, $nueva) === false);
-
-        if ($agregar === []) {
-            return false;
-        }
-
-        $solicitud->{$campo} = mb_substr(implode('; ', array_filter([$actuales, ...$agregar])), 0, ExtraccionPedido::MAX_INDICACIONES);
-
-        return true;
+        return $this->hojas->anotarIndicaciones($solicitud, $punto, $entreCalles, $indicaciones);
     }
 
     /**
@@ -2533,39 +2486,9 @@ class ConversacionWhatsappService
         return true;
     }
 
-    /**
-     * RN-67: la frase que explica por qué no se puede esa hora, o `null` si sí se puede.
-     *
-     * @return array{0: string, 1: array<string, string>}|null
-     */
     private function problemaConLaHora(string $fecha, string $hora): ?array
     {
-        $momento = HoraOperacion::momento($fecha, $hora);
-
-        if ($momento->lte(now())) {
-            return ['hora_pasada', []];
-        }
-
-        // spec 031 v1.13, RN-161: al menos 15 minutos, como en el Panel y la app.
-        if ($momento->lt(now()->addMinutes(Programacion::ANTICIPACION_MINUTOS))) {
-            return ['hora_muy_pronto', []];
-        }
-
-        // D26: hoy o mañana, y la ventana completa dentro de las 24 horas de la conversación.
-        $finDeVentana = $momento->copy()->addMinutes(HorarioAtencion::ventanaMinutos());
-
-        if (! in_array($fecha, [HoraOperacion::hoy(), HoraOperacion::manana()], true)
-            || $finDeVentana->gt(now()->addHours(self::HORAS_MAXIMAS_PROGRAMADO))) {
-            return ['hora_muy_lejos', []];
-        }
-
-        $horario = HorarioAtencion::deLaFlotilla();
-
-        if (! $horario->abiertoEn($momento)) {
-            return ['hora_fuera_de_horario', ['horario' => $horario->texto()]];
-        }
-
-        return null;
+        return $this->hojas->problemaConLaHora($fecha, $hora);
     }
 
     /**
@@ -2761,278 +2684,53 @@ class ConversacionWhatsappService
         return $this->anotarPunto($solicitud, $punto, (float) $guardada->latitud, (float) $guardada->longitud, $guardada->calle, $avisos);
     }
 
-    /**
-     * @param  'entrega'|'recogida'  $punto
-     * @param  array<string, string>  $avisos  dato => aviso
-     */
     private function anotarPunto(WhatsappSolicitud $solicitud, string $punto, float $lat, float $lng, string $direccion, array &$avisos): bool
     {
-        if (! $this->cotizacion->cubre($lat, $lng)) {
-            $avisos[$punto] = $this->frases->decir('fuera_de_cobertura', ['direccion' => $direccion]);
-
-            return false;
-        }
-
-        $solicitud->{"{$punto}_direccion"} = $direccion;
-        $solicitud->{"{$punto}_lat"} = $lat;
-        $solicitud->{"{$punto}_lng"} = $lng;
-
-        return true;
+        return $this->hojas->anotarPunto($solicitud, $punto, $lat, $lng, $direccion, $avisos);
     }
 
-    /**
-     * @param  'entrega'|'recogida'  $punto
-     */
     private function limpiarPunto(WhatsappSolicitud $solicitud, string $punto): void
     {
-        $solicitud->{"{$punto}_direccion"} = null;
-        $solicitud->{"{$punto}_lat"} = null;
-        $solicitud->{"{$punto}_lng"} = null;
-        // Otra dirección es otra distancia: el precio se vuelve a calcular.
-        $this->olvidarPrecio($solicitud);
-        $solicitud->km = null;
+        $this->hojas->limpiarPunto($solicitud, $punto);
     }
 
-    /**
-     * RN-01 y RN-02: la tarifa la calcula el servidor con la distancia por calle, o no se cotiza.
-     */
+    /** spec tenant/050, F2-01: la cotización vive en HojaEnvioService; aquí se guardan los minutos (049, RN-21). */
     private function cotizar(WhatsappSolicitud $solicitud): bool
     {
-        // spec tenant/035, RN-21: el mismo motor que la app de clientes. Los puntos ya pasaron por la
-        // cobertura en `anotarPunto()`, así que aquí no se vuelve a validar.
-        $cotizacion = $this->cotizacion->cotizar(
-            ['lat' => (float) $solicitud->recogida_lat, 'lng' => (float) $solicitud->recogida_lng],
-            ['lat' => (float) $solicitud->entrega_lat, 'lng' => (float) $solicitud->entrega_lng],
-            validarZona: false,
-            momento: $this->momentoDe($solicitud),
-        );
+        $cotizacion = $this->hojas->cotizar($solicitud);
 
-        if ($cotizacion->motivo === CotizacionPedidoService::SIN_TARIFAS) {
-            Log::warning('WhatsApp: la flotilla no tiene tarifas configuradas.');
-        }
-
-        if (! $cotizacion->ok()) {
+        if ($cotizacion === null) {
             return false;
         }
 
-        $solicitud->km = round((float) $cotizacion->km, 1);
-        $solicitud->importe_envio = $cotizacion->importeEnvio;
         $this->minutosCotizados = $cotizacion->minutos;
-        // spec tenant/045, RN-78: con qué horario y cuándo, para respetar el precio 5 minutos.
-        $solicitud->cotizado_en = now();
-        $solicitud->tarifa_nocturna = $cotizacion->nocturna;
 
         return true;
     }
 
-    /** spec tenant/045, RN-02: ahora para "lo antes posible"; el inicio para un programado. */
     private function momentoDe(WhatsappSolicitud $solicitud): CarbonInterface
     {
-        return $solicitud->programada()
-            ? HoraOperacion::momento((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde)
-            : now();
+        return $this->hojas->momentoDe($solicitud);
     }
 
-    /** Sin precio: el siguiente resumen lo vuelve a calcular. */
     private function olvidarPrecio(WhatsappSolicitud $solicitud): void
     {
-        $solicitud->importe_envio = null;
-        $solicitud->cotizado_en = null;
-        $solicitud->tarifa_nocturna = false;
+        $this->hojas->olvidarPrecio($solicitud);
     }
 
-    /**
-     * RN-42, con la versión 1.9: dice el sentido con sus palabras (RN-106), las indicaciones de cada
-     * punto (RN-125). Sin el enlace "Ver en el mapa" desde la versión 1.12 (RN-159).
-     *
-     * @param  Promocion|null  $promocion  spec tenant/044, §7: el envío va gratis con ella.
-     */
     private function resumen(WhatsappSolicitud $solicitud, bool $conAvisos, ?Promocion $promocion = null, ?string $telefono = null): string
     {
-        if ($solicitud->esComida()) {
-            return $this->resumenDeComida($solicitud, $conAvisos, $promocion, $telefono);
-        }
-
-        $recibe = $solicitud->recibe();
-        $quienEntrega = $solicitud->contacto_recogida_nombre ?: 'quien te lo entrega';
-        // RN-06 (versión 1.9): "remitente" es quien entrega en la recogida; "destinatario", quien recibe.
-        $paga = match (true) {
-            $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE => $recibe ? $quienEntrega : 'tú',
-            default => $recibe ? 'tú' : $solicitud->destinatario_nombre,
-        };
-        $normal = (float) $solicitud->importe_envio;
-        // RN-23: lo gratis es solo el envío; el regreso se calcula sobre la tarifa normal.
-        $envio = $promocion !== null ? 0.0 : $normal;
-        $lineaEnvio = "🛵 Envío: {$this->pesos($normal)} ({$solicitud->km} km), lo paga {$paga}";
-
-        if ($promocion !== null) {
-            // "Te quedan" ya cuenta el envío de este resumen.
-            $quedan = max(0, $this->promociones->restantesDe($promocion, (string) $telefono) - 1);
-            $paraQuien = $paga === 'tú' ? '' : " para {$paga}";
-            $lineaEnvio = "🛵 Envío: ~{$this->pesos($normal)}~ {$this->pesos(0)} ({$solicitud->km} km), gratis{$paraQuien} con {$promocion->codigo} 🎁 (te quedan {$quedan})";
-        }
-
-        $telefonoEntrega = $solicitud->contacto_recogida_telefono !== null && $solicitud->contacto_recogida_telefono !== ''
-            ? ", {$solicitud->contacto_recogida_telefono}"
-            : '';
-
-        $lineas = [
-            $this->frases->decir('resumen'),
-            '',
-            ($recibe ? '🎁 Te traemos: ' : '🎁 Envías: ').$solicitud->descripcion_paquete,
-            // RN-69.
-            ...($solicitud->programada()
-                ? ['🕐 Programado para '.HoraOperacion::enPalabras((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde)]
-                : []),
-            "📦 Recoger en: {$solicitud->recogida_direccion}",
-            ...($recibe ? ["👤 Entrega: {$quienEntrega}{$telefonoEntrega}"] : []),
-            // spec 031 v1.11, RN-157: al enviar, solo si lo entrega otra persona.
-            ...($solicitud->entregaOtraPersona() ? ["🙋 Entrega: {$quienEntrega}{$telefonoEntrega}"] : []),
-            ...(($solicitud->recogida_referencias ?? '') !== '' ? ["📝 Al recoger: {$solicitud->recogida_referencias}"] : []),
-            ($recibe ? '📍 Te lo llevamos a: ' : '📍 Entregar en: ').$solicitud->entrega_direccion,
-            ...(($solicitud->entrega_referencias ?? '') !== '' ? ["📝 Al entregar: {$solicitud->entrega_referencias}"] : []),
-            ...($recibe ? [] : ["👤 Recibe: {$solicitud->destinatario_nombre}, {$solicitud->destinatario_telefono}"]),
-            // RN-156: el teléfono del cliente es el de su WhatsApp.
-            $this->frases->decir('telefono_del_cliente'),
-            $lineaEnvio,
-            // spec tenant/045, RN-79.
-            ...($solicitud->tarifa_nocturna ? ['🌙 '.$this->frases->decir('incluye_tarifa_nocturna')] : []),
-        ];
-
-        if ($solicitud->cobro_producto === ExtraccionPedido::SI) {
-            $producto = (float) $solicitud->importe_producto;
-            $total = $producto + $envio;
-            $regreso = round($normal * PedidoEstadoService::PORCENTAJE_TARIFA_REGRESO / 100, 2);
-
-            $lineas[] = "💵 Producto: {$this->pesos($producto)}";
-
-            if ($recibe) {
-                $lineas[] = "💰 Pagas en total al recibir: {$this->pesos($total)}";
-                $lineas[] = '';
-                $lineas[] = "Al recoger, el repartidor le paga {$this->pesos($producto)} a {$quienEntrega} por el producto, y tú se lo pagas al recibir junto con el envío.";
-            } else {
-                $lineas[] = "💰 {$solicitud->destinatario_nombre} paga en total: {$this->pesos($total)}";
-                $lineas[] = '';
-                // D9, D10 y RN-09.
-                $lineas[] = $promocion !== null
-                    ? "Al recoger, el repartidor te adelanta {$this->pesos($producto)} por el producto. Si {$solicitud->destinatario_nombre} no paga, te regresa el paquete y tú le devuelves {$this->pesos($producto + $regreso)}: el adelanto y {$this->pesos($regreso)} por el regreso."
-                    : "Al recoger, el repartidor te adelanta {$this->pesos($producto)} por el producto. Si {$solicitud->destinatario_nombre} no paga, te regresa el paquete y tú le devuelves {$this->pesos($producto + $normal + $regreso)}: el adelanto, el envío y {$this->pesos($regreso)} por el regreso.";
-            }
-        }
-
-        // RN-50: confirmar con este aviso a la vista es dar el permiso.
-        if ($conAvisos) {
-            $lineas[] = '';
-            $lineas[] = $this->frases->decir('resumen_avisos');
-        }
-
-        $lineas[] = '';
-        $lineas[] = $this->frases->decir('resumen_pregunta');
-
-        return implode("\n", $lineas);
+        return $this->resumenes->resumen($solicitud, $conAvisos, $promocion, $telefono);
     }
 
-    /**
-     * spec tenant/048, RN-31 y RN-32: el resumen de la comida, con lo que se cobra al cliente y lo
-     * que pasa con el dinero en cada combinación (§7). `$conPregunta` en falso: para la confirmación
-     * (RN-38), sin la pregunta ni el aviso del permiso.
-     */
     private function resumenDeComida(WhatsappSolicitud $solicitud, bool $conAvisos, ?Promocion $promocion, ?string $telefono, bool $conPregunta = true): string
     {
-        $negocio = (string) $solicitud->nombre_negocio;
-        $recibe = (string) $solicitud->destinatario_nombre;
-        $restaurantePaga = $solicitud->quien_paga === ExtraccionPedido::PAGA_REMITENTE;
-        $cobra = $solicitud->cobro_producto === ExtraccionPedido::SI;
-        $comida = $cobra ? (float) $solicitud->importe_producto : 0.0;
-        $normal = (float) $solicitud->importe_envio;
-        // spec tenant/044, RN-23: con envío gratis, nadie paga el envío; el regreso va sobre la tarifa normal.
-        $envio = $promocion !== null ? 0.0 : $normal;
-        $regreso = round($normal * PedidoEstadoService::PORCENTAJE_TARIFA_REGRESO / 100, 2);
-        $quienPaga = $restaurantePaga ? $negocio : $recibe;
-        $lineaEnvio = "🛵 Envío: {$this->pesos($normal)} ({$solicitud->km} km), lo paga {$quienPaga}";
-
-        if ($promocion !== null) {
-            $quedan = max(0, $this->promociones->restantesDe($promocion, (string) $telefono) - 1);
-            $lineaEnvio = "🛵 Envío: ~{$this->pesos($normal)}~ {$this->pesos(0)} ({$solicitud->km} km), gratis con {$promocion->codigo} 🎁 (te quedan {$quedan})";
-        }
-
-        // RN-28: lo que paga el cliente al recibir.
-        $total = $comida + ($restaurantePaga ? 0.0 : $envio);
-
-        $lineas = [
-            $this->frases->decir('comida_resumen'),
-            '',
-            (string) $solicitud->descripcion_paquete,
-            '⏱️ '.$this->preparacionEnPalabras($solicitud),
-            "📦 Recoger en: {$solicitud->recogida_direccion}",
-            ...(($solicitud->recogida_referencias ?? '') !== '' ? ["📝 Al recoger: {$solicitud->recogida_referencias}"] : []),
-            "📍 Entregar en: {$solicitud->entrega_direccion}",
-            ...(($solicitud->entrega_referencias ?? '') !== '' ? ["📝 Al entregar: {$solicitud->entrega_referencias}"] : []),
-            "👤 Recibe: {$recibe}, {$solicitud->destinatario_telefono}",
-            $cobra ? "💵 Comida: por cobrar {$this->pesos($comida)}" : '💵 Comida: ya pagada',
-            $lineaEnvio,
-            ...($solicitud->tarifa_nocturna ? ['🌙 '.$this->frases->decir('incluye_tarifa_nocturna')] : []),
-            $total > 0 ? "💰 {$recibe} paga al recibir: {$this->pesos($total)}" : "💰 {$recibe} no paga nada al recibir",
-        ];
-
-        if ($cobra) {
-            $lineas[] = '';
-
-            if ($restaurantePaga) {
-                // RN-24 a RN-27: el envío del restaurante se descuenta de lo que el repartidor adelanta.
-                $lineas[] = $comida > $envio
-                    ? ($envio > 0
-                        ? "Al recoger, el repartidor te entrega {$this->pesos($comida - $envio)} ({$this->pesos($comida)} de la comida menos {$this->pesos($envio)} del envío)."
-                        : "Al recoger, el repartidor te entrega {$this->pesos($comida)} por la comida.")
-                    : "Al recoger, tú le pagas {$this->pesos($envio - $comida)} al repartidor (el envío menos la comida).";
-                $lineas[] = "Si {$recibe} no paga, te regresa la comida y tú le pagas {$this->pesos($comida + $regreso)}, con {$this->pesos($regreso)} por el regreso.";
-            } else {
-                // D9, D10 y RN-09 de la spec 031, como hoy.
-                $devuelve = $comida + $envio + $regreso;
-                $lineas[] = "Al recoger, el repartidor te adelanta {$this->pesos($comida)} por la comida. Si {$recibe} no paga, te regresa la comida y tú le devuelves {$this->pesos($devuelve)}: el adelanto, "
-                    .($envio > 0 ? 'el envío ' : '')."y {$this->pesos($regreso)} por el regreso.";
-            }
-        }
-
-        if ($conPregunta && $conAvisos) {
-            $lineas[] = '';
-            $lineas[] = $this->frases->decir('resumen_avisos');
-        }
-
-        if ($conPregunta) {
-            $lineas[] = '';
-            $lineas[] = $this->frases->decir('comida_resumen_pregunta');
-        }
-
-        return implode("\n", $lineas);
+        return $this->resumenes->resumenDeComida($solicitud, $conAvisos, $promocion, $telefono, $conPregunta);
     }
 
-    /**
-     * spec tenant/048, RN-31: "Listo ya", "Listo a las 13:47 · buscamos la moto a las 13:30" o, si
-     * se publica al confirmar, "Listo a las 13:22".
-     */
-    private function preparacionEnPalabras(WhatsappSolicitud $solicitud): string
-    {
-        if ($solicitud->lista_en === null || (int) $solicitud->minutos_preparacion === 0) {
-            return 'Listo ya';
-        }
-
-        $lista = 'Listo a las '.Carbon::instance($solicitud->lista_en)->setTimezone(HoraOperacion::zona())->format('H:i');
-        $busqueda = $this->horaDeBusqueda($solicitud);
-
-        return $busqueda === null ? $lista : "{$lista} · buscamos la moto a las {$busqueda}";
-    }
-
-    /** spec tenant/048, RN-20 y RN-38: a qué hora se publica un pedido de comida agendado. */
     private function horaDeBusqueda(WhatsappSolicitud $solicitud): ?string
     {
-        if (! $solicitud->programada()) {
-            return null;
-        }
-
-        return HoraOperacion::momento((string) $solicitud->fecha_servicio, (string) $solicitud->hora_desde)
-            ->subMinutes(PublicarPedidosAgendados::ANTICIPACION_MINUTOS)
-            ->format('H:i');
+        return $this->resumenes->horaDeBusqueda($solicitud);
     }
 
     private function atenderBoton(string $boton, ?WhatsappSolicitud $solicitud, WhatsappConversacion $conversacion, ?Cliente $cliente): RespuestaBot
@@ -3863,7 +3561,7 @@ class ConversacionWhatsappService
 
     private function telefonoMexicano(string $telefono): ?string
     {
-        return TelefonoMexicano::diezDigitos($telefono);
+        return $this->hojas->telefonoMexicano($telefono);
     }
 
     /**
@@ -3876,6 +3574,6 @@ class ConversacionWhatsappService
 
     private function pesos(?float $importe): string
     {
-        return '$'.number_format((float) $importe, 2);
+        return ResumenEnvioService::enPesos($importe);
     }
 }

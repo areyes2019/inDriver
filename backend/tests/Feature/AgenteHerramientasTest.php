@@ -121,7 +121,8 @@ it('las herramientas sin entrada viajan con un objeto vacío, no con una lista',
     $verCliente = collect($definiciones)->firstWhere('name', 'ver_cliente');
 
     expect(json_encode($verCliente['inputSchema']))->toContain('"properties":{}')
-        ->and(array_column($definiciones, 'name'))->toHaveCount(count(RegistroHerramientas::DEL_AGENTE));
+        // Las diez de consulta de la etapa 01 (§5.3); las de la Fase 2 no se ofrecen con esta política.
+        ->and(array_column($definiciones, 'name'))->toHaveCount(10);
 });
 
 it('rechaza sin ejecutar una herramienta desconocida, una fuera de la política o una llamada repetida', function () {

@@ -22,7 +22,8 @@ class RegistroHerramientas
     private const CLAVES_SOLO_SERVIDOR = ['maxLength', 'minLength', 'minimum', 'maximum', 'multipleOf'];
 
     /**
-     * Las herramientas del agente. En la etapa 01 (§5.3, E1-01) todas son de consulta.
+     * Las herramientas del agente: las de consulta de la etapa 01 (§5.3) y las de la hoja, el resumen
+     * y la atención de la Fase 2 (§5.5). La política decide cuáles se ofrecen en cada tarea.
      *
      * @var list<class-string<Herramienta>>
      */
@@ -37,6 +38,11 @@ class RegistroHerramientas
         Herramientas\HayRepartidores::class,
         Herramientas\BuscarRespuesta::class,
         Herramientas\CalcularCambioDestino::class,
+        Herramientas\AnotarEnHoja::class,
+        Herramientas\DescartarHoja::class,
+        Herramientas\MostrarResumen::class,
+        Herramientas\AnotarEnEnvio::class,
+        Herramientas\PasarAPersona::class,
     ];
 
     /** Un resultado más grande que esto se rechaza en lugar de mandarse al modelo. */

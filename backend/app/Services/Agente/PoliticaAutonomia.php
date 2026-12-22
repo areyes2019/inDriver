@@ -23,6 +23,20 @@ final readonly class PoliticaAutonomia
         return new self('solo_consulta', [NivelHerramienta::Consulta]);
     }
 
+    /**
+     * Fase 2 (§5.5) y nivel v1 de la flotilla (§10.1): consultas, la hoja, el resumen y la atención
+     * acotada. Nunca operaciones: el agente no crea, cancela ni cambia envíos (T-07).
+     */
+    public static function conversacion(): self
+    {
+        return new self('conversacion', [
+            NivelHerramienta::Consulta,
+            NivelHerramienta::Borrador,
+            NivelHerramienta::Presentacion,
+            NivelHerramienta::Atencion,
+        ]);
+    }
+
     public function permite(Herramienta $herramienta): bool
     {
         return in_array($herramienta->nivel(), $this->niveles, true);

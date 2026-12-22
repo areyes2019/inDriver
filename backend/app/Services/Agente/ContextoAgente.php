@@ -29,6 +29,14 @@ class ContextoAgente
     /** @var array<string, ResultadoHerramienta> */
     private array $consultasHechas = [];
 
+    /**
+     * Lo que el servidor le mandaría al cliente además de la respuesta del agente (el resumen con
+     * sus botones). En la Fase 2 nadie lo envía: el comando de prueba lo muestra (F2-02).
+     *
+     * @var list<array{texto: string, botones: array<string, string>}>
+     */
+    private array $salidas = [];
+
     public function __construct(
         public readonly string $slug,
         public readonly ?string $telefono,
@@ -77,6 +85,54 @@ class ContextoAgente
                     ->select('id_pedido'));
             }
         });
+    }
+
+    /**
+     * La hoja abierta de la conversación, como `solicitudVigente` del bot: una sin actividad en sus
+     * horas de vida se descarta (031 RN-45). Las de comida, prueba o cotización las sigue atendiendo
+     * el bot (T-11) y se devuelven tal cual para que la herramienta las rechace.
+     */
+    public function hojaAbierta(): ?WhatsappSolicitud
+    {
+        if ($this->conversacion === null) {
+            return null;
+        }
+
+        $hoja = WhatsappSolicitud::where('id_conversacion', $this->conversacion->id_conversacion)
+            ->whereIn('estado', [WhatsappSolicitud::ABIERTA, WhatsappSolicitud::CONFIRMANDO])
+            ->latest('id_solicitud')
+            ->first();
+
+        if ($hoja !== null && ! $hoja->esComercial() && ! $hoja->esComida()
+            && $hoja->updated_at->lt(now()->subHours($hoja->horasDeVida()))) {
+            $hoja->update(['estado' => WhatsappSolicitud::DESCARTADA]);
+
+            return null;
+        }
+
+        return $hoja;
+    }
+
+    /** spec tenant/044, RN-09 de las asunciones: el teléfono con el que se cuentan las promociones. */
+    public function telefonoDePromociones(): string
+    {
+        return TelefonoMexicano::e164((string) $this->conversacion?->telefono) ?? 'wa:'.$this->conversacion?->usuario_whatsapp;
+    }
+
+    /**
+     * @param  array<string, string>  $botones
+     */
+    public function agregarSalida(string $texto, array $botones = []): void
+    {
+        $this->salidas[] = ['texto' => $texto, 'botones' => $botones];
+    }
+
+    /**
+     * @return list<array{texto: string, botones: array<string, string>}>
+     */
+    public function salidas(): array
+    {
+        return $this->salidas;
     }
 
     /** Guarda un punto ubicado por el servidor y devuelve el identificador que verá el modelo. */

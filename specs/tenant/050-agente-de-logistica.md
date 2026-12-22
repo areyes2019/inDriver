@@ -325,6 +325,45 @@ Todo en `app/Services/Agente`. Nada se conecta a WhatsApp: el bot clásico atien
   2. Escribió "envío del Parque Xochipilli" cuando el parque era el destino.
   3. Ante "¿hay motos?" no usó `hay_repartidores`.
 
+### 5.5 Fase 2: decisiones
+
+Hallazgo previo: el botón Confirmar del bot clásico (`atenderBoton` → `confirmar`) ya crea el envío a
+partir de la `WhatsappSolicitud` en estado `CONFIRMANDO`: revisa otra vez la hora (RN-67), recotiza si
+cambió el horario (045 RN-80) y aplica la promoción. Si el agente deja la hoja en ese mismo formato y
+manda el mismo resumen con los mismos botones, Confirmar funciona sin cambios (E1-02). No se extrae
+`confirmar`.
+
+| # | Decisión | Estado |
+|---|---|---|
+| F2-01 | Diseño de la extracción (opción A): se mueven **tal cual** a `HojaEnvioService` las piezas `anotarPunto` (cobertura), `limpiarPunto`, `olvidarPrecio`, `cotizar` (devuelve la cotización; el bot sigue guardando los minutos), `momentoDe`, `telefonoMexicano`, `problemaConLaHora`, `anotarIndicaciones` y `anotarQuienEntrega`; y a `ResumenEnvioService` `resumen`, `resumenDeComida` y `botonesDelResumen`. El bot las llama desde los mismos lugares. Se quedan en el bot `aplicar`/`aplicarPunto` (interpretan el extractor clásico por paso y escriben las notas de ubicación del turno), `avanzar`, los pasos, los botones y `confirmar`. Las 259 pruebas del bot pasan sin tocarlas; si alguna falla, se deshace. Se descarta la opción C (métodos públicos del bot) porque el bot guarda estado del turno en propiedades | **Aprobada por el dueño el 2026-12-21** |
+| F2-02 | Prueba de las herramientas que escriben (B, P, A) con `agente:probar`: corren dentro de la transacción que se deshace, de modo que el borrador, las notas y la marca para persona se escriben de verdad y luego se borran. No sale ningún WhatsApp: el comando muestra el resumen y sus botones tal como los vería el cliente. Confirmar se cubre con pruebas automáticas (un borrador hecho por el agente se confirma con `confirmar` de siempre). El agente sigue sin conexión con WhatsApp hasta las Fases 3 y 4 | **Aprobada por el dueño el 2026-12-21** |
+| F2-03 | Hoja completa: `HojaEnvioService::faltantes()` dice qué falta para el resumen sin preguntar nada, con las reglas del bot (031 RN-64, RN-151 a RN-153, RN-06, RN-37 y RN-39) para Enviar y Recibir. Una prueba automática la compara con `siguientePaso` del bot en muchos casos para que no se separen. Sin cliente registrado devuelve `registro` y no se muestra el resumen: el registro sigue con el bot (T-11). Se descarta reorganizar las preguntas del bot | **Aprobada por el dueño el 2026-12-21** |
+
+**Lo implementado en la Fase 2 (2026-12-21, sin conexión con WhatsApp):**
+
+- `HojaEnvioService` y `ResumenEnvioService` en `app/Services/Whatsapp/`, con las piezas movidas tal cual
+  (F2-01). El bot conserva métodos privados de una línea que las llaman, así que ningún punto de uso
+  cambió. Únicos cambios de forma: `cotizar` devuelve la cotización (el bot sigue guardando los
+  minutos) y los botones nombran las constantes del bot. `faltantes()` (F2-03).
+- `PoliticaAutonomia::conversacion()`: consultas, hoja, resumen y atención; nunca operación (T-07).
+- `ContextoAgente`: la hoja abierta (con la misma caducidad que el bot), el teléfono de promociones
+  y las salidas que el servidor mandaría (F2-02).
+- Herramientas `anotar_en_hoja`, `descartar_hoja`, `mostrar_resumen`, `anotar_en_envio` y
+  `pasar_a_persona` (§8). `usar_direccion_guardada` no se creó: la cubre `anotar_en_hoja` con el
+  `id_punto` de `ver_cliente`. Las hojas de comida, prueba y cotización se rechazan (`HOJA_DEL_BOT`,
+  T-11). `mostrar_resumen` repite la orquestación del bot al mostrar el resumen (promoción, aviso sin
+  motos, estado `CONFIRMANDO`) con las piezas compartidas, sin duplicar textos ni precios.
+- Prompt con las tres correcciones de E1-05 y el flujo de la hoja.
+- `agente:probar` usa la política de conversación (con `--solo-consulta`, la de la etapa 01) y
+  muestra lo que el servidor habría mandado.
+- Pendiente para la Fase 3: el motivo de `pasar_a_persona` solo queda escrito cuando hay un envío
+  (como nota). Sin envío, la bandeja muestra la marca de persona sin el motivo; la traza
+  (`agente_ejecuciones`) lo guardará.
+- **Pruebas:** 311 en verde (1,710 aserciones): las 259 del bot sin tocarlas, las 40 de la etapa 01 (una
+  ajustada porque ahora hay herramientas que no son de consulta) y 12 nuevas en `AgenteHojaTest`. Entre
+  ellas: un borrador hecho por el agente se confirma con el botón de siempre, y `faltantes()` coincide
+  con `siguientePaso` del bot en 400 hojas al azar.
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje
@@ -419,12 +458,12 @@ acotado y reversible). En la v1 no hay herramientas de nivel **O** (operación).
 | `hay_repartidores` | L | Sí/no hay repartidores libres (sin nombres ni ubicaciones) | `OfertaPedidoService::hayConductoresDisponibles` | Etapa 01 |
 | `buscar_respuesta` | L | Respuesta aprobada a una pregunta frecuente por id | `PreguntasFrecuentes` | Etapa 01 |
 | `calcular_cambio_destino` | L | Calcula un cambio de entrega o recogida y su incremento; no guarda nada (E1-04) | `ModificacionRutaService::calcular` | Etapa 01 |
-| `anotar_en_hoja` | B | Anota o corrige datos: sentido, puntos (con ubicación), nombres, teléfono, qué se envía, quién paga, cobro, cuándo e indicaciones. Devuelve lo anotado, avisos y lo que falta | `HojaEnvioService` (extraído) | Fase 2 |
-| `usar_direccion_guardada` | B | Pone en la hoja una dirección guardada del cliente | `HojaEnvioService` | Fase 2 |
-| `descartar_hoja` | B | Descarta la hoja abierta (el cliente ya no quiere) | Lógica actual de `cancelar` | Fase 2 |
-| `mostrar_resumen` | P | Si la hoja está completa y cotizada, manda el resumen del servidor con Confirmar/Corregir | `ResumenEnvioService` | Fase 2 |
-| `anotar_en_envio` | A | Agrega una nota al envío activo del cliente (031 RN-107); también registra incidencias como nota | `PedidoNotaService` | Fase 2 |
-| `pasar_a_persona` | A | Marca la conversación para una persona (o pide la llamada) con el motivo: notificar al despachador, pide cancelar (T-07), cambio de destino calculado (E1-04) | `pedirPersona`, `pedirLlamada` | Fase 2 |
+| `anotar_en_hoja` | B | Anota o corrige datos: sentido, puntos (con ubicación), nombres, teléfono, qué se envía, quién paga, cobro, cuándo e indicaciones. Devuelve lo anotado, avisos y lo que falta | `HojaEnvioService` (extraído) | Fase 2 (hecha) |
+| `usar_direccion_guardada` | B | Pone en la hoja una dirección guardada del cliente | `HojaEnvioService` | Cubierta por `anotar_en_hoja` con el `id_punto` que da `ver_cliente`; no se crea aparte |
+| `descartar_hoja` | B | Descarta la hoja abierta (el cliente ya no quiere) | Lógica actual de `cancelar` | Fase 2 (hecha) |
+| `mostrar_resumen` | P | Si la hoja está completa y cotizada, manda el resumen del servidor con Confirmar/Corregir | `ResumenEnvioService` | Fase 2 (hecha) |
+| `anotar_en_envio` | A | Agrega una nota al envío activo del cliente (031 RN-107); también registra incidencias como nota | `PedidoNotaService` | Fase 2 (hecha) |
+| `pasar_a_persona` | A | Marca la conversación para una persona (o pide la llamada) con el motivo: notificar al despachador, pide cancelar (T-07), cambio de destino calculado (E1-04) | `pedirPersona`, `pedirLlamada` | Fase 2 (hecha) |
 
 Reglas de todas las herramientas:
 

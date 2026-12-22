@@ -75,8 +75,8 @@ function envioDelAgente(Cliente $cliente, string $folio, array $cambios = []): P
     ], $cambios));
 }
 
-/** Ejecuta una herramienta como lo haría el ciclo, con la política de la etapa 01. */
-function usarHerramienta(string $nombre, array $entrada = [], ?ContextoAgente $contexto = null): EjecucionHerramienta
+/** Ejecuta una herramienta como lo haría el ciclo; por omisión, con la política de la etapa 01. */
+function usarHerramienta(string $nombre, array $entrada = [], ?ContextoAgente $contexto = null, ?PoliticaAutonomia $politica = null): EjecucionHerramienta
 {
     static $llamada = 0;
     $llamada++;
@@ -86,6 +86,6 @@ function usarHerramienta(string $nombre, array $entrada = [], ?ContextoAgente $c
         $nombre,
         $entrada,
         $contexto ?? ContextoAgente::paraTelefono('4613581090'),
-        PoliticaAutonomia::soloConsulta(),
+        $politica ?? PoliticaAutonomia::soloConsulta(),
     );
 }

@@ -14,14 +14,15 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Prueba del agente con datos reales (spec tenant/050, §5.3 y E1-05).
+ * Prueba del agente con datos reales (spec tenant/050, §5.3 E1-05 y §5.5 F2-02).
  *
- * Corre el ciclo con herramientas de consulta para un teléfono de la flotilla y muestra qué
- * herramientas eligió, qué devolvieron y la respuesta que habría dado. No manda nada a WhatsApp ni a
- * nadie, y todo corre dentro de una transacción que se deshace al terminar.
+ * Corre el ciclo para un teléfono de la flotilla y muestra qué herramientas eligió, qué devolvieron,
+ * lo que el servidor le habría mandado al cliente (el resumen con sus botones) y la respuesta que
+ * habría dado. No manda nada a WhatsApp ni a nadie, y todo corre dentro de una transacción que se
+ * deshace al terminar: lo que escriben la hoja, las notas y el aviso a una persona se borra.
  */
-#[Signature('agente:probar {flotilla : Slug de la flotilla} {telefono : Teléfono del cliente, 10 dígitos} {mensaje : Lo que escribiría el cliente} {--telefono-flotilla= : Teléfono de contacto de la flotilla para las respuestas frecuentes} {--detalle : Muestra el resultado completo de cada herramienta}')]
-#[Description('Prueba el agente de logística con herramientas de consulta, sin enviar ni guardar nada')]
+#[Signature('agente:probar {flotilla : Slug de la flotilla} {telefono : Teléfono del cliente, 10 dígitos} {mensaje : Lo que escribiría el cliente} {--telefono-flotilla= : Teléfono de contacto de la flotilla para las respuestas frecuentes} {--detalle : Muestra el resultado completo de cada herramienta} {--solo-consulta : Solo herramientas de consulta, como en la etapa 01}')]
+#[Description('Prueba el agente de logística sin enviar ni guardar nada')]
 class ProbarAgente extends Command
 {
     public function handle(CicloAgente $ciclo): int
@@ -44,15 +45,17 @@ class ProbarAgente extends Command
         $conexion = DB::connection('tenant');
         $conexion->beginTransaction();
 
+        $politica = $this->option('solo-consulta') ? PoliticaAutonomia::soloConsulta() : PoliticaAutonomia::conversacion();
+
         try {
             $contexto = ContextoAgente::paraTelefono((string) $this->argument('telefono'), $this->option('telefono-flotilla'));
 
-            $this->line('Flotilla: '.$tenant->slug.' · Modelo: '.config('services.anthropic.modelo_agente').' · Política: solo consulta');
+            $this->line('Flotilla: '.$tenant->slug.' · Modelo: '.config('services.anthropic.modelo_agente').' · Política: '.$politica->nombre);
             $this->line('Cliente: '.($contexto->cliente !== null ? "registrado (#{$contexto->cliente->id_cliente})" : 'no registrado')
                 .' · Conversación: '.($contexto->conversacion !== null ? 'sí' : 'no'));
             $this->newLine();
 
-            $resultado = $ciclo->atender((string) $this->argument('mensaje'), $contexto, PoliticaAutonomia::soloConsulta());
+            $resultado = $ciclo->atender((string) $this->argument('mensaje'), $contexto, $politica);
         } finally {
             $conexion->rollBack();
             tenancy()->end();
@@ -71,6 +74,16 @@ class ProbarAgente extends Command
 
             if ($this->option('detalle') || $ejecucion->resultado->fallo()) {
                 $this->line('   '.json_encode($ejecucion->resultado->toArray(), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+            }
+        }
+
+        foreach ($contexto->salidas() as $salida) {
+            $this->newLine();
+            $this->info('El servidor habría mandado (no se envió):');
+            $this->line($salida['texto']);
+
+            if ($salida['botones'] !== []) {
+                $this->line('[ '.implode(' ] [ ', $salida['botones']).' ]');
             }
         }
 
