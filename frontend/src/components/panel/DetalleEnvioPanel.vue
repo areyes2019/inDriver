@@ -14,6 +14,7 @@ import { usePanelStore } from '@/stores/panel'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import UiConfirmDialog from '@/components/ui/UiConfirmDialog.vue'
 import IndicacionesViaje from '@/components/panel/IndicacionesViaje.vue'
+import AvisosAgenteLista from '@/components/panel/AvisosAgenteLista.vue'
 import type { ViajeEnTurno } from '@/stores/panel'
 
 const props = defineProps<{ viaje: ViajeEnTurno | null }>()
@@ -29,6 +30,8 @@ const errorCancelar = ref<string | null>(null)
 const motivoIncidencia = ref('')
 const panel = usePanelStore()
 const auth = useTenantAuthStore()
+// spec tenant/050 §5.8, E5-05: los avisos del agente de este envío, si la flotilla los tiene prendidos.
+const avisosDelEnvio = ref(0)
 
 // spec tenant/046, §12: el botón sale con la flotilla encendida, en los estados de §5 y para quien
 // opera (RN-01); un espectador solo mira.
@@ -339,6 +342,21 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         <!-- spec tenant/047 por la 031 v1.9 y v1.1: indicaciones, notas y mensajes al repartidor. -->
         <section class="border-t border-default px-5 py-4 empty:hidden">
           <IndicacionesViaje :viaje="viaje" />
+        </section>
+
+        <!-- Avisos del agente de este envío: tenant/050 §5.8 (E5-05) -->
+        <section
+          v-if="auth.usuario?.agente_eventos"
+          v-show="avisosDelEnvio > 0"
+          class="border-t border-default px-5 py-4"
+        >
+          <p class="mb-2 text-sm font-semibold text-heading">Avisos del agente</p>
+          <AvisosAgenteLista
+            :slug="slug"
+            :id-pedido="viaje.id_pedido"
+            compacto
+            @cantidad="avisosDelEnvio = $event"
+          />
         </section>
 
         <!-- En qué va el envío ahora mismo: cambia solo, sin cerrar ni recargar el panel (RN-26). -->

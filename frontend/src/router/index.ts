@@ -256,6 +256,13 @@ const router = createRouter({
       meta: { requiresTenantAuth: true },
     },
     {
+      // spec tenant/050 §5.8, E5-05: avisos del agente por eventos (AdminCliente y Despachador).
+      path: '/:slug/panel/avisos-agente',
+      name: 'tenant-avisos-agente',
+      component: () => import('../views/tenant/avisosAgente/AvisosAgenteView.vue'),
+      meta: { requiresTenantAuth: true },
+    },
+    {
       // spec tenant/038: una sola ruta con el número opcional, para que el menú la marque activa
       // también con un video abierto (`/tutoriales/04`).
       path: '/:slug/panel/tutoriales/:numero?',

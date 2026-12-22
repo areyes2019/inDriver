@@ -205,6 +205,11 @@ class ConfiguracionController extends Controller
             'agente_logistica' => ConfiguracionTenant::agenteLogistica() ? 'Si' : 'No',
             'agente_tope_usd_dia' => ConfiguracionTenant::agenteTopeUsdDia(),
             'agente_gasto_hoy_usd' => round(AgenteEjecucion::gastoDeHoy(), 4),
+            // spec tenant/050 §5.8: los avisos por eventos, su tope, lo gastado hoy y sus tiempos.
+            'agente_eventos' => ConfiguracionTenant::agenteEventos() ? 'Si' : 'No',
+            'agente_eventos_tope_usd_dia' => ConfiguracionTenant::agenteEventosTopeUsdDia(),
+            'agente_eventos_gasto_hoy_usd' => round(AgenteEjecucion::gastoDeHoy(AgenteEjecucion::ORIGEN_EVENTO), 4),
+            'agente_eventos_tiempos' => ConfiguracionTenant::agenteEventosTiempos(),
             // spec 031 v1.17, RN-176.
             'agente_telefonos_prueba' => ConfiguracionTenant::agenteTelefonosPrueba(),
             // spec tenant/044, D-07: solo se lee; lo cambia Moto Panda.
@@ -395,6 +400,61 @@ class ConfiguracionController extends Controller
         ]);
 
         return response()->json(['agente_tope_usd_dia' => $tope]);
+    }
+
+    /**
+     * Interruptor de los avisos del agente por eventos operativos (spec tenant/050, §5.8, E5-02), aparte
+     * del agente de WhatsApp.
+     */
+    public function agenteEventos(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'agente_eventos' => ['required', Rule::in(['Si', 'No'])],
+        ]);
+
+        ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_EVENTOS, $data['agente_eventos']);
+
+        Auditoria::create([
+            'id_usuario' => $request->user('usuario')->id_usuario,
+            'tabla_afectada' => 'configuraciones_tenant',
+            'accion' => 'EDICION',
+            'descripcion' => $data['agente_eventos'] === 'Si'
+                ? 'Se prendieron los avisos del agente por eventos'
+                : 'Se apagaron los avisos del agente por eventos',
+        ]);
+
+        return response()->json(['agente_eventos' => $data['agente_eventos']]);
+    }
+
+    /**
+     * Tope diario y tiempos de los avisos por eventos (spec tenant/050, §5.8, E5-06 y E5-07).
+     */
+    public function agenteEventosAjustes(Request $request): JsonResponse
+    {
+        $reglas = ['agente_eventos_tope_usd_dia' => ['required', 'numeric', 'min:0', 'max:100']];
+
+        foreach (ConfiguracionTenant::AGENTE_EVENTOS_TIEMPOS_RANGO as $llave => [$minimo, $maximo]) {
+            $reglas["tiempos.{$llave}"] = ['required', 'integer', "min:{$minimo}", "max:{$maximo}"];
+        }
+
+        $data = $request->validate($reglas);
+        $tope = round((float) $data['agente_eventos_tope_usd_dia'], 2);
+        $tiempos = array_map('intval', array_intersect_key($data['tiempos'], ConfiguracionTenant::AGENTE_EVENTOS_TIEMPOS_OMISION));
+
+        ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_EVENTOS_TOPE_USD_DIA, (string) $tope);
+        ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_EVENTOS_TIEMPOS, (string) json_encode($tiempos));
+
+        Auditoria::create([
+            'id_usuario' => $request->user('usuario')->id_usuario,
+            'tabla_afectada' => 'configuraciones_tenant',
+            'accion' => 'EDICION',
+            'descripcion' => 'Avisos del agente: tope USD '.number_format($tope, 2).' y tiempos '.json_encode($tiempos),
+        ]);
+
+        return response()->json([
+            'agente_eventos_tope_usd_dia' => $tope,
+            'agente_eventos_tiempos' => ConfiguracionTenant::agenteEventosTiempos(),
+        ]);
     }
 
     /**

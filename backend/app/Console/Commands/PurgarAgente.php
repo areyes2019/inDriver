@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Models\Tenant\AgenteAviso;
 use App\Models\Tenant\AgenteEjecucion;
 use App\Models\Tenant\AgenteObjetivo;
 use App\Models\Tenant as TenantCentral;
@@ -12,7 +13,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 /**
- * Borra la traza y los objetivos del agente de logística con más de 90 días (spec tenant/050, T-10 y
+ * Borra la traza, los objetivos y los avisos del agente de logística con más de 90 días (spec tenant/050, T-10 y
  * §5.6 E3-01), como los textos de WhatsApp (031 RN-30).
  */
 #[Signature('agente:purgar')]
@@ -30,6 +31,7 @@ class PurgarAgente extends Command
 
             AgenteEjecucion::where('created_at', '<', $limite)->delete();
             AgenteObjetivo::where('updated_at', '<', $limite)->delete();
+            AgenteAviso::where('created_at', '<', $limite)->delete();
 
             tenancy()->end();
         });

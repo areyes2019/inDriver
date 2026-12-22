@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-047 |
 | Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
-| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) |
+| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) · 1.7 (2026-12-22: avisos del agente por eventos, por la spec 050 §5.8; implementada, sin desplegar) |
 | Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
 | Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
 | Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
@@ -536,6 +536,29 @@ Por la spec 031 v1.18 (D41, RN-177). Sin implementar.
 
 Criterio de aceptación: un mensaje de comida de un restaurante con el agente prendido sale con la
 pregunta de comida del bot y ese motivo en Ver detalle.
+
+## Versión 1.7 (2026-12-22): avisos del agente por eventos
+
+Por la spec 050 §5.8 (E5-01..E5-07). Implementada, sin desplegar.
+
+- **Menú lateral:** "Avisos del agente" (ícono de campana) con el número de avisos abiertos, en vivo
+  por el canal del Panel (`agente.aviso`). Lo ven AdminCliente y Despachador, solo si la flotilla
+  tiene los avisos prendidos. Va justo después de Panel.
+- **Pantalla "Avisos del agente":** los abiertos primero por prioridad (alta, media, baja) y los
+  cerrados de las últimas 24 horas al final. Cada aviso muestra prioridad, título, folio, estado
+  (Investigando, En seguimiento, Necesita una persona, Resuelto, Ya no pasaba, Atendido, Vencido),
+  la hora, lo que pasa y lo que revisó el agente, las opciones y "Marcar como atendido". El
+  espectador no puede marcar.
+- **Ver detalle del envío:** sección "Avisos del agente" con los avisos de ese envío, solo si tiene
+  alguno.
+- **Configuración → WhatsApp:** tarjeta "Avisos del agente" con su interruptor (aparte del agente de
+  WhatsApp), los tiempos de cada evento, cada cuánto se revisa, tras cuántas revisiones pasa a una
+  persona y el tope diario con lo gastado hoy. Solo AdminCliente.
+- El repartidor nunca recibe estos avisos: no se escriben como notas del envío.
+
+Criterio de aceptación: con los avisos prendidos, un envío que pasa 10 minutos sin repartidor
+aparece en "Avisos del agente" con el contador del menú, sus opciones y su estado, y se cierra solo
+como "Resuelto" cuando un repartidor lo toma.
 
 ## 13. Pendientes
 

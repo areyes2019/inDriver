@@ -56,6 +56,9 @@ Schedule::command('automatico:atender-sin-conductor')->everyMinute()->withoutOve
 // spec tenant/034, RN-27.
 Schedule::command('automatico:purgar-bitacora')->daily();
 
+// spec tenant/050 §5.8: avisos del agente por eventos operativos (reglas fijas; la IA va en la cola).
+Schedule::command('agente:atender-eventos')->everyMinute()->withoutOverlapping(2);
+
 // spec tenant/035, sección 7: códigos de acceso (24 h) y llaves de pedido (48 h) de la app de clientes.
 Schedule::command('clientes:purgar-codigos')->daily();
 

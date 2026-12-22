@@ -15,7 +15,7 @@ final readonly class PoliticaAutonomia
     /**
      * @param  list<NivelHerramienta>  $niveles
      */
-    private function __construct(public string $nombre, public array $niveles) {}
+    private function __construct(public string $nombre, public array $niveles, public bool $eventos = false) {}
 
     /** Etapa 01 (§5.3, E1-01 y E1-05): solo consultas; nada cambia. */
     public static function soloConsulta(): self
@@ -37,8 +37,18 @@ final readonly class PoliticaAutonomia
         ]);
     }
 
+    /**
+     * §5.8, E5-01: los avisos por eventos. Consulta el envío, el repartidor y quién está cerca, y deja
+     * su aviso para el despachador (atención acotada). Solo sus herramientas: ninguna de la plática.
+     */
+    public static function eventos(): self
+    {
+        return new self('eventos', [NivelHerramienta::Consulta, NivelHerramienta::Atencion], eventos: true);
+    }
+
     public function permite(Herramienta $herramienta): bool
     {
-        return in_array($herramienta->nivel(), $this->niveles, true);
+        return $herramienta instanceof HerramientaDeEventos === $this->eventos
+            && in_array($herramienta->nivel(), $this->niveles, true);
     }
 }

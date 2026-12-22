@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * se agrega; se borra a los 90 días.
  */
 #[Fillable([
-    'id_conversacion', 'id_mensaje', 'origen', 'modelo', 'resultado', 'detalle', 'pasos',
+    'id_conversacion', 'id_mensaje', 'id_aviso', 'origen', 'modelo', 'resultado', 'detalle', 'pasos',
     'tokens_entrada', 'tokens_cache', 'tokens_salida', 'costo_usd', 'ms',
 ])]
 class AgenteEjecucion extends Model
@@ -39,9 +39,21 @@ class AgenteEjecucion extends Model
         ];
     }
 
-    /** Lo que lleva gastado la flotilla hoy, en el día de la flotilla (C-03), en dólares. */
-    public static function gastoDeHoy(): float
+    /** WhatsApp: un mensaje del cliente. */
+    public const ORIGEN_WHATSAPP = 'whatsapp';
+
+    /** spec §5.8: un aviso por un evento operativo. */
+    public const ORIGEN_EVENTO = 'evento';
+
+    /**
+     * Lo que lleva gastado la flotilla hoy, en el día de la flotilla, en dólares: WhatsApp contra su
+     * tope (C-03) y los eventos contra el suyo (E5-07), sin comerse uno al otro.
+     */
+    public static function gastoDeHoy(string $origen = self::ORIGEN_WHATSAPP): float
     {
-        return (float) static::query()->where('created_at', '>=', now(HoraOperacion::zona())->startOfDay()->utc())->sum('costo_usd');
+        return (float) static::query()
+            ->where('origen', $origen)
+            ->where('created_at', '>=', now(HoraOperacion::zona())->startOfDay()->utc())
+            ->sum('costo_usd');
     }
 }

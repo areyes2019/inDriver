@@ -19,6 +19,7 @@ use App\Http\Controllers\Cliente\PerfilController as ClientePerfilController;
 use App\Http\Controllers\ContactoController;
 use App\Http\Controllers\FlotillaCodigoController;
 use App\Http\Controllers\SeguimientoPublicoController;
+use App\Http\Controllers\Tenant\AgenteAvisoController;
 use App\Http\Controllers\Tenant\AuthController as TenantAuthController;
 use App\Http\Controllers\Tenant\CambioRutaPendienteController;
 use App\Http\Controllers\Tenant\ClienteController;
@@ -249,6 +250,9 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
             // spec tenant/050 (parte 3b): el agente de logística y su tope diario, solo AdminCliente.
             Route::put('/configuracion/agente-logistica', [ConfiguracionController::class, 'agenteLogistica']);
             Route::put('/configuracion/agente-tope', [ConfiguracionController::class, 'agenteTope']);
+            // spec tenant/050 §5.8: los avisos por eventos, su tope y sus tiempos (E5-02, E5-06, E5-07).
+            Route::put('/configuracion/agente-eventos', [ConfiguracionController::class, 'agenteEventos']);
+            Route::put('/configuracion/agente-eventos-ajustes', [ConfiguracionController::class, 'agenteEventosAjustes']);
             // spec tenant/031 v1.17, RN-176: los teléfonos de prueba del agente.
             Route::put('/configuracion/agente-telefonos-prueba', [ConfiguracionController::class, 'agenteTelefonosPrueba']);
             // spec tenant/035, RN-60 y RN-61: logo y banner de la app de clientes.
@@ -273,6 +277,9 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
             Route::get('/pedidos/{pedido}/recorrido', [PedidoController::class, 'recorrido']);
             // spec tenant/047 por la 031 v1.9: las notas del cliente quedan vistas al abrir la ficha.
             Route::post('/pedidos/{pedido}/notas/vistas', [PedidoController::class, 'verNotas']);
+            // spec tenant/050 §5.8, E5-05: los avisos del agente por eventos operativos.
+            Route::get('/agente-avisos', [AgenteAvisoController::class, 'index']);
+            Route::patch('/agente-avisos/{aviso}/atender', [AgenteAvisoController::class, 'atender']);
             // spec tenant/047 v1.1, RN-MD-01: el despachador le escribe al repartidor del envío.
             Route::post('/pedidos/{pedido}/notas', [PedidoController::class, 'escribirNota']);
 

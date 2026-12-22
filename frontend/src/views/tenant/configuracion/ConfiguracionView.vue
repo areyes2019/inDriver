@@ -16,6 +16,9 @@ import AudiosWhatsappConfig from '@/components/tenant/AudiosWhatsappConfig.vue'
 import EnvioComidaWhatsappConfig from '@/components/tenant/EnvioComidaWhatsappConfig.vue'
 import AgenteVentasWhatsappConfig from '@/components/tenant/AgenteVentasWhatsappConfig.vue'
 import AgenteLogisticaConfig from '@/components/tenant/AgenteLogisticaConfig.vue'
+import AgenteEventosConfig, {
+  type TiemposEventos,
+} from '@/components/tenant/AgenteEventosConfig.vue'
 import CodigoRegistroConfig from '@/components/tenant/CodigoRegistroConfig.vue'
 import CambiarPasswordForm from '@/components/tenant/CambiarPasswordForm.vue'
 import mapService from '@/services/maps/MapService'
@@ -92,6 +95,19 @@ const agenteLogistica = ref(false)
 const agenteTopeUsdDia = ref(2)
 const agenteGastoHoyUsd = ref(0)
 const agenteTelefonosPrueba = ref<string[]>([])
+// spec tenant/050 §5.8: los avisos del agente por eventos.
+const agenteEventos = ref(false)
+const agenteEventosTope = ref(1)
+const agenteEventosGastoHoy = ref(0)
+const agenteEventosTiempos = ref<TiemposEventos>({
+  sin_repartidor: 10,
+  retraso_recogida: 30,
+  retraso_entrega: 60,
+  gps_perdido: 10,
+  programado_sin_tomar: 10,
+  revisar_cada: 10,
+  revisiones_max: 3,
+})
 // spec tenant/035, RN-60 y RN-61: `null` si la flotilla usa los de MotoPanda.
 const appLogoUrl = ref<string | null>(null)
 const appBannerUrl = ref<string | null>(null)
@@ -132,6 +148,10 @@ async function fetchConfiguracion() {
     agenteTopeUsdDia.value = Number(data.agente_tope_usd_dia ?? 2)
     agenteGastoHoyUsd.value = Number(data.agente_gasto_hoy_usd ?? 0)
     agenteTelefonosPrueba.value = data.agente_telefonos_prueba ?? []
+    agenteEventos.value = data.agente_eventos === 'Si'
+    agenteEventosTope.value = Number(data.agente_eventos_tope_usd_dia ?? 1)
+    agenteEventosGastoHoy.value = Number(data.agente_eventos_gasto_hoy_usd ?? 0)
+    if (data.agente_eventos_tiempos) agenteEventosTiempos.value = data.agente_eventos_tiempos
     appLogoUrl.value = data.app_logo_url ?? null
     appBannerUrl.value = data.app_banner_url ?? null
   } catch {
@@ -885,6 +905,13 @@ onBeforeUnmount(() => {
             v-model:tope="agenteTopeUsdDia"
             v-model:telefonos="agenteTelefonosPrueba"
             :gasto-hoy="agenteGastoHoyUsd"
+            :slug="slug"
+          />
+          <AgenteEventosConfig
+            v-model="agenteEventos"
+            v-model:tope="agenteEventosTope"
+            v-model:tiempos="agenteEventosTiempos"
+            :gasto-hoy="agenteEventosGastoHoy"
             :slug="slug"
           />
         </div>

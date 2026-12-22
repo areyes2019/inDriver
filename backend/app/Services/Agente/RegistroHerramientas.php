@@ -48,6 +48,11 @@ class RegistroHerramientas
         Herramientas\PasarAlBotComida::class,
         Herramientas\RetomarPendiente::class,
         Herramientas\QuitarDireccionGuardada::class,
+        // §5.8: solo con la política de eventos; nunca en la plática.
+        Herramientas\Eventos\VerEnvioOperativo::class,
+        Herramientas\Eventos\VerRepartidor::class,
+        Herramientas\Eventos\RepartidoresCerca::class,
+        Herramientas\Eventos\DejarAviso::class,
     ];
 
     /**

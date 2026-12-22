@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Agente;
 
+use App\Models\Tenant\AgenteAviso;
 use App\Models\Tenant\Cliente;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\WhatsappConversacion;
@@ -45,6 +46,37 @@ class ContextoAgente
 
     /** Distingue este mensaje de los anteriores (E4-05: preguntar y borrar no pasan en el mismo). */
     public readonly string $turno;
+
+    /** §5.8: el aviso que se investiga, si la tarea es un evento y no un mensaje. */
+    public ?AgenteAviso $aviso = null;
+
+    /**
+     * §5.8: lo que el agente deja para el despachador con `dejar_aviso`.
+     *
+     * @var array{que_pasa: string, que_revise: string, opciones: list<string>}|null
+     */
+    private ?array $avisoRedactado = null;
+
+    /** Un evento no tiene cliente ni conversación: solo la flotilla y el aviso. */
+    public static function paraAviso(AgenteAviso $aviso): self
+    {
+        $contexto = new self((string) tenant()?->slug, null, null, null);
+        $contexto->aviso = $aviso;
+
+        return $contexto;
+    }
+
+    /** @param  array{que_pasa: string, que_revise: string, opciones: list<string>}  $aviso */
+    public function redactarAviso(array $aviso): void
+    {
+        $this->avisoRedactado = $aviso;
+    }
+
+    /** @return array{que_pasa: string, que_revise: string, opciones: list<string>}|null */
+    public function avisoRedactado(): ?array
+    {
+        return $this->avisoRedactado;
+    }
 
     public function __construct(
         public readonly string $slug,

@@ -157,6 +157,79 @@ class ConfiguracionTenant extends Model
 
     public const AGENTE_MAX_TELEFONOS_PRUEBA = 10;
 
+    /**
+     * spec tenant/050 §5.8, E5-02: los avisos del agente por eventos operativos, `No` o `Si`, aparte
+     * del agente de WhatsApp. Sin fijar, `No`.
+     */
+    public const AGENTE_EVENTOS = 'agente_eventos';
+
+    /** E5-07: tope propio de los eventos por día, en dólares. Sin fijar, 1. */
+    public const AGENTE_EVENTOS_TOPE_USD_DIA = 'agente_eventos_tope_usd_dia';
+
+    public const AGENTE_EVENTOS_TOPE_USD_DIA_OMISION = '1';
+
+    /** E5-06: los tiempos de los eventos (JSON con las llaves de `AGENTE_EVENTOS_TIEMPOS_OMISION`). */
+    public const AGENTE_EVENTOS_TIEMPOS = 'agente_eventos_tiempos';
+
+    /**
+     * E5-06: minutos para avisar de cada evento por tiempo, cada cuánto se revisa un aviso abierto y
+     * tras cuántas revisiones sin cambio necesita una persona. Los demás eventos avisan al momento.
+     *
+     * @var array<string, int>
+     */
+    public const AGENTE_EVENTOS_TIEMPOS_OMISION = [
+        'sin_repartidor' => 10,
+        'retraso_recogida' => 30,
+        'retraso_entrega' => 60,
+        'gps_perdido' => 10,
+        'programado_sin_tomar' => 10,
+        'revisar_cada' => 10,
+        'revisiones_max' => 3,
+    ];
+
+    /** Rango que admite cada tiempo: [mínimo, máximo]. */
+    public const AGENTE_EVENTOS_TIEMPOS_RANGO = [
+        'sin_repartidor' => [1, 240],
+        'retraso_recogida' => [5, 240],
+        'retraso_entrega' => [5, 480],
+        'gps_perdido' => [3, 120],
+        'programado_sin_tomar' => [1, 240],
+        'revisar_cada' => [2, 120],
+        'revisiones_max' => [1, 10],
+    ];
+
+    public static function agenteEventos(): bool
+    {
+        return static::obtener(self::AGENTE_EVENTOS, 'No') === 'Si';
+    }
+
+    public static function agenteEventosTopeUsdDia(): float
+    {
+        return max(0.0, (float) static::obtener(self::AGENTE_EVENTOS_TOPE_USD_DIA, self::AGENTE_EVENTOS_TOPE_USD_DIA_OMISION));
+    }
+
+    /**
+     * Los guardados encima de los de omisión; un valor fuera de rango vuelve al de omisión.
+     *
+     * @return array<string, int>
+     */
+    public static function agenteEventosTiempos(): array
+    {
+        $guardados = json_decode((string) static::obtener(self::AGENTE_EVENTOS_TIEMPOS, '{}'), true);
+        $tiempos = self::AGENTE_EVENTOS_TIEMPOS_OMISION;
+
+        foreach ($tiempos as $llave => $omision) {
+            $valor = is_array($guardados) ? ($guardados[$llave] ?? null) : null;
+            [$minimo, $maximo] = self::AGENTE_EVENTOS_TIEMPOS_RANGO[$llave];
+
+            if (is_numeric($valor) && (int) $valor >= $minimo && (int) $valor <= $maximo) {
+                $tiempos[$llave] = (int) $valor;
+            }
+        }
+
+        return $tiempos;
+    }
+
     public static function agenteLogistica(): bool
     {
         return static::obtener(self::AGENTE_LOGISTICA, 'No') === 'Si';

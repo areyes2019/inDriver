@@ -10,6 +10,7 @@ import ChatWhatsappIA from '@/components/whatsapp/ChatWhatsappIA.vue'
 import { useModoAutomaticoStore } from '@/stores/modoAutomatico'
 import { useSolicitudesRegistroStore } from '@/stores/solicitudesRegistro'
 import { usePendientesCambioRutaStore } from '@/stores/pendientesCambioRuta'
+import { useAvisosAgenteStore } from '@/stores/avisosAgente'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import { EVENTO_ESPECTADOR_BLOQUEADO } from '@/lib/http'
 
@@ -138,10 +139,33 @@ watch(
   { immediate: true },
 )
 
+// spec tenant/050 §5.8, E5-05: los avisos del agente, con la flotilla que los tenga prendidos. Los
+// ven y los atienden AdminCliente y Despachador.
+const avisosAgente = useAvisosAgenteStore()
+const veAvisosAgente = computed(
+  () => puedeVerBandeja.value && auth.usuario?.agente_eventos === true,
+)
+let usaAvisosAgente = false
+
+watch(
+  [slug, veAvisosAgente],
+  ([slugActual, puede]) => {
+    if (usaAvisosAgente) {
+      avisosAgente.detener()
+      usaAvisosAgente = false
+    }
+    if (!slugActual || !puede) return
+    avisosAgente.iniciar(slugActual)
+    usaAvisosAgente = true
+  },
+  { immediate: true },
+)
+
 onUnmounted(() => {
   if (usaBandeja) bandeja.detener()
   if (usaSolicitudes) solicitudes.detener()
   if (usaPendientesCambioRuta) pendientesCambioRuta.detener()
+  if (usaAvisosAgente) avisosAgente.detener()
 })
 
 // Destinos del menú lateral (spec tenant/032), con las mismas reglas de rol que tenía la barra
@@ -175,6 +199,17 @@ const items = computed<ItemSidebar[]>(() => {
       ]
     : []
 
+  const avisos: ItemSidebar[] = veAvisosAgente.value
+    ? [
+        {
+          label: 'Avisos del agente',
+          to: `/${slug.value}/panel/avisos-agente`,
+          icon: 'tabler:bell-ringing',
+          badge: avisosAgente.abiertos,
+        },
+      ]
+    : []
+
   // spec tenant/038 (D9): al final del menú, para todos los roles.
   const tutoriales: ItemSidebar = {
     label: 'Tutoriales',
@@ -184,8 +219,8 @@ const items = computed<ItemSidebar[]>(() => {
 
   if (esDespachador.value) {
     return esOperativo.value
-      ? [panel, solicitudesRegistro, ...cambiosDeRuta, tutoriales]
-      : [solicitudesRegistro, ...cambiosDeRuta, tutoriales]
+      ? [panel, ...avisos, solicitudesRegistro, ...cambiosDeRuta, tutoriales]
+      : [...avisos, solicitudesRegistro, ...cambiosDeRuta, tutoriales]
   }
 
   const lista: ItemSidebar[] = []
@@ -193,6 +228,7 @@ const items = computed<ItemSidebar[]>(() => {
   if (esOperativo.value) {
     lista.push(panel)
   }
+  lista.push(...avisos)
 
   lista.push(
     { label: 'Clientes', to: `/${slug.value}/panel/clientes`, icon: 'tabler:user' },

@@ -705,6 +705,78 @@ estado actual antes de opinar y descarta el evento si ya se resolvió; reintento
 espera creciente; nunca dice que algo se resolvió sin verlo en los datos; pruebas de duplicados,
 fuera de orden, simultáneos, reinicio, falla del proveedor y cierre automático.
 
+**Implementado el 2026-12-22 (sin desplegar; lleva migración y frontend):**
+
+*Eventos disponibles* (tabla `agente_avisos`, tipo → cómo se detecta → prioridad):
+
+| Tipo | Se detecta | Prioridad | Se cierra solo cuando |
+|---|---|---|---|
+| `sin_repartidor` (1) | Programador: `PUBLICADO`, o `PENDIENTE` de vuelta para asignar a mano, sin repartidor, `fecha_publicacion` de hace 10 min o más | Media | Lo toma un repartidor, se vuelve a publicar o termina |
+| `retraso_recogida` (2) | Programador: `TOMADO`/`ARRIBADO` sin cambiar de estado en 30 min | Media | Cambia de estado o termina |
+| `retraso_entrega` (3) | Programador: `EN_CAMINO`/`ARRIBADO_A_ENTREGA` sin cambiar en 60 min | Alta | Cambia de estado o termina |
+| `gps_perdido` (4) | Programador: con envío en ruta, la app sigue dando señal (latido de hace menos de 10 min) pero su última ubicación es de hace 10 min o más | Alta | Vuelve a mandar ubicación, cambia de repartidor o termina |
+| `repartidor_desconectado` (5) | Evento `ConductorDesconectadoPorInactividad` (listener) y respaldo del programador: sin ninguna señal, se le quitó el modo en línea con un envío en ruta | Media | Vuelve a conectarse, se reasigna o termina |
+| `devuelto_por_repartidor` (5) | Evento `PedidoDevuelto` (listener): no deja rastro en la base | Media | Lo toma otro repartidor o termina |
+| `destinatario_ausente` (6) | Programador: nota del repartidor "No contesta el cliente" o "No encuentro la dirección" con el envío activo | Alta | Cambia de estado o termina |
+| `autorizacion_vencida` (7) | Programador: `pedido_modificaciones` en `expirada` con el envío activo | Media | Se manda otra solicitud o termina |
+| `programado_sin_tomar` (8) | Igual que el 1, con `lo_antes_posible` falso | Media | Igual que el 1 |
+| `cerrado_con_problema` (9) | Programador: envío en `INCIDENCIA` o `DEVUELTO` | Baja | No se revisa: lo marca el despachador o vence a las 24 h |
+
+Por qué "GPS perdido" y "desconectado" van separados: los dos se medirían con la misma señal y a
+los 10 min saltarían juntos. GPS perdido es la app viva sin ubicación; desconectado, sin ninguna
+señal. Tomado, entregado, cancelado y cambio de destino no generan avisos: solo cierran los abiertos.
+
+*Cada aviso guarda* identificador (`id_aviso`), tipo, flotilla (es la base de datos de la flotilla),
+envío y repartidor, `detectado_en`, prioridad, contexto mínimo (folio, estado, qué se detectó; sin
+datos del cliente), correlación (los avisos abiertos del mismo envío comparten una), estado,
+revisiones, intentos, último error, próxima revisión, cierre y quién lo atendió. La traza de cada
+investigación va en `agente_ejecuciones` con `origen = evento` e `id_aviso`.
+
+*Estados:* `nuevo` (falta investigarlo) → `abierto` (el despachador lo ve; se revisa) →
+`necesita_persona` (siguió igual) → cerrado como `resuelto` (los datos lo muestran), `descartado`
+(al investigarlo ya no pasaba), `atendido` (el despachador lo marcó) o `vencido` (24 h sin nada).
+
+*Flujo:* (1) `agente:atender-eventos` corre cada minuto (sin superponerse) en las flotillas con el
+interruptor prendido y aplica las reglas fijas de `DetectorDeEventos` sobre lo que dice la base en
+ese momento (situaciones de las últimas 12 h; al prender, lo viejo no inunda el Panel). Los dos
+eventos sin rastro los registra el listener `RegistrarAvisoDelAgente`. (2-3) `AvisosAgente::registrar`
+arma la llave (tipo, envío, repartidor y el instante que ancla la situación, única en la tabla): la
+misma situación nunca abre dos avisos, ni detectada por el programador y el listener a la vez. (4)
+Correlación con el aviso abierto del envío, si hay. (5-6) Avisa al Panel y manda
+`InvestigarAvisoAgente` a la cola. (7-9) El trabajo toma un candado por envío, vuelve a leer la
+situación (si ya no pasa, cierra como `descartado` sin IA) y corre el ciclo con la política
+`eventos`: solo `ver_envio_operativo`, `ver_repartidor`, `repartidores_cerca` (distancia en línea
+recta, nunca coordenadas) y `dejar_aviso`; las de la plática no se ofrecen y estas nunca se ofrecen
+en WhatsApp. (10) Guarda qué pasa, qué revisó y de 1 a 4 opciones, y la traza. (11) Próxima revisión
+en 10 min. (12) Cada minuto `darSeguimiento` cierra con evidencia, cuenta revisiones y a la tercera
+sin cambio pasa a `necesita_persona` con una última investigación (qué se revisó y qué intentó el
+sistema, por ejemplo el modo automático).
+
+*Mecanismos:* tiempos y tope editables por flotilla (Configuración → WhatsApp → Avisos del agente,
+con rango por campo); agrupación por correlación y, si otro aviso del mismo envío se investigó en
+los últimos 10 min, el nuevo sale con texto fijo; deduplicación por llave única; candado por envío
+(otro trabajo espera 20 s); 3 intentos con espera de 30 s, 2 min y 5 min si la API falla, y el
+tercero sin respuesta sale con texto fijo; prioridad alta/media/baja; costo: tope propio de USD 1 al
+día (el de WhatsApp ya no cuenta los eventos ni al revés), máximo 30 investigaciones con IA por
+hora, pausa de la API compartida; contra tormentas, un aviso por situación, el socket solo dice "mira
+esta" sin sonido y nada le llega al repartidor; seguimientos guardados en la tabla (`proxima_revision`);
+tras un reinicio, un aviso `nuevo` sin investigar en 5 min se vuelve a mandar a la cola; escalamiento
+a persona por revisiones o con texto fijo cuando la IA no está disponible. Nunca se da algo por
+resuelto sin evidencia en la base, y el prompt prohíbe decir que algo se hizo.
+
+*Texto fijo (sin IA):* título, folio, lo detectado y opciones fijas por tipo; queda marcado
+`sin_ia` con el motivo (`tope_del_dia`, `tope_por_hora`, `pausa_api`, `agrupado`, `intentos`,
+`falla_api`, `sin_aviso`).
+
+*Pruebas* (`AgenteEventosTest`, 22): detección de los eventos 1-4, 6, 8 y 9 con sus tiempos; tiempos
+cambiados por la flotilla; interruptor apagado; duplicados (tres pasadas, y programador + listener);
+eventos de Laravel para el 5; investigación con herramientas sin tocar el envío ni escribir notas;
+aviso fuera de orden descartado sin llamar a Claude; falla de la API con dos reintentos y texto fijo
+al tercero; tope del día; topes separados de WhatsApp y eventos; incidencias simultáneas con
+correlaciones y agrupación; candado; seguimiento, paso a persona y cierre con evidencia; escalamiento
+con IA una sola vez; recuperación tras reinicio; herramientas separadas por política; Panel (lista,
+atender, por envío) y configuración con rangos.
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje
@@ -880,7 +952,7 @@ queda a medias, porque la hoja es la misma para los dos motores.
 | 2 | Diseño de la extracción del borrador (o métodos públicos que envuelvan los existentes), aprobado por el dueño; después, herramientas de borrador, presentación y atención | No | Fase 1 y aprobación del diseño |
 | 3 | `AgenteLogisticaService` completo, `ContextoAgente`, enrutador, `agente_ejecuciones`, filtros, respaldo, interruptor y traza en el Panel. Apagado. Evaluación sin conexión | No (apagado) | C-01..C-09 |
 | 4 | Despliegue apagado. Encendido en moto-panda. Revisión diaria de trazas durante 2 semanas | Sí, en una flotilla | C-10, despliegue autorizado |
-| 5 | Listener de eventos → propuestas como nota | Solo en el Panel | C-11 |
+| 5 (etapa 05, §5.8) | Detección con reglas fijas, avisos del agente con investigación, seguimiento y cierre; lista en el Panel; sin acciones ni mensajes (E5-01) | Solo en el Panel | E5-01..E5-07; despliegue autorizado |
 | 6 | Acciones operativas con límites | Sí | C-12 |
 | 7 | Retiro de los pasos fijos del clásico, **solo** si el agente cumplió §15 en todas las flotillas encendidas durante 30 días y con una alternativa probada para comida y ventas | — | Autorización expresa |
 

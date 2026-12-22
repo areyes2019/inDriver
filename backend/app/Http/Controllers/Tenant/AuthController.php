@@ -158,6 +158,8 @@ class AuthController extends Controller
         $data['promociones'] = ConfiguracionTenant::promocionesHabilitadas();
         // spec tenant/046, RN-65: el botón "Modificar ruta" y la sección de pendientes.
         $data['modificar_ruta'] = ConfiguracionTenant::modificarRutaActiva();
+        // spec tenant/050 §5.8, E5-05: la sección "Avisos del agente" del menú.
+        $data['agente_eventos'] = ConfiguracionTenant::agenteEventos();
         // spec tenant/047, D-03 y D-08: la barra superior muestra el nombre y la ciudad de la flotilla.
         $data['flotilla'] = [
             'nombre' => tenant('nombre_comercial'),

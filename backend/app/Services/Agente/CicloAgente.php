@@ -141,8 +141,9 @@ class CicloAgente
     /**
      * @param  list<array{cliente: string, agente: string}>  $historial  Los turnos anteriores, del más viejo al más nuevo (C-04), para el comando de prueba.
      * @param  string  $situacion  Bloques que arma el servidor antes del mensaje: el historial de la visita, el cliente, la hoja y los objetivos abiertos.
+     * @param  string|null  $sistema  Otras instrucciones fijas; los avisos por eventos traen las suyas (§5.8).
      */
-    public function atender(string $mensaje, ContextoAgente $contexto, PoliticaAutonomia $politica, array $historial = [], string $situacion = ''): ResultadoCiclo
+    public function atender(string $mensaje, ContextoAgente $contexto, PoliticaAutonomia $politica, array $historial = [], string $situacion = '', ?string $sistema = null): ResultadoCiclo
     {
         $inicio = hrtime(true);
         $topes = $this->topes();
@@ -172,7 +173,7 @@ class CicloAgente
             }
 
             try {
-                $respuesta = $this->modelo->responder(self::SISTEMA, $herramientas, $mensajes);
+                $respuesta = $this->modelo->responder($sistema ?? self::SISTEMA, $herramientas, $mensajes);
             } catch (APIException $e) {
                 Log::warning('Agente: la llamada a Claude falló.', ['error' => $e->getMessage()]);
 

@@ -32,6 +32,8 @@ export interface UsuarioTenant {
   promociones?: boolean
   /** spec tenant/046, RN-65: la flotilla tiene encendido "Modificar ruta". */
   modificar_ruta?: boolean
+  /** spec tenant/050 §5.8: la sección "Avisos del agente" del menú. */
+  agente_eventos?: boolean
   /** ADMIN_CENTRAL mirando el Panel: el backend rechaza toda escritura. */
   espectador?: boolean
   /** spec tenant/047, D-03 y D-08: nombre y ciudad de la flotilla para la barra superior. */
