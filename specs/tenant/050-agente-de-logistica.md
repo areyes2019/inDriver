@@ -521,7 +521,7 @@ dueño eligió las dos piezas (opción 3). Sin cambio de reglas comerciales ni d
 Pruebas: tres en `AgenteOrquestadorTest` (los puntos sirven sin objetivos y vencen a las 2 horas; la
 primera anotación crea el objetivo y no se duplica; una hoja del bot recibe su objetivo).
 
-#### Parte 3c: la evaluación (implementada el 2026-12-21, sin desplegar)
+#### Parte 3c: la evaluación (desplegada el 2026-12-22)
 
 Decisiones E3C-01 a E3C-03.
 
@@ -535,6 +535,15 @@ Decisiones E3C-01 a E3C-03.
 
 Pruebas: `AgenteEvaluacionTest` (anonimización sin fugas y visitas a las 2 horas; un caso con el
 agente sin dejar nada guardado; la calificación; la lista sin `--confirmar`).
+
+Primera corrida (2026-12-22, 40 casos, Claude USD 0.10): agente 24/40, bot de siempre 24/40. Las
+fallas eran sobre todo de la prueba, no del agente: el agente pregunta "¿ahí es?" cuando Google no
+ubica la dirección exacta y el caso no contestaba; los números de casa anonimizados muchas veces no
+existen; el cliente de prueba se llamaba como gente de los casos. Ajustes: cliente de prueba
+"Clemente Ugalde"; direcciones inventadas que Google ubica exactas; campo `confirmacion` en el caso
+(se manda hasta 2 veces mientras la última respuesta pregunte); en los casos reales solo se califica
+lo que el anonimizador no altera (nombre, teléfono, qué se envía, persona, comida, sin hoja) y la
+dirección solo cuando se ubica por la calle.
 
 ## 6. Arquitectura
 

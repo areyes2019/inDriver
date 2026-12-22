@@ -117,6 +117,21 @@ it('corre un caso con el agente sin dejar nada guardado y califica lo medible (E
         ->and(ConfiguracionTenant::agenteLogistica())->toBeFalse();
 });
 
+it('contesta la confirmación del caso mientras el agente siga preguntando, hasta dos veces', function () {
+    claudeGuionado(
+        claudeResponde('end_turn', [dice('¿La recogida es en López Mateos 809, El Vergel?')]),
+        claudeResponde('end_turn', [dice('Perfecto, ya quedó.')]),
+    );
+
+    $resultado = app(EvaluadorAgente::class)->correr([
+        'id' => 'conf', 'mensajes' => ['Quiero mandar un sobre de López Mateos 809'], 'confirmacion' => 'sí, ahí es',
+        'esperado' => ['persona' => false],
+    ], EvaluadorAgente::AGENTE);
+
+    expect($resultado['respuestas'])->toBe(['¿La recogida es en López Mateos 809, El Vergel?', 'Perfecto, ya quedó.'])
+        ->and($resultado['observado']['agente']['respondio'])->toBe(2);
+});
+
 it('califica la hoja sin acentos ni mayúsculas, y al bot de siempre solo en lo comparable (E3C-03)', function () {
     $evaluador = app(EvaluadorAgente::class);
     $observado = [

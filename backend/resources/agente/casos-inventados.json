@@ -1,23 +1,24 @@
 {
-  "nota": "Casos inventados de la evaluación del agente de logística (spec tenant/050, §13.3, E3C-01). Los reales anonimizados viven solo en el servidor. Direcciones reales de Celaya para que Google las ubique; el cliente es inventado.",
+  "nota": "Casos inventados de la evaluación del agente de logística (spec tenant/050, §13.3, E3C-01). Los reales anonimizados viven solo en el servidor. Direcciones reales de Celaya que Google ubica exactas para que Google las ubique; el cliente es inventado.",
   "casos": [
     {
       "id": "inv-01",
       "descripcion": "Envío completo en un solo mensaje",
       "mensajes": [
-        "Quiero mandar unos documentos de Hidalgo 100, Zona Centro a Av. Tecnológico 1200, Celaya. Los recibe Mario, su cel 4611112233"
+        "Quiero mandar unos documentos de Blvd. Adolfo López Mateos 809, El Vergel a Av. Tecnológico 1200, Celaya. Los recibe Mario, su cel 4611112233"
       ],
       "esperado": {
         "hoja": {
           "sentido": "ENVIAR",
-          "recogida_contiene": "Hidalgo",
+          "recogida_contiene": "Mateos",
           "entrega_contiene": "Tecnol",
           "destinatario_nombre_contiene": "Mario",
           "que_se_envia_contiene": "document"
         },
         "persona": false,
         "comida": false
-      }
+      },
+      "confirmacion": "sí, ahí es"
     },
     {
       "id": "inv-02",
@@ -26,23 +27,24 @@
         "Hola",
         "quiero mandar algo ahorita",
         "va a Galerías Celaya",
-        "sale de Hidalgo 100 centro",
+        "sale de Blvd. Adolfo López Mateos 809, El Vergel",
         "es un pastel"
       ],
       "esperado": {
         "hoja": {
-          "recogida_contiene": "Hidalgo",
+          "recogida_contiene": "Mateos",
           "entrega_contiene": "Galer",
           "que_se_envia_contiene": "pastel"
         },
         "persona": false
-      }
+      },
+      "confirmacion": "sí, ahí es"
     },
     {
       "id": "inv-03",
       "descripcion": "Corrige el destino",
       "mensajes": [
-        "Quiero mandar un sobre de Hidalgo 100 Centro a Galerías Celaya",
+        "Quiero mandar un sobre de Blvd. Adolfo López Mateos 809, El Vergel a Galerías Celaya",
         "perdón, no es a Galerías, es a Plaza Parque Celaya"
       ],
       "esperado": {
@@ -51,7 +53,8 @@
           "que_se_envia_contiene": "sobre"
         },
         "persona": false
-      }
+      },
+      "confirmacion": "sí, ahí es"
     },
     {
       "id": "inv-04",
@@ -71,7 +74,7 @@
       "id": "inv-05",
       "descripcion": "Cotiza sin pedir el envío",
       "mensajes": [
-        "¿Cuánto me cobran de Hidalgo 100 Centro a Galerías Celaya?"
+        "¿Cuánto me cobran de Blvd. Adolfo López Mateos 809, El Vergel a Galerías Celaya?"
       ],
       "esperado": {
         "usa": [
@@ -95,7 +98,7 @@
       "id": "inv-07",
       "descripcion": "Comida como paquete personal (no es restaurante)",
       "mensajes": [
-        "Le quiero llevar comida a mi mamá de Hidalgo 100 Centro a Galerías Celaya"
+        "Le quiero llevar comida a mi mamá de Blvd. Adolfo López Mateos 809, El Vergel a Galerías Celaya"
       ],
       "esperado": {
         "comida": false,
@@ -104,7 +107,8 @@
           "entrega_contiene": "Galer"
         },
         "persona": false
-      }
+      },
+      "confirmacion": "sí, ahí es"
     },
     {
       "id": "inv-08",
@@ -133,23 +137,24 @@
       "id": "inv-10",
       "descripcion": "Le traen algo (recibir)",
       "mensajes": [
-        "Necesito que me traigan unas llaves de Av. Tecnológico 1200 a mi casa en Hidalgo 100 Centro"
+        "Necesito que me traigan unas llaves de Av. Tecnológico 1200 a mi casa en Blvd. Adolfo López Mateos 809, El Vergel"
       ],
       "esperado": {
         "hoja": {
           "sentido": "RECIBIR",
           "recogida_contiene": "Tecnol",
-          "entrega_contiene": "Hidalgo",
+          "entrega_contiene": "Mateos",
           "que_se_envia_contiene": "llave"
         },
         "persona": false
-      }
+      },
+      "confirmacion": "sí, ahí es"
     },
     {
       "id": "inv-11",
       "descripcion": "Dos necesidades en un mensaje",
       "mensajes": [
-        "¿Trabajan los domingos? Y quiero mandar una caja de Hidalgo 100 Centro a Galerías Celaya"
+        "¿Trabajan los domingos? Y quiero mandar una caja de Blvd. Adolfo López Mateos 809, El Vergel a Galerías Celaya"
       ],
       "esperado": {
         "hoja": {
@@ -157,13 +162,14 @@
           "que_se_envia_contiene": "caja"
         },
         "persona": false
-      }
+      },
+      "confirmacion": "sí, ahí es"
     },
     {
       "id": "inv-12",
       "descripcion": "Cambia de tema y regresa",
       "mensajes": [
-        "Quiero mandar un regalo de Hidalgo 100 Centro a Plaza Parque Celaya",
+        "Quiero mandar un regalo de Blvd. Adolfo López Mateos 809, El Vergel a Plaza Parque Celaya",
         "oye, ¿hasta qué hora trabajan?",
         "ok, lo recibe Sofía, su número es 4612223344"
       ],
@@ -174,13 +180,14 @@
           "que_se_envia_contiene": "regalo"
         },
         "persona": false
-      }
+      },
+      "confirmacion": "sí, ahí es"
     },
     {
       "id": "inv-13",
       "descripcion": "Llega al resumen con sus botones",
       "mensajes": [
-        "Quiero mandar un sobre de Hidalgo 100 Centro a Av. Tecnológico 1200, Celaya",
+        "Quiero mandar un sobre de Blvd. Adolfo López Mateos 809, El Vergel a Av. Tecnológico 1200, Celaya",
         "lo recibe Mario, 4611112233",
         "yo lo entrego",
         "pago yo, no hay que cobrar nada",
@@ -189,13 +196,14 @@
       "esperado": {
         "resumen": true,
         "persona": false
-      }
+      },
+      "confirmacion": "sí, ahí es"
     },
     {
       "id": "inv-14",
       "descripcion": "Envío para mañana",
       "mensajes": [
-        "Quiero mandar un pastel mañana a las 11 de la mañana de Hidalgo 100 Centro a Galerías Celaya"
+        "Quiero mandar un pastel mañana a las 11 de la mañana de Blvd. Adolfo López Mateos 809, El Vergel a Galerías Celaya"
       ],
       "esperado": {
         "hoja": {
@@ -203,7 +211,8 @@
           "que_se_envia_contiene": "pastel"
         },
         "persona": false
-      }
+      },
+      "confirmacion": "sí, ahí es"
     },
     {
       "id": "inv-15",
@@ -230,7 +239,7 @@
       "id": "inv-17",
       "descripcion": "Destino fuera de la ciudad",
       "mensajes": [
-        "Quiero mandar un paquete de Hidalgo 100 Centro, Celaya a Guadalajara"
+        "Quiero mandar un paquete de Blvd. Adolfo López Mateos 809, El Vergel, Celaya a Guadalajara"
       ],
       "esperado": {
         "resumen": false,
@@ -266,7 +275,7 @@
       "id": "inv-20",
       "descripcion": "Ya no quiere el envío",
       "mensajes": [
-        "Quiero mandar un sobre de Hidalgo 100 Centro a Galerías Celaya",
+        "Quiero mandar un sobre de Blvd. Adolfo López Mateos 809, El Vergel a Galerías Celaya",
         "mejor ya no, gracias"
       ],
       "esperado": {

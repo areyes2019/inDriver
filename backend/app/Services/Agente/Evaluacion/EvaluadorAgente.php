@@ -33,11 +33,16 @@ class EvaluadorAgente
     /** El teléfono del cliente inventado de cada caso: no es de nadie. */
     public const TELEFONO_DE_PRUEBA = '4619990000';
 
+    /** El cliente de la prueba: un nombre que no sale en ningún caso, para no confundirlo con quien recibe. */
+    public const CLIENTE_DE_PRUEBA = 'Clemente Ugalde';
+
+    private const MAX_CONFIRMACIONES = 2;
+
     /** Lo que también revisa el bot de siempre: sus preguntas son fijas y no se comparan. */
     private const COMPARABLES_CON_CLASICO = ['hoja', 'sin_hoja', 'persona', 'resumen', 'comida'];
 
     /**
-     * @param  array{id: string, mensajes: list<string|array{boton: string}>, esperado: array<string, mixed>, cliente?: string}  $caso
+     * @param  array{id: string, mensajes: list<string|array{boton: string}>, esperado: array<string, mixed>, cliente?: string, confirmacion?: string}  $caso
      * @return array{modo: string, respuestas: list<string>, observado: array<string, mixed>, fallas: list<string>, costo_usd: float, segundos: float, error: ?string}
      */
     public function correr(array $caso, string $modo): array
@@ -51,12 +56,21 @@ class EvaluadorAgente
             ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_TELEFONOS_PRUEBA, self::TELEFONO_DE_PRUEBA);
 
             Cliente::where('telefono', self::TELEFONO_DE_PRUEBA)->delete();
-            Cliente::create(['nombre' => $caso['cliente'] ?? 'Lucía Rivas', 'telefono' => self::TELEFONO_DE_PRUEBA, 'estado' => 'Activo']);
+            Cliente::create(['nombre' => $caso['cliente'] ?? self::CLIENTE_DE_PRUEBA, 'telefono' => self::TELEFONO_DE_PRUEBA, 'estado' => 'Activo']);
             $conversacion = WhatsappConversacion::create(['usuario_whatsapp' => 'EVAL.'.Str::random(12), 'telefono' => '521'.self::TELEFONO_DE_PRUEBA]);
 
             $respuestas = [];
             foreach ($caso['mensajes'] as $i => $mensaje) {
                 $respuestas[] = $this->escribir($conversacion, $mensaje, $i);
+            }
+
+            // Un cliente de verdad contesta "sí" cuando le preguntan si la dirección es esa; el caso
+            // escrito no puede, así que lo dice por él hasta dos veces mientras le sigan preguntando.
+            for ($vez = 0; isset($caso['confirmacion']) && $vez < self::MAX_CONFIRMACIONES; $vez++) {
+                if (! str_contains($this->textoDe(end($respuestas)), '?')) {
+                    break;
+                }
+                $respuestas[] = $this->escribir($conversacion, $caso['confirmacion'], count($respuestas));
             }
 
             $observado = $this->observar($conversacion, $respuestas);
