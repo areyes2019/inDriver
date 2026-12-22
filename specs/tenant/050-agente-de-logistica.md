@@ -561,6 +561,37 @@ para un amigo" y pasa. La única falla de la tercera corrida, inv-09, pedía usa
 no hace falta porque los envíos llegan en `<envios>`; el agente contestó bien que no hay envíos
 activos. Se quitó esa expectativa del caso.
 
+### 5.7 Etapa 04 del dueño: memoria persistente y recuperación de contexto (en decisiones)
+
+Prompt de la etapa 04 recibido el 2026-12-22. Auditoría de lo que ya existe (nada implementado):
+
+| Nivel | Hoy | Dónde |
+|---|---|---|
+| Conversación | Últimos 20 mensajes de la visita, máximo 24 h (C-04); lo anotado en la hoja, 2 h | `whatsapp_mensajes`, `whatsapp_solicitudes` |
+| Cliente | Nombre, negocio, teléfono, direcciones guardadas (el bot guarda las usadas al confirmar, RN-40), ficha comercial | `clientes`, `direcciones_clientes`, `whatsapp_conversaciones` |
+| Operativa | Objetivos abiertos (24 h sin novedad, E3-02), envíos activos, autorizaciones (046), notas del envío | `agente_objetivos`, `pedidos`, `pedido_notas` |
+| Histórica | Últimos envíos del cliente; traza por mensaje | `pedidos`, `agente_ejecuciones` |
+
+Ya cumplido: aislamiento por base de datos de cada flotilla; tarifas, estados, repartidores y
+ubicaciones siempre en vivo por herramienta; borrado a 90 días (`agente:purgar`); una inferencia del
+modelo no se guarda (solo lo que valida el servidor por herramienta); sin base de datos vectorial
+(las consultas estructuradas bastan con este volumen).
+
+Huecos técnicos (los resuelvo yo): (1) "otro igual" / "el pedido anterior": los últimos envíos
+llegan con direcciones solo en texto; darles `id_punto` con las coordenadas guardadas del envío para
+no volver a geocodificar; (2) varias coincidencias (dos direcciones o envíos parecidos): regla para
+preguntar cuál.
+
+Decisiones del dueño, una por una:
+
+| ID | Pregunta | Propuesta | Estado |
+|---|---|---|---|
+| E4-01 | Alcance: ¿la etapa 04 cierra huecos sobre lo existente, sin otro sistema de memoria ni tablas nuevas salvo que una decisión lo pida? | Sí | Pendiente (preguntada el 2026-12-22) |
+| E4-02 | Preferencias del cliente ("siempre pago yo"); hoy C-05 dice que no en la v1 | Por definir | Pendiente |
+| E4-03 | Retomar un pendiente después de 24 h (hoy vence, E3-02) | Por definir | Pendiente |
+| E4-04 | Resumen de pláticas anteriores (hoy solo la visita actual, C-04) | Por definir | Pendiente |
+| E4-05 | Corrección de dirección: ¿cambia la guardada o solo la del envío actual? | Por definir | Pendiente |
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje
