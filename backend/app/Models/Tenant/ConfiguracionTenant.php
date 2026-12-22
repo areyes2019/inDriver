@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Tenant;
 
+use App\Support\TelefonoMexicano;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
@@ -148,6 +149,14 @@ class ConfiguracionTenant extends Model
 
     public const AGENTE_TOPE_USD_DIA_OMISION = '2';
 
+    /**
+     * spec tenant/031 v1.17, RN-176: si tiene números (10 dígitos, separados por coma), el agente solo
+     * atiende esas conversaciones. Vacía, a todos los clientes registrados.
+     */
+    public const AGENTE_TELEFONOS_PRUEBA = 'agente_telefonos_prueba';
+
+    public const AGENTE_MAX_TELEFONOS_PRUEBA = 10;
+
     public static function agenteLogistica(): bool
     {
         return static::obtener(self::AGENTE_LOGISTICA, 'No') === 'Si';
@@ -156,6 +165,24 @@ class ConfiguracionTenant extends Model
     public static function agenteTopeUsdDia(): float
     {
         return max(0.0, (float) static::obtener(self::AGENTE_TOPE_USD_DIA, self::AGENTE_TOPE_USD_DIA_OMISION));
+    }
+
+    /**
+     * @return list<string> Los teléfonos de prueba, a 10 dígitos.
+     */
+    public static function agenteTelefonosPrueba(): array
+    {
+        $guardados = (string) static::obtener(self::AGENTE_TELEFONOS_PRUEBA, '');
+
+        return array_values(array_filter(explode(',', $guardados), fn (string $telefono) => $telefono !== ''));
+    }
+
+    /** RN-176: si el agente atiende a este teléfono, según la lista de prueba. El interruptor va aparte. */
+    public static function agenteAtiendeA(?string $telefono): bool
+    {
+        $prueba = self::agenteTelefonosPrueba();
+
+        return $prueba === [] || in_array(TelefonoMexicano::diezDigitos((string) $telefono), $prueba, true);
     }
 
     public static function avisarQuienRecibe(): bool

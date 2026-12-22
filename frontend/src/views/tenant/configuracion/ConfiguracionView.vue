@@ -91,6 +91,7 @@ const agenteVentasWhatsapp = ref(false)
 const agenteLogistica = ref(false)
 const agenteTopeUsdDia = ref(2)
 const agenteGastoHoyUsd = ref(0)
+const agenteTelefonosPrueba = ref<string[]>([])
 // spec tenant/035, RN-60 y RN-61: `null` si la flotilla usa los de MotoPanda.
 const appLogoUrl = ref<string | null>(null)
 const appBannerUrl = ref<string | null>(null)
@@ -130,6 +131,7 @@ async function fetchConfiguracion() {
     agenteLogistica.value = data.agente_logistica === 'Si'
     agenteTopeUsdDia.value = Number(data.agente_tope_usd_dia ?? 2)
     agenteGastoHoyUsd.value = Number(data.agente_gasto_hoy_usd ?? 0)
+    agenteTelefonosPrueba.value = data.agente_telefonos_prueba ?? []
     appLogoUrl.value = data.app_logo_url ?? null
     appBannerUrl.value = data.app_banner_url ?? null
   } catch {
@@ -881,6 +883,7 @@ onBeforeUnmount(() => {
           <AgenteLogisticaConfig
             v-model="agenteLogistica"
             v-model:tope="agenteTopeUsdDia"
+            v-model:telefonos="agenteTelefonosPrueba"
             :gasto-hoy="agenteGastoHoyUsd"
             :slug="slug"
           />

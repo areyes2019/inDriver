@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-047 |
 | Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
-| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; sin implementar) |
+| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; sin implementar) |
 | Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
 | Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
 | Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
@@ -509,6 +509,22 @@ Por la spec tenant/050 (parte 3b de §5.6) y la spec 031 v1.16 (D39). Sin implem
 3. Una respuesta del agente sale con "🤖 Agente" y su Ver detalle; un respaldo, con "Bot", la nota y
    el motivo.
 4. Ver detalle no muestra la entrada de las herramientas.
+
+## Versión 1.5 (2026-12-21): teléfonos de prueba del agente
+
+Por la spec 031 v1.17 (D40, RN-176). Sin implementar.
+
+- En la tarjeta **Agente de logística**, el campo **Teléfonos de prueba**: uno o varios números de 10
+  dígitos separados por coma, hasta 10, con su botón para guardar. Lo cambia el AdminCliente y queda
+  en la auditoría.
+- Con teléfonos en la lista, la tarjeta dice **"Solo para: …"** con los números, para que se note que
+  el agente no atiende a todos. Con la lista vacía no dice nada nuevo.
+
+Criterios de aceptación:
+
+1. Un número que no tiene 10 dígitos o más de 10 números se rechazan con un mensaje claro.
+2. Con la lista llena y el interruptor prendido, solo esos teléfonos reciben al agente; con la lista
+   vacía, todos los clientes registrados; apagado, nadie.
 
 ## 13. Pendientes
 

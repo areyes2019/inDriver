@@ -3212,6 +3212,8 @@ class ConversacionWhatsappService
     private function tocaAlAgente(WhatsappConversacion $conversacion, ?Cliente $cliente, ?WhatsappSolicitud $solicitud, string $texto, ?WhatsappMensaje $ubicacion, ?string $enlace): bool
     {
         return ConfiguracionTenant::agenteLogistica()
+            // spec 031 v1.17, RN-176: con teléfonos de prueba, solo ellos.
+            && ConfiguracionTenant::agenteAtiendeA($conversacion->telefono)
             && trim($texto) !== ''
             && $ubicacion === null
             && $enlace === null

@@ -449,7 +449,7 @@ Lo que falta para encender en una flotilla real: 3b (Panel), 3c (evaluación) y 
 privacidad C-08 y encendido en moto-panda), cada una con su autorización.
 
 
-#### Parte 3b: el Panel (implementada el 2026-12-21, sin desplegar)
+#### Parte 3b: el Panel (desplegada el 2026-12-21, dda7d75)
 
 Descrita en la spec 047 v1.4 y la 031 v1.16 (versionadas por decisión del dueño).
 
@@ -465,6 +465,22 @@ primer respaldo por esos motivos sale con la nota; los demás de ese día salen 
 
 Pruebas: `AgenteBandejaTest` y la de configuración en `AvisoQuienRecibeConfigTest`; 136 en verde junto
 con las de configuración, bandeja y agente. El frontend pasa `vue-tsc`, eslint y compila.
+
+#### Modo de prueba por teléfonos (implementado el 2026-12-21, sin desplegar)
+
+Tras la primera prueba del dueño en moto-panda (28 mensajes, USD 0.033, ninguno al bot clásico),
+para dejar el agente prendido sin que lo reciban los clientes reales. Spec 031 v1.17 (D40, RN-176)
+y 047 v1.5.
+
+| Pieza | Qué hace |
+|---|---|
+| `ConfiguracionTenant::AGENTE_TELEFONOS_PRUEBA` | Lista de hasta 10 teléfonos de 10 dígitos separados por coma. `agenteAtiendeA($telefono)` es verdadero con la lista vacía o si los 10 dígitos del teléfono de la conversación están en ella (da igual si llega con 52 o 521) |
+| Enrutador (`tocaAlAgente`) | Una condición más después del interruptor. El candado del job no cambia: se toma con el interruptor prendido |
+| `PUT /configuracion/agente-telefonos-prueba` | Solo AdminCliente, con auditoría. Acepta comas, punto y coma o saltos de línea; normaliza a 10 dígitos, quita repetidos y rechaza con 422 un número que no tenga 10 dígitos o más de 10 números. Vacío borra la lista |
+| `AgenteLogisticaConfig.vue` | Campo "Teléfonos de prueba" con "Guardar teléfonos" y el aviso "Solo para: …" o "Atiende a todos los clientes registrados" |
+
+Pruebas: dos del enrutador en `AgenteOrquestadorTest` (fuera de la lista no se llama a Claude; en la
+lista sí contesta) y la de la ruta en `AvisoQuienRecibeConfigTest`.
 
 ## 6. Arquitectura
 
@@ -526,6 +542,9 @@ Meta ──webhook──▶ ReceptorWebhook ──▶ whatsapp_mensajes ──�
 
 - `agente_logistica = No` (por omisión) → bot clásico en todo. Es **idéntico a hoy**.
 - `agente_logistica = Si` → el texto libre va al agente, salvo en los casos de §7.3.
+- Teléfonos de prueba (2026-12-21, spec 031 v1.17 RN-176): si `agente_telefonos_prueba` tiene
+  números, solo esas conversaciones van al agente; las demás siguen con el bot clásico aunque el
+  interruptor esté encendido.
 - Los botones siempre van a los manejadores del servidor (031 RN-32), con o sin agente.
 - Todo lo que hoy ocurre antes de la IA en `responder()` sigue igual y en el mismo orden.
 

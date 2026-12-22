@@ -185,3 +185,43 @@ it('el agente de logística llega apagado con tope de 2 dólares; solo el AdminC
         ->and(Auditoria::where('descripcion', 'Se prendió el agente de logística por WhatsApp')->exists())->toBeTrue()
         ->and(Auditoria::where('descripcion', 'Tope diario del agente de logística: USD 3.50')->exists())->toBeTrue();
 });
+
+it('los teléfonos de prueba del agente: solo el AdminCliente, 10 dígitos, hasta 10, y vacío atiende a todos (031 v1.17, RN-176)', function () {
+    $ruta = '/api/v1/t/cafe-luna/configuracion/agente-telefonos-prueba';
+
+    $this->actingAs($this->admin, 'usuario')
+        ->getJson('/api/v1/t/cafe-luna/configuracion')
+        ->assertOk()
+        ->assertJsonPath('agente_telefonos_prueba', []);
+
+    $this->actingAs($this->despachador, 'usuario')
+        ->putJson($ruta, ['agente_telefonos_prueba' => '4613581090'])
+        ->assertForbidden();
+
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson($ruta, ['agente_telefonos_prueba' => '4613581090, 12345'])
+        ->assertUnprocessable();
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson($ruta, ['agente_telefonos_prueba' => implode(',', array_map(fn (int $i) => '46100000'.str_pad((string) $i, 2, '0', STR_PAD_LEFT), range(1, 11)))])
+        ->assertUnprocessable();
+
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson($ruta, ['agente_telefonos_prueba' => '+52 1 461 358 1090; 461-000-0000, 4613581090'])
+        ->assertOk()
+        ->assertJsonPath('agente_telefonos_prueba', ['4613581090', '4610000000']);
+
+    tenancy()->initialize($this->tenant);
+    expect(ConfiguracionTenant::agenteTelefonosPrueba())->toBe(['4613581090', '4610000000'])
+        ->and(ConfiguracionTenant::agenteAtiendeA('5214613581090'))->toBeTrue()
+        ->and(ConfiguracionTenant::agenteAtiendeA('5214619999999'))->toBeFalse()
+        ->and(Auditoria::where('descripcion', 'like', 'El agente de logística solo atiende a:%')->exists())->toBeTrue();
+    tenancy()->end();
+
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson($ruta, ['agente_telefonos_prueba' => ''])
+        ->assertOk()
+        ->assertJsonPath('agente_telefonos_prueba', []);
+
+    tenancy()->initialize($this->tenant);
+    expect(ConfiguracionTenant::agenteAtiendeA('5214619999999'))->toBeTrue();
+});

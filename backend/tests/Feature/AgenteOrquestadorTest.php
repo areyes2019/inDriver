@@ -117,6 +117,31 @@ it('encendido, el agente contesta el texto libre con el contexto del servidor y 
         ->and($traza->costo_usd)->toBe(0.000056);
 });
 
+it('con teléfonos de prueba solo atiende a esos números; los demás siguen con el bot de siempre (031 v1.17, RN-176)', function () {
+    encenderAgente();
+    clienteDelAgente();
+    ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_TELEFONOS_PRUEBA, '4610000000');
+    test()->mock(ModeloAgente::class)->shouldNotReceive('responder');
+    clasicoContesta();
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Hay motos?']);
+
+    expect($respuesta->texto)->not->toBe('')
+        ->and(AgenteEjecucion::count())->toBe(0);
+});
+
+it('con el teléfono del cliente en la lista de prueba el agente sí contesta, llegue con 52 o 521 (031 v1.17, RN-176)', function () {
+    encenderAgente();
+    clienteDelAgente();
+    ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_TELEFONOS_PRUEBA, '4610000000,4613581090');
+    claudeGuionado(claudeResponde('end_turn', [dice('Sí hay motos en línea, Ana.')]));
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => '¿Hay motos?']);
+
+    expect($respuesta->texto)->toBe('Sí hay motos en línea, Ana.')
+        ->and(AgenteEjecucion::sole()->resultado)->toBe(AgenteEjecucion::RESPONDIO);
+});
+
 it('si Claude falla contesta el bot de siempre, una sola vez, y queda en la traza (T-08)', function () {
     encenderAgente();
     clienteDelAgente();

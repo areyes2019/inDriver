@@ -13,6 +13,7 @@ import { useTenantAuthStore } from '@/stores/tenantAuth'
 const props = defineProps<{ slug: string; gastoHoy: number }>()
 const prendido = defineModel<boolean>({ required: true })
 const tope = defineModel<number>('tope', { required: true })
+const telefonos = defineModel<string[]>('telefonos', { required: true })
 
 const auth = useTenantAuthStore()
 const puedeEditar = computed(() => !auth.esEspectador)
@@ -22,10 +23,21 @@ const guardandoTope = ref(false)
 const error = ref('')
 const guardado = ref(false)
 const topeEditado = ref(String(tope.value))
+const guardandoTelefonos = ref(false)
+const telefonosEditados = ref(telefonos.value.join(', '))
+const telefonosGuardados = ref(false)
 
 watch(tope, (valor) => {
   topeEditado.value = String(valor)
 })
+
+watch(telefonos, (valor) => {
+  telefonosEditados.value = valor.join(', ')
+})
+
+const telefonosCambio = computed(
+  () => telefonosEditados.value.trim() !== telefonos.value.join(', '),
+)
 
 const dolares = (valor: number) => valor.toFixed(2)
 const topeCambio = computed(() => Number(topeEditado.value) !== tope.value)
@@ -66,6 +78,29 @@ async function guardarTope(): Promise<void> {
     error.value = 'No se pudo guardar el tope. Intenta de nuevo.'
   } finally {
     guardandoTope.value = false
+  }
+}
+async function guardarTelefonos(): Promise<void> {
+  guardandoTelefonos.value = true
+  error.value = ''
+  guardado.value = false
+  telefonosGuardados.value = false
+  try {
+    const { data } = await http.put(`/t/${props.slug}/configuracion/agente-telefonos-prueba`, {
+      agente_telefonos_prueba: telefonosEditados.value,
+    })
+    telefonos.value = data.agente_telefonos_prueba
+    telefonosEditados.value = telefonos.value.join(', ')
+    telefonosGuardados.value = true
+  } catch (e: unknown) {
+    const respuesta = (e as { response?: { status?: number; data?: { message?: string } } })
+      .response
+    error.value =
+      respuesta?.status === 422 && respuesta.data?.message
+        ? respuesta.data.message
+        : 'No se pudieron guardar los teléfonos. Intenta de nuevo.'
+  } finally {
+    guardandoTelefonos.value = false
   }
 }
 </script>
@@ -121,9 +156,43 @@ async function guardarTope(): Promise<void> {
           Hoy: USD {{ dolares(gastoHoy) }} de {{ dolares(tope) }}
         </p>
       </div>
+
+      <div class="space-y-2 border-t border-gray-100 pt-4">
+        <label class="block">
+          <span class="mb-1 block text-sm font-medium text-heading">Teléfonos de prueba</span>
+          <span class="mb-2 block text-sm text-body">
+            Si pones números aquí, el agente atiende solo a esos teléfonos y los demás clientes
+            siguen con el bot de siempre. Déjalo vacío para que atienda a todos. Números de 10
+            dígitos separados por coma, hasta 10.
+          </span>
+          <input
+            v-model="telefonosEditados"
+            type="text"
+            inputmode="tel"
+            placeholder="4611234567, 4617654321"
+            :disabled="!puedeEditar"
+            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
+          />
+        </label>
+        <div class="flex flex-wrap items-center gap-3">
+          <UiButton
+            v-if="puedeEditar"
+            variant="secondary"
+            :disabled="guardandoTelefonos || !telefonosCambio"
+            @click="guardarTelefonos"
+          >
+            Guardar teléfonos
+          </UiButton>
+          <p v-if="telefonos.length" class="text-sm font-medium text-heading">
+            Solo para: {{ telefonos.join(', ') }}
+          </p>
+          <p v-else class="text-sm text-body">Atiende a todos los clientes registrados.</p>
+        </div>
+      </div>
     </div>
 
     <UiAlert v-if="error" variant="error">{{ error }}</UiAlert>
     <UiAlert v-else-if="guardado" variant="success">Tope guardado.</UiAlert>
+    <UiAlert v-else-if="telefonosGuardados" variant="success">Teléfonos guardados.</UiAlert>
   </div>
 </template>

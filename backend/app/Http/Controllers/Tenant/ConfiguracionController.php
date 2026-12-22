@@ -13,6 +13,7 @@ use App\Models\Tenant\Despachador;
 use App\Services\ModoAutomaticoService;
 use App\Support\MarcaFlotilla;
 use App\Support\SaldoViajesTenant;
+use App\Support\TelefonoMexicano;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -204,6 +205,8 @@ class ConfiguracionController extends Controller
             'agente_logistica' => ConfiguracionTenant::agenteLogistica() ? 'Si' : 'No',
             'agente_tope_usd_dia' => ConfiguracionTenant::agenteTopeUsdDia(),
             'agente_gasto_hoy_usd' => round(AgenteEjecucion::gastoDeHoy(), 4),
+            // spec 031 v1.17, RN-176.
+            'agente_telefonos_prueba' => ConfiguracionTenant::agenteTelefonosPrueba(),
             // spec tenant/044, D-07: solo se lee; lo cambia Moto Panda.
             'promociones' => ConfiguracionTenant::promocionesHabilitadas(),
             'app_logo_url' => MarcaFlotilla::logoUrl(),
@@ -325,6 +328,51 @@ class ConfiguracionController extends Controller
         ]);
 
         return response()->json(['agente_logistica' => $data['agente_logistica']]);
+    }
+
+    /**
+     * Teléfonos de prueba del agente de logística (spec tenant/031 v1.17, RN-176): con números, solo
+     * esas conversaciones van al agente. Vacío, todos los clientes registrados.
+     */
+    public function agenteTelefonosPrueba(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'agente_telefonos_prueba' => ['present', 'nullable', 'string', 'max:300'],
+        ]);
+
+        $escritos = array_values(array_filter(
+            array_map('trim', preg_split('/[,;\n]+/', (string) $data['agente_telefonos_prueba']) ?: []),
+            fn (string $telefono) => $telefono !== '',
+        ));
+        $telefonos = [];
+
+        foreach ($escritos as $escrito) {
+            $diez = TelefonoMexicano::diezDigitos($escrito);
+
+            if ($diez === null) {
+                throw ValidationException::withMessages(['agente_telefonos_prueba' => "El teléfono {$escrito} no tiene 10 dígitos."]);
+            }
+
+            $telefonos[$diez] = $diez;
+        }
+
+        if (count($telefonos) > ConfiguracionTenant::AGENTE_MAX_TELEFONOS_PRUEBA) {
+            throw ValidationException::withMessages(['agente_telefonos_prueba' => 'Son '.ConfiguracionTenant::AGENTE_MAX_TELEFONOS_PRUEBA.' teléfonos de prueba como máximo.']);
+        }
+
+        $telefonos = array_values($telefonos);
+        ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_TELEFONOS_PRUEBA, implode(',', $telefonos));
+
+        Auditoria::create([
+            'id_usuario' => $request->user('usuario')->id_usuario,
+            'tabla_afectada' => 'configuraciones_tenant',
+            'accion' => 'EDICION',
+            'descripcion' => $telefonos === []
+                ? 'El agente de logística atiende a todos los clientes registrados'
+                : 'El agente de logística solo atiende a: '.implode(', ', $telefonos),
+        ]);
+
+        return response()->json(['agente_telefonos_prueba' => $telefonos]);
     }
 
     /**
