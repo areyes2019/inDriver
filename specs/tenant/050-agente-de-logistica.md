@@ -372,8 +372,18 @@ manda el mismo resumen con los mismos botones, Confirmar funciona sin cambios (E
      lo explicó y ofreció pasar al despachador si era otro envío. No canceló nada. 4.2 s.
   - El dueño hizo un pedido normal por WhatsApp en moto-panda después del despliegue y el bot se comportó
     igual que siempre.
-  - Corrección pendiente para el prompt: anotar en la hoja desde el primer mensaje todo lo que el cliente
-    ya dijo, aunque falte algo.
+  - Corrección del prompt (anotar desde el primer mensaje todo lo que el cliente ya dijo) desplegada en
+    `4191aa8`, junto con `--y-luego` en `agente:probar` para probar varios mensajes seguidos.
+- **Segunda corrida (2026-12-21)**, mismos datos, dos mensajes ("Quiero mandar un pastel de mi casa…" y luego
+  "Real del Seminario"): en el primero anotó todo lo dicho y solo preguntó cuál dirección es su casa; en el
+  segundo anotó la recogida y `mostrar_resumen` armó el resumen con los botones de siempre, con la promoción
+  PANDA03 y la tarifa nocturna. Su respuesta no repitió precios. Costo ≈ USD 0.003.
+- **Pendientes para el inicio de la Fase 3** (el dueño decidió juntarlos ahí, 2026-12-21):
+  1. Prompt: en una corrección, mandar a `anotar_en_hoja` solo los campos que cambian (en la segunda corrida
+     volvió a mandar todo y dejó "Envías: pastel de mi casa").
+  2. Guardar entre mensajes los puntos ubicados (`id_punto`) de la conversación: en el comando persisten en
+     el mismo `ContextoAgente`, pero con WhatsApp cada mensaje arma un contexto nuevo.
+  3. El motivo de `pasar_a_persona` sin envío, en la traza (ya anotado arriba).
 
 ## 6. Arquitectura
 
