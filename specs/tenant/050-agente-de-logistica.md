@@ -298,7 +298,7 @@ Todo en `app/Services/Agente`. Nada se conecta a WhatsApp: el bot clásico atien
 | Programar seguimientos internos | No existe; requiere regla comercial y tabla nuevas |
 | Preparar solicitud de envío, solicitar confirmación, notificar al despachador, registrar incidencias | Escriben (borrador, resumen, nota, pase a persona): Fase 2 (§8) |
 | Registro de ejecuciones en `agente_ejecuciones` | Fase 3; en la etapa 01 la traza va al log y a la salida del comando |
-| Extracción del borrador (E1-01, último paso) | **Detenida para decisión del dueño**: los métodos del borrador comparten con el flujo el estado de la plática (frases recientes, notas de ubicación, último texto, minutos cotizados, aviso de promoción) y llaman a pasos del flujo (avanzar, registrar cliente, completar prueba). No se pueden sacar solo moviendo código; requiere un diseño previo |
+| Extracción del borrador (E1-01, último paso) | **Pospuesta al inicio de la Fase 2 por el dueño (2026-12-21)**, con un diseño que se le presenta antes (se evaluará también no extraer y agregar métodos públicos que envuelvan los existentes). Motivo: los métodos del borrador comparten con el flujo el estado de la plática (frases recientes, notas de ubicación, último texto, minutos cotizados, aviso de promoción) y llaman a pasos del flujo (avanzar, registrar cliente, completar prueba). No se pueden sacar solo moviendo código; requiere un diseño previo |
 
 **Pruebas (2026-12-21), sin llamar a Anthropic ni a Google (T-13):**
 
@@ -476,7 +476,7 @@ queda a medias, porque la hoja es la misma para los dos motores.
 |---|---|---|---|
 | 0 | Esta auditoría y la spec | No | Aprobación |
 | 1 (etapa 01, §5.3) | Registro de herramientas, `PoliticaAutonomia`, herramientas de consulta, ciclo de tool calling mínimo y comando de prueba (E1-05). Al final, por separado, extracción de `HojaEnvioService`, `ResumenEnvioService` y `ConfirmacionEnvioService` moviendo código | No (código dormido) | "Ejecuta"; despliegue autorizado para E1-05 |
-| 2 | Herramientas de borrador y presentación sobre los servicios extraídos | No | Fase 1 |
+| 2 | Diseño de la extracción del borrador (o métodos públicos que envuelvan los existentes), aprobado por el dueño; después, herramientas de borrador, presentación y atención | No | Fase 1 y aprobación del diseño |
 | 3 | `AgenteLogisticaService` completo, `ContextoAgente`, enrutador, `agente_ejecuciones`, filtros, respaldo, interruptor y traza en el Panel. Apagado. Evaluación sin conexión | No (apagado) | C-01..C-09 |
 | 4 | Despliegue apagado. Encendido en moto-panda. Revisión diaria de trazas durante 2 semanas | Sí, en una flotilla | C-10, despliegue autorizado |
 | 5 | Listener de eventos → propuestas como nota | Solo en el Panel | C-11 |
