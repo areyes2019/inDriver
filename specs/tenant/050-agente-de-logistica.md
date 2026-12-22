@@ -7,7 +7,7 @@
 | ID | SPEC-050 |
 | Módulo | WhatsApp / Despacho / IA |
 | Versión | 1.0 |
-| Estado | **Borrador para aprobación** (2026-12-21). Contiene la auditoría del sistema actual y el plan. Sin código, sin migraciones, sin despliegue. Decisiones comerciales de §5.2: C-01..C-11 y C-13 aprobadas por el dueño el 2026-12-21; C-12 pospuesta hasta la Fase 5 |
+| Estado | **Aprobada por el dueño el 2026-12-21** (Fase 0 cerrada). Contiene la auditoría del sistema actual, el plan y las decisiones de la etapa 01 (§5.3). Sin código, sin migraciones, sin despliegue. Decisiones comerciales de §5.2: C-01..C-11 y C-13 aprobadas por el dueño el 2026-12-21; C-12 pospuesta hasta la Fase 5 |
 | Depende de | SPEC tenant/031 (bot de WhatsApp), 042 (preguntas frecuentes), 044 (promociones), 045 (tarifa nocturna), 046 (modificar ruta con autorización), 048 (envío de comida), 049 (agente de ventas), 034 (modo automático), 035 (motor de cotización compartido), 020 (oferta), 006 (pedidos y máquina de estados), 047 (Panel y bandeja), 013 (aviso de privacidad) |
 | Modifica | Si se aprueba: 031 (nota de versión: enrutador clásico/agente), 049 (D-01 queda reemplazada para las flotillas con el agente), 034 (D1, solo si se aprueba la Fase 5), 047 (traza del agente en la bandeja) |
 | Reemplaza | — (el bot clásico de la 031 se conserva como respaldo; ver §11) |
@@ -204,7 +204,7 @@ Revisión del 2026-12-21 sobre la rama `feature/smart-driver` (último commit 08
 | T-06 | **El dinero nunca sale del modelo.** Precio, distancia, cobros y promociones se muestran solo en textos que arma el servidor (resumen, cotización, tarifas). Si la respuesta del agente trae una cifra con `$` que no vino de una herramienta, se descarta y se usa el respaldo | 006, 035 RN-20 y 049 D-04. **Aprobada por el dueño el 2026-12-21** |
 | T-07 | **El agente no tiene herramienta para crear, cancelar ni cambiar envíos.** Crear sigue siendo el botón Confirmar → `ConfirmacionEnvioService` (lo de hoy). Cancelar un envío ya creado o cambiar la ruta pasa a una persona. Si el cliente pide cancelar un envío ya creado, el agente usa `pasar_a_persona` con el motivo "Pide cancelar PED-…" (marca en la bandeja), lo anota en el envío y le dice al cliente que el despachador lo cancelará y que le llegará el aviso (031 RN-47); el despachador cancela desde el Panel (031 RN-70) | Ver 4.3.3 y 4.3.7. **Aprobada por el dueño el 2026-12-21**: el agente nunca cancela, ni siquiera sin repartidor asignado |
 | T-08 | **Respaldo automático al bot clásico** del mismo mensaje ante error de la API, negativa (`refusal`), respuesta cortada, tope de vueltas o de tiempo, o una respuesta que no pasa los filtros. Se anota en la traza | Nunca silencio (031 RN-24) ni doble respuesta. **Aprobada por el dueño el 2026-12-21** |
-| T-09 | La refactorización (Fase 1) **mueve código sin reescribirlo** y se entrega sola, con las 259 pruebas en verde, antes de cualquier cambio de IA | Es el riesgo más grande y no depende de ninguna decisión comercial. **Pendiente (2026-12-21)**: el dueño tiene un prompt propio para la Fase 1; se revisa contra esta decisión cuando lo entregue |
+| T-09 | La refactorización (Fase 1) **mueve código sin reescribirlo** y se entrega sola, con las 259 pruebas en verde, antes de cualquier cambio de IA | Es el riesgo más grande y no depende de ninguna decisión comercial. **Resuelta por el dueño el 2026-12-21 con su prompt de la etapa 01**: primero el registro y las herramientas de consulta (no necesitan la refactorización); al final de la misma etapa, por separado, la extracción del borrador moviendo código, con las 259 pruebas sin tocar |
 | T-10 | Tabla nueva `agente_ejecuciones` (traza). No se crean tablas de conversación, memoria ni clientes: se usan las de hoy | Sin duplicados. **Aprobada por el dueño el 2026-12-21** (borrado a 90 días) |
 | T-11 | En la v1 el agente atiende hojas **REAL** de envío o recepción y los mensajes sin hoja. La comida (048), la prueba y la cotización comercial (049) y los pasos de registro siguen en el bot clásico | Reduce el alcance. Esos flujos dependen de botones y se aprobaron hace dos días. **Aprobada por el dueño el 2026-12-21**; pasar esos flujos al agente requiere autorización aparte |
 | T-12 | Candado por conversación (`Cache::lock`) en el job antes de pensar en un segundo worker | Dos mensajes seguidos del mismo cliente no deben procesarse a la vez. **Aprobada por el dueño el 2026-12-21**: el segundo worker solo si los tiempos reales de moto-panda lo piden (droplet de 2 GB) |
@@ -227,6 +227,44 @@ Revisión del 2026-12-21 sobre la rama `feature/smart-driver` (último commit 08
 | C-11 | Fase 5: ¿el agente puede escuchar eventos operativos (envío sin repartidor, devuelto, cerrado por incidencia) y **proponer** acciones como nota en el envío? Cambia 034 D1 solo en la parte de "proponer" | Sí, solo propuestas. Decidir después de la v1. **Aprobada en principio por el dueño el 2026-12-21**: solo sugerencias escritas en las notas, sin ejecutar nada; se construye después de las dos semanas de la v1 en moto-panda y con su confirmación previa; el modo automático sigue con reglas fijas |
 | C-12 | Fase 6: ¿qué acciones operativas puede hacer solo y con qué límites (reofertar, quitar a un repartidor, avisar al cliente de un retraso con plantilla)? | Decidir después de 2 semanas de propuestas en la Fase 5. **Pospuesta por el dueño el 2026-12-21**: hasta entonces el agente no ejecuta ninguna acción operativa |
 | C-13 | ¿Los datos de la conversación pueden guardarse fuera del servidor (agentes administrados de Anthropic, que conservan el historial de la sesión hasta que se borra)? | **No**: API de Mensajes desde Laravel (T-01). Así se conserva el borrado a 90 días. **Aprobada por el dueño el 2026-12-21** (opción A) |
+
+### 5.3 Etapa 01 del dueño: herramientas mediante tool calling
+
+El 2026-12-21 el dueño entregó su solicitud para la etapa 01: registro central de herramientas
+(nombre, descripción, JSON Schema, validación de entradas y salidas, consulta o modificación,
+permisos, ejecución sobre servicios existentes, registro de resultados y errores, tiempos límite,
+reintentos e idempotencia), tool calling nativo de Claude y herramientas de clientes,
+geolocalización, logística, finanzas y comunicación. Criterio: Claude consulta información real y
+combina resultados **sin cambiar el comportamiento de producción**.
+
+**Mapa de capacidades** (los nombres son capacidades, no clases nuevas):
+
+| Capacidad | Resolución |
+|---|---|
+| Buscar cliente | Solo el de la conversación, identificado por el servidor con su teléfono. Nunca otros clientes |
+| Perfil, direcciones, historial y envíos activos | `Cliente`, `DireccionCliente`, `Pedido` |
+| Buscar, validar y desambiguar direcciones; distancias y rutas | `UbicadorDirecciones`, `GeocodificadorService`, `LugaresGoogleService`, `RutaService` |
+| Tiempos estimados | Los minutos de la ruta. El agente no los promete (C-06) |
+| Cotizar, tarifas | `CotizacionPedidoService`, `TarifaService`, `VentasWhatsappService::textoDePrecios` |
+| Preparar solicitud de envío | Borrador (`HojaEnvioService`, extraído al final de la etapa) |
+| Crear un envío autorizado | **Capacidad del servidor, no herramienta de la IA** (E1-02) |
+| Estado e hitos del viaje | `Pedido` y `pedido_estados` |
+| Disponibilidad de repartidores | Sí/no (`OfertaPedidoService`) |
+| Ubicación autorizada del repartidor | **El enlace de seguimiento** (spec 043), sin coordenadas para la IA (E1-03) |
+| Preparar cambio de destino, incrementos autorizables, autorización económica | `ModificacionRutaService::calcular` (no guarda nada) y pase a persona; el despachador manda la solicitud (E1-04) |
+| Restricciones operativas | `HorarioAtencion`, `Programacion`, `ZonaServicio` |
+| Solicitar información o confirmación; notificar al despachador | Respuesta del agente, `mostrar_resumen`, `pasar_a_persona`, `anotar_en_envio` |
+| Registrar incidencias | Solo nota en el envío y aviso al despachador. Cerrar por incidencia sigue siendo del repartidor o del despachador |
+| **Estado de pagos** | **Pendiente**: el cobro es en efectivo y el sistema no registra si el cliente ya pagó |
+| **Programar seguimientos internos** | **Pendiente**: no existe; requiere regla comercial y tabla nuevas |
+
+| # | Decisión | Estado |
+|---|---|---|
+| E1-01 | Orden: primero el registro y las herramientas de consulta (no requieren refactorización); al final de la etapa, por separado, la extracción del borrador moviendo código, con las 259 pruebas sin tocar. Resuelve T-09 | **Aprobada por el dueño el 2026-12-21** |
+| E1-02 | El envío se crea solo cuando el cliente toca Confirmar. La IA nunca tiene una herramienta de creación. T-07 intacto | **Aprobada por el dueño el 2026-12-21** |
+| E1-03 | La IA nunca recibe la ubicación del repartidor; manda el enlace de seguimiento | **Aprobada por el dueño el 2026-12-21** |
+| E1-04 | El agente prepara el cambio de destino y calcula el incremento; pasa el caso al despachador con todo listo, y el despachador manda la solicitud de autorización (046) desde el Panel | **Aprobada por el dueño el 2026-12-21** |
+| E1-05 | Demostración con datos reales: comando de prueba que corre el ciclo con herramientas de **consulta** sobre moto-panda en producción, imprime la traza y la respuesta, no envía nada ni modifica nada. El código llega dormido (sin conexión con WhatsApp). Despliegue y cada corrida con aviso previo al dueño | **Aprobada por el dueño el 2026-12-21** |
 
 ## 6. Arquitectura
 
@@ -389,9 +427,9 @@ queda a medias, porque la hoja es la misma para los dos motores.
 | Fase | Entrega | Cambia lo que ve el cliente | Requiere |
 |---|---|---|---|
 | 0 | Esta auditoría y la spec | No | Aprobación |
-| 1 | Refactorización de `ConversacionWhatsappService` en `HojaEnvioService`, `ResumenEnvioService` y `ConfirmacionEnvioService`. Solo mueve código | No | "Ejecuta". Puede ir antes de C-01 |
-| 2 | Herramientas y `PoliticaAutonomia`, probadas sin IA | No | C-01 |
-| 3 | `AgenteLogisticaService`, `ContextoAgente`, enrutador, `agente_ejecuciones`, filtros, respaldo, interruptor y traza en el Panel. Apagado. Evaluación sin conexión | No (apagado) | C-01..C-09 |
+| 1 (etapa 01, §5.3) | Registro de herramientas, `PoliticaAutonomia`, herramientas de consulta, ciclo de tool calling mínimo y comando de prueba (E1-05). Al final, por separado, extracción de `HojaEnvioService`, `ResumenEnvioService` y `ConfirmacionEnvioService` moviendo código | No (código dormido) | "Ejecuta"; despliegue autorizado para E1-05 |
+| 2 | Herramientas de borrador y presentación sobre los servicios extraídos | No | Fase 1 |
+| 3 | `AgenteLogisticaService` completo, `ContextoAgente`, enrutador, `agente_ejecuciones`, filtros, respaldo, interruptor y traza en el Panel. Apagado. Evaluación sin conexión | No (apagado) | C-01..C-09 |
 | 4 | Despliegue apagado. Encendido en moto-panda. Revisión diaria de trazas durante 2 semanas | Sí, en una flotilla | C-10, despliegue autorizado |
 | 5 | Listener de eventos → propuestas como nota | Solo en el Panel | C-11 |
 | 6 | Acciones operativas con límites | Sí | C-12 |
