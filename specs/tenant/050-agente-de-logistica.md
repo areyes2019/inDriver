@@ -561,7 +561,7 @@ para un amigo" y pasa. La única falla de la tercera corrida, inv-09, pedía usa
 no hace falta porque los envíos llegan en `<envios>`; el agente contestó bien que no hay envíos
 activos. Se quitó esa expectativa del caso.
 
-### 5.7 Etapa 04 del dueño: memoria persistente y recuperación de contexto (en decisiones)
+### 5.7 Etapa 04 del dueño: memoria persistente y recuperación de contexto (decisiones cerradas)
 
 Prompt de la etapa 04 recibido el 2026-12-22. Auditoría de lo que ya existe (nada implementado):
 
@@ -586,11 +586,22 @@ Decisiones del dueño, una por una:
 
 | ID | Pregunta | Propuesta | Estado |
 |---|---|---|---|
-| E4-01 | Alcance: ¿la etapa 04 cierra huecos sobre lo existente, sin otro sistema de memoria ni tablas nuevas salvo que una decisión lo pida? | Sí | Pendiente (preguntada el 2026-12-22) |
-| E4-02 | Preferencias del cliente ("siempre pago yo"); hoy C-05 dice que no en la v1 | Por definir | Pendiente |
-| E4-03 | Retomar un pendiente después de 24 h (hoy vence, E3-02) | Por definir | Pendiente |
-| E4-04 | Resumen de pláticas anteriores (hoy solo la visita actual, C-04) | Por definir | Pendiente |
-| E4-05 | Corrección de dirección: ¿cambia la guardada o solo la del envío actual? | Por definir | Pendiente |
+| E4-01 | Alcance: ¿la etapa 04 cierra huecos sobre lo existente, sin otro sistema de memoria ni tablas nuevas salvo que una decisión lo pida? | Sí | Aprobada el 2026-12-22 |
+| E4-02 | Preferencias del cliente ("siempre pago yo"); hoy C-05 dice que no en la v1 | B: se deducen de sus envíos anteriores (p. ej. quién pagó en los últimos), el agente las propone y el cliente las ve en el resumen antes de Confirmar; nada nuevo guardado, C-05 intacta | Aprobada el 2026-12-22 |
+| E4-03 | Retomar un pendiente después de 24 h (hoy vence, E3-02) | B: hasta 7 días, solo cuando el cliente escribe; el agente pregunta si lo siguen, reusa los puntos ya ubicados de `agente_objetivos` y vuelve a cotizar en ese momento; si dice que no, se cierra; sin mensajes proactivos ni tabla nueva | Aprobada el 2026-12-22 |
+| E4-04 | Resumen de pláticas anteriores (hoy solo la visita actual, C-04) | B: las últimas 3 pláticas de 30 días, armadas sin IA con la descripción y el resultado que `agente_objetivos` ya guarda (p. ej. "18-dic: cotizó envío al Centro, no pidió"); no se guarda texto de pláticas, C-04 intacta | Aprobada el 2026-12-22 |
+| E4-05 | Corrección de dirección: ¿cambia la guardada o solo la del envío actual? | B: el envío actual se corrige y la corregida se guarda al Confirmar (RN-40, como hoy); si el cliente dice que una guardada está mal o ya no la usa, el agente pregunta "¿La quito de tus direcciones guardadas?" y solo con su sí la borra (herramienta nueva; los envíos anteriores guardan su propia copia, nada depende de ella) | Aprobada el 2026-12-22 |
+
+Decisiones cerradas el 2026-12-22. Lo que se construye en la etapa 04, sin tablas nuevas:
+
+1. Últimos envíos del cliente con `id_punto` (coordenadas del envío) para "otro igual", y lo que se
+   repite en ellos (quién paga) como propuesta (E4-02).
+2. Regla de ambigüedad: con varias direcciones o envíos que encajan, el agente pregunta cuál.
+3. Objetivo abierto de hasta 7 días: se ofrece al cliente cuando escribe; sí = reusa puntos y vuelve
+   a cotizar, no = se cierra (E4-03). Cambia el vencimiento de 24 h de E3-02 solo para retomar.
+4. Resumen de las últimas 3 pláticas de 30 días desde `agente_objetivos`, sin IA (E4-04).
+5. Herramienta `quitar_direccion_guardada`, solo tras el sí del cliente (E4-05).
+6. Pruebas de cada punto y casos nuevos en la evaluación (corrida con aviso previo, C-09).
 
 ## 6. Arquitectura
 
