@@ -266,6 +266,52 @@ combina resultados **sin cambiar el comportamiento de producción**.
 | E1-04 | El agente prepara el cambio de destino y calcula el incremento; pasa el caso al despachador con todo listo, y el despachador manda la solicitud de autorización (046) desde el Panel | **Aprobada por el dueño el 2026-12-21** |
 | E1-05 | Demostración con datos reales: comando de prueba que corre el ciclo con herramientas de **consulta** sobre moto-panda en producción, imprime la traza y la respuesta, no envía nada ni modifica nada. El código llega dormido (sin conexión con WhatsApp). Despliegue y cada corrida con aviso previo al dueño | **Aprobada por el dueño el 2026-12-21** |
 
+### 5.4 Etapa 01: lo implementado (2026-12-21)
+
+Todo en `app/Services/Agente`. Nada se conecta a WhatsApp: el bot clásico atiende igual que antes.
+
+| Componente | Qué hace |
+|---|---|
+| `Herramienta`, `NivelHerramienta` | Contrato de cada herramienta: nombre, descripción, JSON Schema, nivel (consulta, borrador, presentación, atención), tiempo límite y ejecución |
+| `RegistroHerramientas` | Registro central. Solo acepta esquemas estrictos (objeto sin propiedades extra y todas las propiedades requeridas). Ofrece al modelo solo lo que permite la política, en orden fijo para la caché, y quita del esquema que viaja a la API los límites que el modo estricto no admite (`maxLength`, `minimum`…), que revisa en el servidor. Antes de ejecutar: herramienta conocida, permitida, llamada no repetida (idempotencia por id de llamada) y entrada válida. La misma consulta con la misma entrada en una tarea se contesta de memoria. Reintenta una vez una consulta que lanza una excepción y devuelve `FALLA_INTERNA` sin detalles internos. Descarta el resultado que pasa su tiempo límite (`TIEMPO_AGOTADO`) o los 20 KB. Anota cada ejecución en el log sin datos personales (herramienta, estado, código, ms, intentos) |
+| `ValidadorEsquema` | Segunda revisión de la entrada (T-03) |
+| `ResultadoHerramienta` | Salida estructurada: `estado` (`ok`, `sin_datos`, `error`, `rechazado`), `datos`, `errores` (código, mensaje, recuperable) y `restricciones` del negocio |
+| `ContextoAgente` | Flotilla (de la tenencia), teléfono, cliente y conversación, decididos por el servidor; solo lee (no liga el cliente a la conversación). Guarda los puntos ubicados: **el modelo nunca ve ni manda coordenadas**, solo `id_punto` |
+| `PoliticaAutonomia` | `soloConsulta()` para la etapa 01 |
+| `ModeloAgente` | Llamada a la API de Mensajes con tool calling nativo, instrucciones con caché, modelo `services.anthropic.modelo_agente` (Haiku 5.5, C-02) y esfuerzo `low` |
+| `CicloAgente` | Ciclo propio (T-02): el modelo elige herramientas, puede pedir varias en una vuelta, recibe todos los resultados en un mensaje y decide si consulta más. Topes de 6 vueltas y 60 s. Finales: respondió, tope de vueltas o de tiempo, falla de la API, negativa, cortada, sin texto o cifra inventada |
+| `FiltroDeCifras` | T-06: toda cifra con "$" de la respuesta debe venir de un resultado de herramienta de la misma tarea; si no, la respuesta se descarta |
+| `agente:probar {flotilla} {telefono} {mensaje}` | E1-05: corre el ciclo con la política de solo consulta dentro de una transacción que se deshace, muestra la traza, la respuesta y los tokens, y no manda nada |
+| `Cliente::porTelefono` | Búsqueda por los últimos 10 dígitos, sacada del bot para no duplicarla; el bot la usa igual que antes |
+
+**Servicios reutilizados sin cambios:** `UbicadorDirecciones` (con Geocoding y Places),
+`CotizacionPedidoService`, `TarifaService`, `Programacion`, `HorarioAtencion`, `ZonaServicio`,
+`OfertaPedidoService::hayConductoresDisponibles`, `SeguimientoEnlaceService`,
+`VentasWhatsappService::textoDePrecios`, `PreguntasFrecuentes`, `FrasesBot` y
+`ModificacionRutaService::calcular`.
+
+**Capacidades pendientes:**
+
+| Capacidad | Por qué |
+|---|---|
+| Estado de pagos | El cobro es en efectivo y el sistema no registra si el cliente ya pagó |
+| Programar seguimientos internos | No existe; requiere regla comercial y tabla nuevas |
+| Preparar solicitud de envío, solicitar confirmación, notificar al despachador, registrar incidencias | Escriben (borrador, resumen, nota, pase a persona): Fase 2 (§8) |
+| Registro de ejecuciones en `agente_ejecuciones` | Fase 3; en la etapa 01 la traza va al log y a la salida del comando |
+| Extracción del borrador (E1-01, último paso) | **Detenida para decisión del dueño**: los métodos del borrador comparten con el flujo el estado de la plática (frases recientes, notas de ubicación, último texto, minutos cotizados, aviso de promoción) y llaman a pasos del flujo (avanzar, registrar cliente, completar prueba). No se pueden sacar solo moviendo código; requiere un diseño previo |
+
+**Pruebas (2026-12-21), sin llamar a Anthropic ni a Google (T-13):**
+
+- `AgenteHerramientasTest` (30): registro (esquemas estrictos, política, validación en el servidor,
+  llamada repetida, idempotencia, reintento, tiempo límite) y cada herramienta, con aislamiento
+  entre clientes, sin coordenadas ni datos del repartidor en los resultados y sin cambios en la base.
+- `AgenteCicloTest` (10): combinación de varias herramientas en una tarea, resultados paralelos en
+  un solo mensaje, filtro de cifras, herramienta inexistente, tope de vueltas, falla de la API,
+  negativa, respuesta cortada, y el comando (traza, sin envíos, transacción deshecha, validaciones).
+- Resultado: **299 pruebas en verde** (las 259 del bot de WhatsApp sin cambios y las 40 nuevas),
+  1,238 aserciones.
+- Pendiente: la corrida con datos reales en moto-panda (E1-05), que requiere desplegar.
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje
@@ -348,22 +394,24 @@ Niveles: **L** lectura (no cambia nada), **B** borrador (solo escribe en la hoja
 conversación), **P** presentación (manda un texto armado por el servidor), **A** atención (efecto
 acotado y reversible). En la v1 no hay herramientas de nivel **O** (operación).
 
-| Herramienta | Nivel | Qué hace | Servicio existente |
-|---|---|---|---|
-| `ver_cliente` | L | Nombre, negocio, direcciones guardadas (etiqueta y colonia) y últimos 5 envíos del cliente que escribe | `Cliente`, `DireccionCliente`, `Pedido` |
-| `ver_envio` | L | Estado, hora y enlace de seguimiento de un envío **del mismo cliente** (por folio o el activo) | `Pedido`, `SeguimientoEnlaceService` |
-| `ubicar_direccion` | L | Busca un punto sin anotarlo: candidatos, si está en zona y si es preciso | `UbicadorDirecciones` |
-| `cotizar` | L | Distancia, minutos y precio entre dos puntos ya ubicados, con nocturna | `CotizacionPedidoService` |
-| `ver_tarifas` | L | Texto de tarifas de la flotilla | `VentasWhatsappService::textoDePrecios` |
-| `ver_horario` | L | Horario de atención y horas programables de hoy y mañana | `HorarioAtencion`, `Programacion` |
-| `buscar_respuesta` | L | Respuesta aprobada a una pregunta frecuente por id | `PreguntasFrecuentes` |
-| `hay_repartidores` | L | Sí/no hay repartidores en línea (sin nombres ni ubicaciones) | `OfertaPedidoService::hayConductoresDisponibles` |
-| `anotar_en_hoja` | B | Anota o corrige datos: sentido, puntos (con ubicación), nombres, teléfono, qué se envía, quién paga, cobro, cuándo e indicaciones. Devuelve lo anotado, avisos y lo que falta | `HojaEnvioService` (extraído) |
-| `usar_direccion_guardada` | B | Pone en la hoja una dirección guardada del cliente | `HojaEnvioService` |
-| `descartar_hoja` | B | Descarta la hoja abierta (el cliente ya no quiere) | Lógica actual de `cancelar` |
-| `mostrar_resumen` | P | Si la hoja está completa y cotizada, manda el resumen del servidor con Confirmar/Corregir | `ResumenEnvioService` |
-| `anotar_en_envio` | A | Agrega una nota al envío activo del cliente (031 RN-107) | `PedidoNotaService` |
-| `pasar_a_persona` | A | Marca la conversación para una persona (o pide la llamada) con el motivo | `pedirPersona`, `pedirLlamada` |
+| Herramienta | Nivel | Qué hace | Servicio existente | Estado |
+|---|---|---|---|---|
+| `ver_cliente` | L | Si quien escribe está registrado, su nombre, negocio y direcciones guardadas (las ubicadas con `id_punto`) | `Cliente::porTelefono`, `DireccionCliente` | Etapa 01 |
+| `ver_envios` | L | Envíos en curso y últimos 5 de quien escribe | `Pedido` (por cliente y por conversación) | Etapa 01 |
+| `ver_envio` | L | Estado, hitos (`pedido_estados`) y enlace de seguimiento de un envío **del mismo cliente** (por folio o el activo) | `Pedido`, `PedidoEstado`, `SeguimientoEnlaceService` | Etapa 01 |
+| `ubicar_direccion` | L | Busca, valida y desambigua un punto sin anotarlo: `id_punto` u opciones, y si está en zona | `UbicadorDirecciones`, `CotizacionPedidoService::cubre` | Etapa 01 |
+| `cotizar` | L | Distancia por calle, minutos y precio entre dos `id_punto`, con nocturna y hora programada | `CotizacionPedidoService`, `Programacion` | Etapa 01 |
+| `ver_tarifas` | L | Texto de tarifas de la flotilla | `VentasWhatsappService::textoDePrecios` | Etapa 01 |
+| `ver_restricciones` | L | Horario de atención, si atiende ahora y horas programables de hoy y mañana | `Programacion::disponibles`, `HorarioAtencion` | Etapa 01 |
+| `hay_repartidores` | L | Sí/no hay repartidores libres (sin nombres ni ubicaciones) | `OfertaPedidoService::hayConductoresDisponibles` | Etapa 01 |
+| `buscar_respuesta` | L | Respuesta aprobada a una pregunta frecuente por id | `PreguntasFrecuentes` | Etapa 01 |
+| `calcular_cambio_destino` | L | Calcula un cambio de entrega o recogida y su incremento; no guarda nada (E1-04) | `ModificacionRutaService::calcular` | Etapa 01 |
+| `anotar_en_hoja` | B | Anota o corrige datos: sentido, puntos (con ubicación), nombres, teléfono, qué se envía, quién paga, cobro, cuándo e indicaciones. Devuelve lo anotado, avisos y lo que falta | `HojaEnvioService` (extraído) | Fase 2 |
+| `usar_direccion_guardada` | B | Pone en la hoja una dirección guardada del cliente | `HojaEnvioService` | Fase 2 |
+| `descartar_hoja` | B | Descarta la hoja abierta (el cliente ya no quiere) | Lógica actual de `cancelar` | Fase 2 |
+| `mostrar_resumen` | P | Si la hoja está completa y cotizada, manda el resumen del servidor con Confirmar/Corregir | `ResumenEnvioService` | Fase 2 |
+| `anotar_en_envio` | A | Agrega una nota al envío activo del cliente (031 RN-107); también registra incidencias como nota | `PedidoNotaService` | Fase 2 |
+| `pasar_a_persona` | A | Marca la conversación para una persona (o pide la llamada) con el motivo: notificar al despachador, pide cancelar (T-07), cambio de destino calculado (E1-04) | `pedirPersona`, `pedirLlamada` | Fase 2 |
 
 Reglas de todas las herramientas:
 

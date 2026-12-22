@@ -62,6 +62,10 @@ return [
     'anthropic' => [
         'api_key' => env('ANTHROPIC_API_KEY'),
         'modelo_whatsapp' => env('WHATSAPP_IA_MODELO', 'claude-haiku-5-5'),
+        // spec tenant/050, C-02: el agente de logística empieza en Haiku; subir a Sonnet solo con
+        // autorización del dueño.
+        'modelo_agente' => env('WHATSAPP_AGENTE_MODELO', 'claude-haiku-5-5'),
+        'esfuerzo_agente' => env('WHATSAPP_AGENTE_ESFUERZO', 'low'),
     ],
 
     // spec tenant/031 v1.10, D33: Gemini solo pasa a texto los audios del cliente; la conversación

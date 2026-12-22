@@ -3543,10 +3543,7 @@ class ConversacionWhatsappService
             return null;
         }
 
-        $cliente = Cliente::whereRaw(
-            "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(telefono, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '') LIKE ?",
-            ['%'.$diez],
-        )->oldest('id_cliente')->first();
+        $cliente = Cliente::porTelefono($diez);
 
         if ($cliente !== null) {
             $conversacion->update(['id_cliente' => $cliente->id_cliente]);

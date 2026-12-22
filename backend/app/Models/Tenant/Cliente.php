@@ -67,6 +67,18 @@ class Cliente extends Model implements AuthenticatableContract
     }
 
     /**
+     * spec tenant/031, RN-13: el cliente se busca por los últimos 10 dígitos de su teléfono, porque en
+     * el Panel se capturan con espacios, guiones o sin lada. El más antiguo, si hay varios.
+     */
+    public static function porTelefono(string $diezDigitos): ?self
+    {
+        return self::whereRaw(
+            "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(telefono, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '') LIKE ?",
+            ['%'.$diezDigitos],
+        )->oldest('id_cliente')->first();
+    }
+
+    /**
      * Ojo: `Pedido` oculta los envíos de prueba antiguos (`OcultarEnviosDePrueba`).
      */
     public function pedidos(): HasMany

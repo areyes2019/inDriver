@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use Anthropic\Client as AnthropicClient;
 use App\Models\Tenant\Usuario;
+use App\Services\Agente\RegistroHerramientas;
+use App\Services\Agente\ValidadorEsquema;
 use App\Services\Cliente\CanalCodigo;
 use App\Services\Cliente\CanalCodigoCorreo;
 use App\Services\Cliente\CanalCodigoLog;
@@ -28,6 +30,18 @@ class AppServiceProvider extends ServiceProvider
             apiKey: (string) config('services.anthropic.api_key'),
             requestOptions: ['timeout' => 15.0, 'maxRetries' => 1],
         ));
+
+        // spec tenant/050, §5.3: el registro del agente con sus herramientas. Sin singleton: cada
+        // tarea se arma dentro de la flotilla que la pide.
+        $this->app->bind(RegistroHerramientas::class, function ($app) {
+            $registro = new RegistroHerramientas($app->make(ValidadorEsquema::class));
+
+            foreach (RegistroHerramientas::DEL_AGENTE as $clase) {
+                $registro->registrar($app->make($clase));
+            }
+
+            return $registro;
+        });
 
         // spec tenant/035, D6: el código de acceso sale por correo. `log` es solo para desarrollo.
         $this->app->bind(CanalCodigo::class, fn () => config('pide.codigo.canal') === 'log'
