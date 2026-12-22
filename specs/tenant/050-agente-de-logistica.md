@@ -310,7 +310,20 @@ Todo en `app/Services/Agente`. Nada se conecta a WhatsApp: el bot clásico atien
   negativa, respuesta cortada, y el comando (traza, sin envíos, transacción deshecha, validaciones).
 - Resultado: **299 pruebas en verde** (las 259 del bot de WhatsApp sin cambios y las 40 nuevas),
   1,238 aserciones.
-- Pendiente: la corrida con datos reales en moto-panda (E1-05), que requiere desplegar.
+- **Corrida con datos reales (E1-05), 2026-12-21**, en producción (desplegado `807ad74`), flotilla moto-panda, teléfono del dueño, modelo `claude-haiku-5-5`, política de solo consulta, dentro de una transacción que se deshace. Las tres pruebas cumplen el criterio de aceptación: datos reales, varias herramientas combinadas, ningún precio ni dirección inventados.
+
+  | Mensaje | Herramientas | Respuesta | Tiempo |
+  |---|---|---|---|
+  | "¿Dónde va mi envío?" | `ver_envio` (sin datos) | No hay envío en curso; pide el folio | 10.9 s |
+  | "¿Cuánto me sale mandar algo de mi casa al Parque Xochipilli?" | `ver_cliente`, `ubicar_direccion`, `cotizar` ×2 | $45.00 desde cualquiera de las dos direcciones guardadas; pregunta cuál es su casa | 6.6 s |
+  | "Quiero mandar un pastel mañana a las 7 de la tarde a Galerías Celaya, ¿hay motos?" | `ver_restricciones`, `ubicar_direccion`, `ver_cliente` | Se puede programar el martes 22 a las 7 pm, Galerías está en zona, el programado llega en una ventana; pregunta desde qué dirección se recoge | 4.9 s |
+
+  Costo de las tres juntas: ≈ USD 0.002; la caché del sistema se reutilizó desde la segunda corrida.
+
+- **Detalles a corregir en el prompt al inicio de la Fase 2** (no son fallas de las herramientas):
+  1. Ofreció buscar un envío "por la hora en que lo pediste", capacidad que no tiene; debió usar `ver_envios`.
+  2. Escribió "envío del Parque Xochipilli" cuando el parque era el destino.
+  3. Ante "¿hay motos?" no usó `hay_repartidores`.
 
 ## 6. Arquitectura
 
