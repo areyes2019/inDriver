@@ -8,6 +8,7 @@ use App\Models\Tenant as TenantCentral;
 use App\Services\Agente\CicloAgente;
 use App\Services\Agente\ContextoAgente;
 use App\Services\Agente\PoliticaAutonomia;
+use App\Services\Agente\ResultadoCiclo;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -21,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  * habría dado. No manda nada a WhatsApp ni a nadie, y todo corre dentro de una transacción que se
  * deshace al terminar: lo que escriben la hoja, las notas y el aviso a una persona se borra.
  */
-#[Signature('agente:probar {flotilla : Slug de la flotilla} {telefono : Teléfono del cliente, 10 dígitos} {mensaje : Lo que escribiría el cliente} {--telefono-flotilla= : Teléfono de contacto de la flotilla para las respuestas frecuentes} {--detalle : Muestra el resultado completo de cada herramienta} {--solo-consulta : Solo herramientas de consulta, como en la etapa 01}')]
+#[Signature('agente:probar {flotilla : Slug de la flotilla} {telefono : Teléfono del cliente, 10 dígitos} {mensaje : Lo que escribiría el cliente} {--telefono-flotilla= : Teléfono de contacto de la flotilla para las respuestas frecuentes} {--detalle : Muestra el resultado completo de cada herramienta} {--solo-consulta : Solo herramientas de consulta, como en la etapa 01} {--y-luego=* : Mensajes siguientes del cliente, en la misma prueba y con el historial de los anteriores}')]
 #[Description('Prueba el agente de logística sin enviar ni guardar nada')]
 class ProbarAgente extends Command
 {
@@ -55,12 +56,39 @@ class ProbarAgente extends Command
                 .' · Conversación: '.($contexto->conversacion !== null ? 'sí' : 'no'));
             $this->newLine();
 
-            $resultado = $ciclo->atender((string) $this->argument('mensaje'), $contexto, $politica);
+            $mensajes = [(string) $this->argument('mensaje'), ...array_map('strval', (array) $this->option('y-luego'))];
+            $historial = [];
+            $usable = true;
+
+            foreach ($mensajes as $turno => $mensaje) {
+                if (count($mensajes) > 1) {
+                    $this->info('Turno '.($turno + 1).': "'.$mensaje.'"');
+                }
+
+                $salidasAntes = count($contexto->salidas());
+                $resultado = $ciclo->atender($mensaje, $contexto, $politica, $historial);
+                $this->mostrar($resultado, array_slice($contexto->salidas(), $salidasAntes));
+                $usable = $usable && $resultado->usable();
+
+                if (! $resultado->usable()) {
+                    break;
+                }
+
+                $historial[] = ['cliente' => $mensaje, 'agente' => (string) $resultado->respuesta];
+            }
         } finally {
             $conexion->rollBack();
             tenancy()->end();
         }
 
+        return $usable ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * @param  list<array{texto: string, botones: array<string, string>}>  $salidas
+     */
+    private function mostrar(ResultadoCiclo $resultado, array $salidas): void
+    {
         foreach ($resultado->ejecuciones as $i => $ejecucion) {
             $this->line(sprintf(
                 '%d. %s %s → %s (%d ms%s)',
@@ -77,7 +105,7 @@ class ProbarAgente extends Command
             }
         }
 
-        foreach ($contexto->salidas() as $salida) {
+        foreach ($salidas as $salida) {
             $this->newLine();
             $this->info('El servidor habría mandado (no se envió):');
             $this->line($salida['texto']);
@@ -109,7 +137,6 @@ class ProbarAgente extends Command
             $resultado->tokens['cache_escrita'],
             $resultado->milisegundos,
         ));
-
-        return $resultado->usable() ? self::SUCCESS : self::FAILURE;
+        $this->newLine();
     }
 }

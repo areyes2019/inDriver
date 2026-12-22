@@ -3,7 +3,9 @@
 use Anthropic\Core\Exceptions\APIConnectionException;
 use Anthropic\Messages\Message;
 use App\Models\Tenant\DireccionCliente;
+use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
+use App\Models\Tenant\WhatsappSolicitud;
 use App\Services\Agente\CicloAgente;
 use App\Services\Agente\ContextoAgente;
 use App\Services\Agente\ModeloAgente;
@@ -203,6 +205,37 @@ it('el comando de prueba muestra la traza y la respuesta sin mandar ni guardar n
     tenancy()->initialize($this->tenant);
     expect(WhatsappMensaje::count())->toBe(0);
     Http::assertNotSent(fn (PeticionHttp $peticion) => str_contains($peticion->url(), 'graph.facebook.com'));
+});
+
+it('el comando corre varios mensajes seguidos con el historial de los anteriores y muestra el resumen sin mandarlo (F2-02)', function () {
+    clienteDelAgente();
+    WhatsappConversacion::create(['usuario_whatsapp' => 'MX.BSUID1', 'telefono' => '5214613581090']);
+    $recibidos = claudeGuionado(
+        claudeResponde('tool_use', [pideHerramienta('anotar_en_hoja', [
+            'sentido' => 'enviar', 'que_se_envia' => 'Un pastel', 'id_recogida' => '', 'id_entrega' => '',
+            'indicaciones_recogida' => '', 'indicaciones_entrega' => '', 'sin_indicaciones_al_recoger' => false,
+            'quien_recibe_nombre' => 'Laura', 'quien_recibe_telefono' => '461 555 1234', 'quien_entrega' => 'el_cliente',
+            'quien_entrega_nombre' => '', 'quien_entrega_telefono' => '', 'no_sabe_telefono_de_quien_entrega' => false,
+            'quien_paga' => 'lado_entrega', 'cobro_producto' => 'no', 'importe_producto' => 0, 'cuando' => '', 'fecha' => '', 'hora' => '',
+        ])]),
+        claudeResponde('end_turn', [dice('¿Desde qué dirección sale?')]),
+        claudeResponde('end_turn', [dice('Anotado.')]),
+    );
+
+    $this->artisan('agente:probar', ['flotilla' => 'moto-uno', 'telefono' => '4613581090', 'mensaje' => 'Un pastel para Laura', '--y-luego' => ['Sale de Hidalgo 10']])
+        ->expectsOutputToContain('Turno 1: "Un pastel para Laura"')
+        ->expectsOutputToContain('1. anotar_en_hoja')
+        ->expectsOutputToContain('Turno 2: "Sale de Hidalgo 10"')
+        ->expectsOutputToContain('Anotado.')
+        ->assertSuccessful();
+
+    $segundo = $recibidos[2];
+    expect($segundo[0]['content'])->toContain('Un pastel para Laura')
+        ->and($segundo[1])->toBe(['role' => 'assistant', 'content' => '¿Desde qué dirección sale?'])
+        ->and(end($segundo)['content'])->toContain('Sale de Hidalgo 10');
+
+    tenancy()->initialize($this->tenant);
+    expect(WhatsappSolicitud::count())->toBe(0);
 });
 
 it('el comando deshace cualquier escritura de la tarea', function () {

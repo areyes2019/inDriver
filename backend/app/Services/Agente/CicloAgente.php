@@ -47,7 +47,9 @@ class CicloAgente
         - Si preguntan si hay motos o repartidores, consulta hay_repartidores antes de contestar.
 
         Para pedir un envío:
-        - Anota lo que diga el cliente con anotar_en_hoja. Las direcciones van como id_punto de
+        - En cuanto el cliente dé datos del envío, anótalos todos con anotar_en_hoja en esa misma vuelta,
+          aunque todavía falte algo (por ejemplo, cuál de sus direcciones es "mi casa"); después pregunta
+          lo que falte. Anota lo que diga el cliente con anotar_en_hoja. Las direcciones van como id_punto de
           ubicar_direccion o de las direcciones guardadas de ver_cliente.
         - Pregunta solo lo que diga "faltan", una cosa a la vez. Cuando no falte nada, usa
           mostrar_resumen: el cliente ve el resumen con el precio y confirma con el botón.
@@ -74,11 +76,21 @@ class CicloAgente
         private readonly FiltroDeCifras $filtro,
     ) {}
 
-    public function atender(string $mensaje, ContextoAgente $contexto, PoliticaAutonomia $politica): ResultadoCiclo
+    /**
+     * @param  list<array{cliente: string, agente: string}>  $historial  Los turnos anteriores de la visita, del más viejo al más nuevo (C-04).
+     */
+    public function atender(string $mensaje, ContextoAgente $contexto, PoliticaAutonomia $politica, array $historial = []): ResultadoCiclo
     {
         $inicio = hrtime(true);
         $herramientas = $this->registro->definiciones($politica);
-        $mensajes = [['role' => 'user', 'content' => $this->contenido($mensaje)]];
+        $mensajes = [];
+
+        foreach ($historial as $turno) {
+            $mensajes[] = ['role' => 'user', 'content' => "<mensaje>\n{$turno['cliente']}\n</mensaje>"];
+            $mensajes[] = ['role' => 'assistant', 'content' => $turno['agente']];
+        }
+
+        $mensajes[] = ['role' => 'user', 'content' => $this->contenido($mensaje)];
         $ejecuciones = [];
         $tokens = ['entrada' => 0, 'salida' => 0, 'cache_leida' => 0, 'cache_escrita' => 0];
         $vueltas = 0;

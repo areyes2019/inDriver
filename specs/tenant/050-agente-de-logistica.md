@@ -363,6 +363,17 @@ manda el mismo resumen con los mismos botones, Confirmar funciona sin cambios (E
   ajustada porque ahora hay herramientas que no son de consulta) y 12 nuevas en `AgenteHojaTest`. Entre
   ellas: un borrador hecho por el agente se confirma con el botón de siempre, y `faltantes()` coincide
   con `siguientePaso` del bot en 400 hojas al azar.
+- **Despliegue y corrida con datos reales (F2-02), 2026-12-21**, en producción (`40e469a`), moto-panda, teléfono
+  del dueño, política de conversación, todo deshecho al final y sin mandar WhatsApp:
+  1. "Quiero mandar un pastel de mi casa a Galerías Celaya, lo recibe Laura…": `ver_cliente` y
+     `ubicar_direccion`; preguntó cuál de sus dos direcciones guardadas es su casa (bien), pero no anotó en la
+     hoja lo que ya había dicho (Laura, su teléfono, quién entrega, quién paga, sin cobro). 18.1 s.
+  2. "Ya no quiero mi envío, cancélalo": `ver_envios` (sin envíos en curso) y `descartar_hoja` (sin hoja);
+     lo explicó y ofreció pasar al despachador si era otro envío. No canceló nada. 4.2 s.
+  - El dueño hizo un pedido normal por WhatsApp en moto-panda después del despliegue y el bot se comportó
+    igual que siempre.
+  - Corrección pendiente para el prompt: anotar en la hoja desde el primer mensaje todo lo que el cliente
+    ya dijo, aunque falte algo.
 
 ## 6. Arquitectura
 
