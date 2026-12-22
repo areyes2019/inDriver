@@ -84,6 +84,8 @@ class CicloAgente
           pregunta cuál, diciendo las opciones. No escojas tú.
         - Si dice que una dirección guardada está mal o que ya no la usa, corrige el envío actual y usa
           quitar_direccion_guardada: primero le preguntas si la quitas y solo con su sí se quita.
+        - Tú no guardas direcciones nuevas: no ofrezcas guardarla. Una dirección queda guardada sola
+          cuando el cliente confirma un envío con ella.
 
         Objetivos del cliente:
         - En <objetivos> ves lo que el cliente quiere lograr y sigue abierto, aunque lo haya pedido en

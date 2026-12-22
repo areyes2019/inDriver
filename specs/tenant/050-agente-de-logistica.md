@@ -640,7 +640,7 @@ Decisiones cerradas el 2026-12-22. Lo que se construye en la etapa 04, sin tabla
   moto-panda: 4/4, USD 0.005. Detalles vistos al leerla: en inv-21 el agente repite "¿tú le das el
   paquete…?" porque la confirmación automática del caso no contesta eso (artefacto de la prueba); en
   inv-24 ofrece "guardar tu nueva dirección", que ninguna herramienta hace (se guarda al confirmar un
-  envío, RN-40): ajuste de instrucciones pendiente de decidir.
+  envío, RN-40): instrucciones ajustadas el mismo día ("Tú no guardas direcciones nuevas").
 
 ## 6. Arquitectura
 
