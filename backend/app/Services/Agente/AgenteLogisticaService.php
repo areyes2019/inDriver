@@ -11,6 +11,8 @@ use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Services\Agente\Herramientas\HerramientaDeHoja;
+use App\Services\Agente\Herramientas\VerCliente;
+use App\Services\Agente\Herramientas\VerEnvios;
 use App\Services\Whatsapp\HojaEnvioService;
 use App\Services\Whatsapp\RespuestaBot;
 use App\Support\TelefonoMexicano;
@@ -56,6 +58,8 @@ class AgenteLogisticaService
         private readonly CicloAgente $ciclo,
         private readonly ObjetivosAgente $objetivos,
         private readonly HojaEnvioService $hojas,
+        private readonly VerCliente $verCliente,
+        private readonly VerEnvios $verEnvios,
     ) {}
 
     /**
@@ -186,9 +190,13 @@ class AgenteLogisticaService
             $bloques[] = "<historial>\n{$historial}\n</historial>";
         }
 
+        // Las mismas consultas de ver_cliente y ver_envios, hechas por el servidor en cada mensaje: así el
+        // modelo no gasta una vuelta en pedirlas (y las direcciones guardadas ya traen su id_punto).
         $bloques[] = '<cliente>'.($contexto->cliente !== null
-            ? 'registrado, se llama '.$contexto->cliente->nombre.'. Sus direcciones y envíos, con ver_cliente y ver_envios.'
+            ? 'registrado, se llama '.$contexto->cliente->nombre.'. '.json_encode($this->verCliente->ejecutar([], $contexto)->datos['direcciones'] ?? [], JSON_UNESCAPED_UNICODE)
             : 'no registrado').'</cliente>';
+        $envios = $this->verEnvios->ejecutar([], $contexto);
+        $bloques[] = '<envios>'.($envios->estado === ResultadoHerramienta::OK ? json_encode($envios->datos, JSON_UNESCAPED_UNICODE) : 'ninguno').'</envios>';
 
         $hoja = $contexto->hojaAbierta();
 

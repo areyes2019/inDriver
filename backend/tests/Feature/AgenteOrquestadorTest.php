@@ -109,6 +109,8 @@ it('encendido, el agente contesta el texto libre con el contexto del servidor y 
     expect($respuesta->texto)->toBe('Sí hay motos en línea, Ana. ¿Qué quieres mandar?')
         ->and($respuesta->botones)->toBe([])
         ->and(bloqueEnviado($recibidos, 'cliente'))->toContain('registrado, se llama Ana')
+        // Sus direcciones y envíos ya van en el contexto: el modelo no gasta una vuelta en pedirlos.
+        ->and(bloqueEnviado($recibidos, 'envios'))->toBe('ninguno')
         ->and(bloqueEnviado($recibidos, 'objetivos'))->toBe('ninguno abierto')
         ->and($traza->resultado)->toBe(AgenteEjecucion::RESPONDIO)
         ->and($traza->pasos['herramientas'][0])->toMatchArray(['herramienta' => 'hay_repartidores', 'estado' => 'ok'])

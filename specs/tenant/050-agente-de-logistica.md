@@ -545,6 +545,14 @@ existen; el cliente de prueba se llamaba como gente de los casos. Ajustes: clien
 lo que el anonimizador no altera (nombre, teléfono, qué se envía, persona, comida, sin hoja) y la
 dirección solo cuando se ubica por la calle.
 
+Segunda corrida (2026-12-22, Claude USD 0.13): agente 35/40 (inventados 20/20, reales 15/20), bot
+de siempre 27/40. Ajustes al agente por sus 5 fallas, sin reglas nuevas: el servidor pone en
+`<cliente>` las direcciones guardadas y en `<envios>` los envíos (las mismas consultas de
+ver_cliente y ver_envios) para no gastar una vuelta en cada mensaje; un nombre dado al pedir un
+envío es quien recibe; lo que se envía se anota en cuanto se dice; con dos lugares ubicados y una
+pregunta de precio se cotiza sin preguntar cuál es cuál; cada respuesta cabe en 500 caracteres (una
+respuesta larga de preguntas frecuentes no pasaba el filtro de salida y caía al bot de siempre).
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje
