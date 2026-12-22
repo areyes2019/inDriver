@@ -106,11 +106,12 @@ class AnonimizadorCasos
         }, $texto) ?? $texto;
 
         // El número exterior de una dirección: "Hidalgo 120", "#45", "No. 7", "número 300".
-        $texto = preg_replace_callback('/(#|\bno\.?\s*|\bnúm(?:ero)?\.?\s*|\b\p{Lu}[\p{L}.]+\s)(\d{1,5})\b(?!\s*(?:pesos|min|minutos|hrs?|horas|am|pm|kg|km))/u',
+        // También en minúsculas ("seminario 122") cuando el número tiene 2 cifras o más, salvo cantidades y horas.
+        $texto = preg_replace_callback('/(#|\bno\.?\s*|\bnúm(?:ero)?\.?\s*|\b\p{Lu}[\p{L}.]+\s|\b(?!(?:las|los|unos|unas|son|como|más|mas|cada|tengo|por|para|entre|desde|hasta|con|sin)\s)\p{Ll}[\p{L}.]{2,}\s(?=\d{2}))(\d{1,5})\b(?!\s*(?:pesos|min|minutos|hrs?|horas|am|pm|kg|km|metros|cajas|piezas|paquetes))/u',
             fn (array $m): string => $m[1].$this->numeroInventado((int) $m[2]), $texto) ?? $texto;
 
         foreach ($this->reemplazos as $original => $inventado) {
-            $texto = preg_replace('/(?<![\p{L}\p{N}])'.preg_quote($original, '/').'(?![\p{L}\p{N}])/iu', $inventado, $texto) ?? $texto;
+            $texto = preg_replace($this->patron($original), $inventado, $texto) ?? $texto;
         }
 
         return $texto;
@@ -125,13 +126,13 @@ class AnonimizadorCasos
     public function fugas(array $visitas): array
     {
         // Los botones son identificadores del sistema (sentido_comida, confirmar…), no texto de personas.
-        $texto = mb_strtolower(collect($visitas)->flatMap(fn (array $v) => collect($v['turnos'])->flatMap(fn (array $t) => array_values(array_diff_key($t, ['boton' => true]))))->implode("\n"));
+        $texto = collect($visitas)->flatMap(fn (array $v) => collect($v['turnos'])->flatMap(fn (array $t) => array_values(array_diff_key($t, ['boton' => true]))))->implode("\n");
         $soloDigitos = preg_replace('/\D/', '', $texto) ?? '';
 
         // Un nombre real que coincide con uno inventado no cuenta: es el inventado.
         $inventados = array_map('mb_strtolower', array_merge(array_values($this->reemplazos), self::NOMBRES_INVENTADOS, self::APELLIDOS_INVENTADOS));
         $nombres = array_filter(array_keys($this->reemplazos), fn (string $n) => ! in_array($n, $inventados, true)
-            && preg_match('/(?<![\p{L}\p{N}])'.preg_quote($n, '/').'(?![\p{L}\p{N}])/u', $texto) === 1);
+            && preg_match($this->patron($n), $texto) === 1);
 
         return [
             'telefonos' => count(array_filter(array_keys($this->telefonos), fn (string $t) => str_contains($soloDigitos, $t))),
@@ -164,6 +165,26 @@ class AnonimizadorCasos
 
         // Los más largos primero, para no cambiar "Ana" dentro de "Ana López" antes que el completo.
         uksort($this->reemplazos, fn (string $a, string $b) => mb_strlen($b) <=> mb_strlen($a));
+    }
+
+    /**
+     * Cómo se busca un nombre en el texto. El completo ("ana lópez") en cualquier forma de escribirse;
+     * una sola palabra solo con mayúscula inicial y sin artículo o "colonia" antes, porque muchos
+     * nombres y apellidos también son palabras comunes ("pato de goma", "colonia Las Flores").
+     */
+    private function patron(string $original): string
+    {
+        $buscado = preg_quote($original, '/');
+
+        if (str_contains($original, ' ')) {
+            return '/(?<![\p{L}\p{N}])'.$buscado.'(?![\p{L}\p{N}])/iu';
+        }
+
+        $primera = preg_quote(mb_strtoupper(mb_substr($original, 0, 1)), '/');
+        $resto = preg_quote(mb_substr($original, 1), '/');
+        $antes = '(?<!(?i:las) )(?<!(?i:los) )(?<!(?i:la) )(?<!(?i:el) )(?<!(?i:del) )(?<!(?i:colonia) )(?<!(?i:col\.) )(?<!(?i:calle) )(?<!(?i:av\.) )(?<!(?i:avenida) )(?<!(?i:fracc\.) )';
+
+        return '/'.$antes.'(?<![\p{L}\p{N}])'.$primera.'(?i:'.$resto.')(?![\p{L}\p{N}])/u';
     }
 
     private function agregar(string $original, string $inventado): void

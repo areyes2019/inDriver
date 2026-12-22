@@ -65,6 +65,19 @@ it('anonimiza teléfonos, nombres, negocios, números exteriores y enlaces, y pa
         ->and($anonimizador->fugas($visitas))->toBe(['telefonos' => 0, 'nombres' => 0]);
 });
 
+it('una sola palabra se cambia solo con mayúscula y sin artículo o colonia antes; el número exterior también en minúsculas', function () {
+    Cliente::create(['nombre' => 'Pato Flores', 'telefono' => '4615550001', 'estado' => 'Activo']);
+    $conversacion = WhatsappConversacion::create(['usuario_whatsapp' => 'MX.PATO', 'telefono' => '5214615550001']);
+
+    mensajeDe($conversacion, WhatsappMensaje::ENTRANTE, ['texto' => 'Soy Pato, mando un pato de goma a calle lirio 706 colonia Las Flores, a las 10'], '2026-12-20 10:00:00');
+
+    $anonimizador = new AnonimizadorCasos;
+    $texto = $anonimizador->visitas('prueba')[0]['turnos'][0]['cliente'];
+
+    expect($texto)->not->toContain('Soy Pato')->not->toContain('lirio 706')
+        ->toContain('un pato de goma')->toContain('colonia Las Flores')->toContain('a las 10');
+});
+
 it('no toma por nombre una palabra común aunque alguien se haya registrado así, ni revisa los botones', function () {
     Cliente::create(['nombre' => 'Comida', 'telefono' => '4615550000', 'estado' => 'Activo']);
     $conversacion = WhatsappConversacion::create(['usuario_whatsapp' => 'MX.COMUN', 'telefono' => '5214615550000']);
