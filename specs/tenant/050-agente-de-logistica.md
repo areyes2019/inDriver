@@ -642,6 +642,69 @@ Decisiones cerradas el 2026-12-22. Lo que se construye en la etapa 04, sin tabla
   inv-24 ofrece "guardar tu nueva dirección", que ninguna herramienta hace (se guarda al confirmar un
   envío, RN-40): instrucciones ajustadas el mismo día ("Tú no guardas direcciones nuevas"), desplegado 874f7ba; inv-24 otra vez bien (USD 0.002) y ya no promete guardarla.
 
+### 5.8 Etapa 05 del dueño: eventos proactivos y supervisión operativa (en decisiones)
+
+Prompt de la etapa 05 recibido el 2026-12-22: el agente inicia tareas por situaciones que detecta
+Laravel (no solo por mensajes), investiga con herramientas, actúa o pide autorización, da
+seguimiento y cierra o escala al despachador. Nada implementado todavía.
+
+**Lo que ya existe para cada evento pedido:**
+
+| Evento | Hoy | Dónde |
+|---|---|---|
+| Envío publicado sin repartidor | Reofrece cada 5 min y cancela a los 30 min, **solo con el modo automático prendido**; evento al Panel cuando pide asignación manual | `automatico:atender-sin-conductor`, `PedidoRequiereAsignacionManual` |
+| Envío tomado | Aviso al cliente por WhatsApp (texto con ventana de 24 h; plantilla si es del Panel) | `AvisarEstadoPedido` (`asignado`) |
+| Retraso en recogida | Una línea en la bitácora a los 30 min sin avanzar, solo con modo automático | `ModoAutomaticoService::revisarAtorado` |
+| Retraso en entrega | Igual, a los 60 min | ídem |
+| Pérdida prolongada de GPS | Solo se apaga "en línea" a quien lleva 10 min sin señal; **nada avisa si pasa con un envío en curso** | `conductor:apagar-inactivos` |
+| Repartidor no disponible | Evento al desconectarlo por inactividad; el repartidor puede devolver el envío en recogida | `ConductorDesconectadoPorInactividad`, `PedidoDevuelto` |
+| Destinatario ausente | **No existe como dato**: solo la respuesta rápida del repartidor "No contesta el cliente" (nota) o el regreso | `PedidoNota::RESPUESTAS_RAPIDAS` |
+| Solicitud de cambio de destino | Existe: el despachador la manda desde el Panel, el cliente autoriza con plantilla; el agente solo calcula (E1 decisión 4) | spec 046, `ModificacionRutaService` |
+| Autorización económica pendiente | Existe: 5 min para responder, tope 10 | `PedidoModificacion` |
+| Autorización vencida | Existe: se vence cada minuto | `modificaciones:vencer` |
+| Transferencia pendiente de verificación | **No existe**: la tabla `pagos` admite `TRANSFERENCIA` pero nada la escribe ni la verifica | — |
+| Pedido programado próximo | Se publica 15 min antes | `pedidos:publicar-agendados` |
+| Incidencia sin resolver | `INCIDENCIA` es estado **final**: cierra el envío, no queda nada abierto que seguir | `PedidoEstadoService` |
+| Envío completado / cancelado | Aviso al cliente | `AvisarEstadoPedido` |
+| Compromiso pendiente con un cliente | Solo los objetivos del cliente (lo que él quiere); el agente no promete nada (C-06) | `agente_objetivos` |
+
+Infraestructura: cola en base de datos con trabajador lanzado por el programador cada minuto (los
+trabajos sobreviven a un reinicio), Reverb hacia el Panel, bitácora del modo automático visible en
+el Panel, tope de USD 2 al día por flotilla (C-03) y pausa tras 3 fallas de la API.
+
+**Choques con decisiones aprobadas:**
+
+- **C-11**: en principio, solo **propuestas escritas en las notas**, sin ejecutar nada, y se
+  construye **después de las 2 semanas de la v1** en moto-panda y con confirmación previa. El
+  prompt pide ejecutar acciones y escribir al cliente.
+- **C-12**: acciones operativas pospuestas hasta tener 2 semanas de sugerencias.
+- **034 D1 y 034 v1.1**: el modo automático trabaja con reglas fijas, sin IA, y los avisos al dueño
+  están pospuestos.
+- **E3-02**: sin mensajes por iniciativa nuestra. Fuera de las 24 h, WhatsApp solo deja plantillas
+  aprobadas por Meta.
+- **T-07**: el agente nunca cancela.
+- **C-10**: el agente está prendido en moto-panda solo para teléfonos de prueba; las 2 semanas con
+  clientes todavía no corren.
+
+**Decisiones del dueño, una por una:**
+
+| ID | Pregunta | Propuesta | Estado |
+|---|---|---|---|
+| E5-01 | ¿Qué puede hacer el agente con un evento? | A: investiga y deja **propuesta o aviso al despachador** (nota del envío + aviso en el Panel), da seguimiento y lo cierra cuando ve que se resolvió; no ejecuta acciones ni escribe al cliente (C-11 tal como se aprobó) | Pendiente |
+| E5-02 | ¿Se construye ya o después de las 2 semanas de la v1 (C-11)? | Pendiente | Pendiente |
+| E5-03 | ¿Qué eventos entran en esta etapa? | Pendiente | Pendiente |
+| E5-04 | ¿Cómo convive con el modo automático (034)? | Pendiente | Pendiente |
+| E5-05 | Tabla nueva de eventos (dedupe, estado, correlación, seguimientos) y dónde lo ve el despachador | Pendiente | Pendiente |
+| E5-06 | Umbrales iniciales (configurables por flotilla) | Pendiente | Pendiente |
+| E5-07 | Costo: tope propio para eventos o el mismo de USD 2 al día | Pendiente | Pendiente |
+
+Lo que resuelvo yo, salvo objeción: detección con reglas fijas en el programador (sin IA por cada
+posición GPS ni por cada cambio de estado); la IA solo cuando un evento pasa el filtro; un evento
+abierto por envío y tipo (deduplicación por clave); candado por envío; el agente vuelve a leer el
+estado actual antes de opinar y descarta el evento si ya se resolvió; reintentos limitados con
+espera creciente; nunca dice que algo se resolvió sin verlo en los datos; pruebas de duplicados,
+fuera de orden, simultáneos, reinicio, falla del proveedor y cierre automático.
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje
