@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-047 |
 | Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
-| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) |
+| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; sin implementar) |
 | Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
 | Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
 | Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
@@ -474,6 +474,41 @@ Sin implementar. El detalle vive en la spec tenant/049 §17.
   cliente no hay etiqueta nueva.
 - Una hoja de envío de prueba se ve con "🧪 Simulación" y una de cotización con "Cotización"; nunca
   aparecen como pedidos en la lista, el mapa ni las estadísticas, porque no crean pedidos.
+
+## Versión 1.4 (2026-12-21): agente de logística en el Panel
+
+Por la spec tenant/050 (parte 3b de §5.6) y la spec 031 v1.16 (D39). Sin implementar.
+
+### Configuración → WhatsApp
+
+- Tarjeta **Agente de logística** debajo de "Agente de ventas por WhatsApp", con el mismo estilo.
+  Interruptor apagado por defecto; lo cambia el AdminCliente (el espectador lo ve sin poder
+  cambiarlo) y queda en la auditoría.
+- En la misma tarjeta, el **tope de gasto del día** en dólares (C-03), editable, 2 por defecto, y la
+  línea **"Hoy: USD x de y"** con lo gastado en el día de la flotilla.
+- El texto explica que el agente atiende el texto libre de los clientes registrados, que apagado el
+  bot queda como siempre y que al llegar al tope del día contesta el bot de siempre hasta el día
+  siguiente.
+
+### Bandeja "WhatsApp IA"
+
+- Una respuesta que mandó el agente dice **"🤖 Agente"** donde hoy dice "Bot".
+- Si el agente no pudo contestar y contestó el bot de siempre, la respuesta sigue diciendo "Bot" con
+  la nota chica **"respaldo del agente"**.
+- Debajo de cada respuesta del agente o de cada respaldo, **Ver detalle** abre un recuadro con: las
+  herramientas que usó, con nombre sencillo y si salieron bien o con error; los objetivos que tocó y
+  su estado; cuánto tardó y cuánto costó; y en un respaldo, el motivo en palabras sencillas. No
+  muestra lo que el agente le mandó a cada herramienta (direcciones, teléfonos): eso ya está en el
+  chat.
+
+### Criterios de aceptación
+
+1. Con el interruptor apagado, la bandeja y la configuración se ven como hoy salvo la tarjeta nueva.
+2. El AdminCliente enciende y apaga el agente y cambia el tope; el espectador no; los dos cambios
+   quedan en la auditoría.
+3. Una respuesta del agente sale con "🤖 Agente" y su Ver detalle; un respaldo, con "Bot", la nota y
+   el motivo.
+4. Ver detalle no muestra la entrada de las herramientas.
 
 ## 13. Pendientes
 

@@ -51,7 +51,7 @@ interface Conversacion {
 
 interface Mensaje {
   id_mensaje: number
-  autor: 'cliente' | 'bot' | 'persona' | 'aviso'
+  autor: 'cliente' | 'bot' | 'agente' | 'persona' | 'aviso'
   nombre_usuario: string | null
   tipo: string
   texto: string | null
@@ -65,6 +65,19 @@ interface Mensaje {
   archivo: ArchivoMensaje | null
   /** spec tenant/031 v1.10, RN-147: qué pasó al pasar el audio a texto. */
   audio_estado: 'TRANSCRITO' | 'LARGO' | 'VACIO' | 'FALLO' | null
+  /** spec tenant/047 v1.4: lo que hizo el agente de logística con el mensaje que esto contesta. */
+  agente: DelAgente | null
+}
+
+interface DelAgente {
+  resultado: 'respondio' | 'respaldo'
+  motivo: string | null
+  herramientas: Array<{ nombre: string; ok: boolean }>
+  objetivos: Array<{ descripcion: string; estado: string }>
+  segundos: number
+  costo_usd: number
+  /** Solo la primera respuesta del turno lleva Ver detalle. */
+  primero: boolean
 }
 
 interface ArchivoMensaje {
@@ -249,8 +262,34 @@ function vistaPrevia(ultimo: UltimoMensaje | null): string {
 const autorEtiqueta: Record<Mensaje['autor'], string> = {
   cliente: 'Cliente',
   bot: 'Bot',
+  agente: '🤖 Agente',
   persona: 'Persona',
   aviso: 'Aviso',
+}
+
+/** spec tenant/047 v1.4: los "Ver detalle" del agente abiertos, por mensaje. */
+const detallesAbiertos = ref(new Set<number>())
+
+function alternarDetalle(idMensaje: number) {
+  const abiertos = new Set(detallesAbiertos.value)
+  if (abiertos.has(idMensaje)) abiertos.delete(idMensaje)
+  else abiertos.add(idMensaje)
+  detallesAbiertos.value = abiertos
+}
+
+const estadoObjetivo: Record<string, string> = {
+  nuevo: 'en curso',
+  investigando: 'en curso',
+  planificando: 'en curso',
+  ejecutando: 'en curso',
+  supervisando: 'en curso',
+  esperando_informacion: 'esperando datos del cliente',
+  esperando_autorizacion: 'esperando que confirme',
+  resuelto: 'resuelto',
+  escalado: 'pasado a una persona',
+  no_resoluble: 'no se pudo resolver',
+  descartado: 'descartado',
+  vencido: 'vencido',
 }
 
 async function cargarLista() {
@@ -482,7 +521,10 @@ const botPausadoHasta = computed(() =>
 )
 
 /** spec tenant/049, RN-55 y RN-56: la etiqueta comercial de la conversación. */
-const ETAPAS_COMERCIALES: Record<string, { texto: string; color: 'gray' | 'blue' | 'purple' | 'green' }> = {
+const ETAPAS_COMERCIALES: Record<
+  string,
+  { texto: string; color: 'gray' | 'blue' | 'purple' | 'green' }
+> = {
   nuevo_contacto: { texto: 'Nuevo', color: 'gray' },
   informado: { texto: 'Informado', color: 'blue' },
   demo_en_curso: { texto: '🧪 En prueba', color: 'purple' },
@@ -771,7 +813,7 @@ const estadoVentana = computed(() => {
               class="max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm"
               :class="{
                 'bg-white text-heading': m.autor === 'cliente',
-                'bg-emerald-50 text-heading': m.autor === 'bot',
+                'bg-emerald-50 text-heading': m.autor === 'bot' || m.autor === 'agente',
                 'bg-[#d9fdd3] text-heading': m.autor === 'persona',
                 'bg-amber-50 text-heading': m.autor === 'aviso',
               }"
@@ -870,6 +912,49 @@ const estadoVentana = computed(() => {
               <p v-else-if="m.boton" class="whitespace-pre-line">🔘 {{ m.texto ?? m.boton }}</p>
               <p v-else-if="m.texto" class="whitespace-pre-line break-words">{{ m.texto }}</p>
               <p v-else class="italic opacity-70">({{ m.tipo }})</p>
+              <!-- spec tenant/047 v1.4: respaldo del agente y su Ver detalle -->
+              <div v-if="m.agente" class="mt-1 text-[11px] text-body">
+                <span v-if="m.agente.resultado === 'respaldo'">respaldo del agente</span>
+                <template v-if="m.agente.primero">
+                  <span v-if="m.agente.resultado === 'respaldo'"> · </span>
+                  <button
+                    type="button"
+                    class="font-semibold underline hover:text-heading"
+                    :aria-expanded="detallesAbiertos.has(m.id_mensaje)"
+                    @click="alternarDetalle(m.id_mensaje)"
+                  >
+                    {{ detallesAbiertos.has(m.id_mensaje) ? 'Ocultar detalle' : 'Ver detalle' }}
+                  </button>
+                  <div
+                    v-if="detallesAbiertos.has(m.id_mensaje)"
+                    class="mt-1 space-y-1 rounded-lg bg-white/80 p-2 text-xs text-heading"
+                  >
+                    <p v-if="m.agente.motivo" class="font-semibold">{{ m.agente.motivo }}</p>
+                    <ul v-if="m.agente.herramientas.length" class="space-y-0.5">
+                      <li v-for="(h, i) in m.agente.herramientas" :key="i">
+                        <span :class="h.ok ? 'text-green-700' : 'text-red-600'">{{
+                          h.ok ? '✓' : '✗'
+                        }}</span>
+                        {{ h.nombre }}
+                      </li>
+                    </ul>
+                    <p v-else-if="!m.agente.motivo" class="text-body">
+                      Contestó sin consultar nada.
+                    </p>
+                    <ul
+                      v-if="m.agente.objetivos.length"
+                      class="space-y-0.5 border-t border-gray-100 pt-1"
+                    >
+                      <li v-for="(o, i) in m.agente.objetivos" :key="i">
+                        🎯 {{ o.descripcion }} · {{ estadoObjetivo[o.estado] ?? o.estado }}
+                      </li>
+                    </ul>
+                    <p class="text-body">
+                      {{ m.agente.segundos }} s · USD {{ m.agente.costo_usd.toFixed(4) }}
+                    </p>
+                  </div>
+                </template>
+              </div>
               <p class="mt-1 text-right text-[11px] text-body">
                 {{ cuando(m.enviado_en) }}
                 <template v-if="m.autor !== 'cliente'">

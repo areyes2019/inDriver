@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Models\Tenant\AgenteEjecucion;
 use App\Models\Tenant\Auditoria;
 use App\Models\Tenant\AutomaticoBitacora;
 use App\Models\Tenant\ConfiguracionTenant;
@@ -199,6 +200,10 @@ class ConfiguracionController extends Controller
             'audios_whatsapp' => ConfiguracionTenant::obtener(ConfiguracionTenant::AUDIOS_WHATSAPP, 'No'),
             'envio_comida_whatsapp' => ConfiguracionTenant::obtener(ConfiguracionTenant::ENVIO_COMIDA_WHATSAPP, 'No'),
             'agente_ventas_whatsapp' => ConfiguracionTenant::obtener(ConfiguracionTenant::AGENTE_VENTAS_WHATSAPP, 'No'),
+            // spec tenant/050 (parte 3b) y spec 047 v1.4: el agente de logística, su tope y lo gastado hoy.
+            'agente_logistica' => ConfiguracionTenant::agenteLogistica() ? 'Si' : 'No',
+            'agente_tope_usd_dia' => ConfiguracionTenant::agenteTopeUsdDia(),
+            'agente_gasto_hoy_usd' => round(AgenteEjecucion::gastoDeHoy(), 4),
             // spec tenant/044, D-07: solo se lee; lo cambia Moto Panda.
             'promociones' => ConfiguracionTenant::promocionesHabilitadas(),
             'app_logo_url' => MarcaFlotilla::logoUrl(),
@@ -296,6 +301,52 @@ class ConfiguracionController extends Controller
         ]);
 
         return response()->json(['agente_ventas_whatsapp' => $data['agente_ventas_whatsapp']]);
+    }
+
+    /**
+     * Interruptor del agente de logística (spec tenant/050, C-01, y spec 047 v1.4). Apagado, el bot de
+     * WhatsApp queda como siempre.
+     */
+    public function agenteLogistica(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'agente_logistica' => ['required', Rule::in(['Si', 'No'])],
+        ]);
+
+        ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_LOGISTICA, $data['agente_logistica']);
+
+        Auditoria::create([
+            'id_usuario' => $request->user('usuario')->id_usuario,
+            'tabla_afectada' => 'configuraciones_tenant',
+            'accion' => 'EDICION',
+            'descripcion' => $data['agente_logistica'] === 'Si'
+                ? 'Se prendió el agente de logística por WhatsApp'
+                : 'Se apagó el agente de logística por WhatsApp',
+        ]);
+
+        return response()->json(['agente_logistica' => $data['agente_logistica']]);
+    }
+
+    /**
+     * Tope de gasto del agente de logística por día, en dólares (spec tenant/050, C-03).
+     */
+    public function agenteTope(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'agente_tope_usd_dia' => ['required', 'numeric', 'min:0', 'max:100'],
+        ]);
+
+        $tope = round((float) $data['agente_tope_usd_dia'], 2);
+        ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_TOPE_USD_DIA, (string) $tope);
+
+        Auditoria::create([
+            'id_usuario' => $request->user('usuario')->id_usuario,
+            'tabla_afectada' => 'configuraciones_tenant',
+            'accion' => 'EDICION',
+            'descripcion' => 'Tope diario del agente de logística: USD '.number_format($tope, 2),
+        ]);
+
+        return response()->json(['agente_tope_usd_dia' => $tope]);
     }
 
     /**

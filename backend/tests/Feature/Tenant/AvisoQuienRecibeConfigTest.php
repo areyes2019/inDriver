@@ -148,3 +148,40 @@ it('el interruptor del agente de ventas llega apagado y solo el AdminCliente lo 
     expect(ConfiguracionTenant::agenteVentasWhatsapp())->toBeTrue()
         ->and(Auditoria::where('descripcion', 'Se prendió el agente de ventas por WhatsApp')->exists())->toBeTrue();
 });
+
+it('el agente de logística llega apagado con tope de 2 dólares; solo el AdminCliente lo prende y cambia el tope (050, parte 3b)', function () {
+    $this->actingAs($this->admin, 'usuario')
+        ->getJson('/api/v1/t/cafe-luna/configuracion')
+        ->assertOk()
+        ->assertJsonPath('agente_logistica', 'No')
+        ->assertJsonPath('agente_tope_usd_dia', 2)
+        ->assertJsonPath('agente_gasto_hoy_usd', 0);
+
+    foreach (['agente-logistica' => ['agente_logistica' => 'Si'], 'agente-tope' => ['agente_tope_usd_dia' => 5]] as $ruta => $cuerpo) {
+        $this->actingAs($this->despachador, 'usuario')
+            ->putJson("/api/v1/t/cafe-luna/configuracion/{$ruta}", $cuerpo)
+            ->assertForbidden();
+    }
+
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/agente-logistica', ['agente_logistica' => 'Quizá'])
+        ->assertUnprocessable();
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/agente-tope', ['agente_tope_usd_dia' => 500])
+        ->assertUnprocessable();
+
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/agente-logistica', ['agente_logistica' => 'Si'])
+        ->assertOk()
+        ->assertJsonPath('agente_logistica', 'Si');
+    $this->actingAs($this->admin, 'usuario')
+        ->putJson('/api/v1/t/cafe-luna/configuracion/agente-tope', ['agente_tope_usd_dia' => 3.5])
+        ->assertOk()
+        ->assertJsonPath('agente_tope_usd_dia', 3.5);
+
+    tenancy()->initialize($this->tenant);
+    expect(ConfiguracionTenant::agenteLogistica())->toBeTrue()
+        ->and(ConfiguracionTenant::agenteTopeUsdDia())->toBe(3.5)
+        ->and(Auditoria::where('descripcion', 'Se prendió el agente de logística por WhatsApp')->exists())->toBeTrue()
+        ->and(Auditoria::where('descripcion', 'Tope diario del agente de logística: USD 3.50')->exists())->toBeTrue();
+});

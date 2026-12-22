@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Tenant\AgenteEjecucionResource;
 use App\Http\Resources\Tenant\WhatsappConversacionResource;
 use App\Http\Resources\Tenant\WhatsappMensajeResource;
 use App\Jobs\ProcesarMensajeWhatsapp;
+use App\Models\Tenant\AgenteEjecucion;
+use App\Models\Tenant\AgenteObjetivo;
 use App\Models\Tenant\WhatsappAviso;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
@@ -22,6 +25,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -165,6 +169,7 @@ class WhatsappBandejaController extends Controller
             ->values();
 
         $cierra = $conversacion->ventanaCierraEn();
+        $delAgente = $this->delAgente($conversacion, $mensajes);
 
         return response()->json([
             ...(new WhatsappConversacionResource($conversacion->load('cliente')))->resolve(),
@@ -178,8 +183,53 @@ class WhatsappBandejaController extends Controller
             'ventana_cierra_en' => $cierra,
             'id_ultimo_mensaje_leido' => $conversacion->id_ultimo_mensaje_leido,
             'pedidos' => $pedidos,
-            'mensajes' => $mensajes->map(fn (WhatsappMensaje $m) => (new WhatsappMensajeResource($m, $folios))->resolve()),
+            'mensajes' => $mensajes->map(fn (WhatsappMensaje $m) => (new WhatsappMensajeResource($m, $folios, $delAgente[$m->id_mensaje] ?? null))->resolve()),
         ]);
+    }
+
+    /**
+     * spec tenant/047 v1.4: las respuestas del bot que contestan un mensaje que atendió el agente de
+     * logística. La traza apunta al último mensaje del cliente del turno; las respuestas del bot que
+     * siguen, hasta que el cliente vuelve a escribir, son de ese turno. Solo la primera lleva el
+     * detalle completo.
+     *
+     * @param  Collection<int, WhatsappMensaje>  $mensajes
+     * @return array<int, array<string, mixed>> id_mensaje de la respuesta => detalle
+     */
+    private function delAgente(WhatsappConversacion $conversacion, Collection $mensajes): array
+    {
+        $trazas = AgenteEjecucion::query()
+            ->where('id_conversacion', $conversacion->id_conversacion)
+            ->whereIn('id_mensaje', $mensajes->where('direccion', WhatsappMensaje::ENTRANTE)->pluck('id_mensaje'))
+            ->get()
+            ->keyBy('id_mensaje');
+
+        if ($trazas->isEmpty()) {
+            return [];
+        }
+
+        $objetivos = AgenteObjetivo::where('id_conversacion', $conversacion->id_conversacion)->get()->keyBy('id_objetivo')->all();
+        $resultado = [];
+        $actual = null;
+
+        foreach ($mensajes as $mensaje) {
+            if ($mensaje->direccion === WhatsappMensaje::ENTRANTE) {
+                $actual = isset($trazas[$mensaje->id_mensaje])
+                    ? [...(new AgenteEjecucionResource($trazas[$mensaje->id_mensaje], $objetivos))->resolve(), 'primero' => true]
+                    : null;
+
+                continue;
+            }
+
+            if ($actual === null || $mensaje->tipo === WhatsappMensaje::TIPO_AVISO || $mensaje->id_usuario !== null) {
+                continue;
+            }
+
+            $resultado[$mensaje->id_mensaje] = $actual;
+            $actual['primero'] = false;
+        }
+
+        return $resultado;
     }
 
     /**

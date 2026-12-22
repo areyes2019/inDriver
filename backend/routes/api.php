@@ -246,6 +246,9 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
             Route::put('/configuracion/envio-comida-whatsapp', [ConfiguracionController::class, 'envioComidaWhatsapp']);
             // spec tenant/049, RN-59: el agente de ventas del bot, solo AdminCliente.
             Route::put('/configuracion/agente-ventas-whatsapp', [ConfiguracionController::class, 'agenteVentasWhatsapp']);
+            // spec tenant/050 (parte 3b): el agente de logística y su tope diario, solo AdminCliente.
+            Route::put('/configuracion/agente-logistica', [ConfiguracionController::class, 'agenteLogistica']);
+            Route::put('/configuracion/agente-tope', [ConfiguracionController::class, 'agenteTope']);
             // spec tenant/035, RN-60 y RN-61: logo y banner de la app de clientes.
             Route::post('/configuracion/app-clientes/logo', [MarcaAppController::class, 'subirLogo']);
             Route::delete('/configuracion/app-clientes/logo', [MarcaAppController::class, 'quitarLogo']);

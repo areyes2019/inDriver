@@ -448,6 +448,24 @@ de tokens, dinero, herramientas y Google, y el costo.
 Lo que falta para encender en una flotilla real: 3b (Panel), 3c (evaluación) y la Fase 4 (aviso de
 privacidad C-08 y encendido en moto-panda), cada una con su autorización.
 
+
+#### Parte 3b: el Panel (implementada el 2026-12-21, sin desplegar)
+
+Descrita en la spec 047 v1.4 y la 031 v1.16 (versionadas por decisión del dueño).
+
+| Pieza | Qué hace |
+|---|---|
+| `PUT /configuracion/agente-logistica` y `PUT /configuracion/agente-tope` | Interruptor y tope diario (0 a 100 USD), solo AdminCliente, con auditoría. `GET /configuracion` trae además `agente_logistica`, `agente_tope_usd_dia` y `agente_gasto_hoy_usd` |
+| `AgenteLogisticaConfig.vue` | Tarjeta en Configuración → WhatsApp con el interruptor, el tope y "Hoy: USD x de y" |
+| `AgenteEjecucionResource` | El detalle para el Panel: herramientas en palabras sencillas y si salieron bien, objetivos tocados con su estado actual, segundos, costo y el motivo de un respaldo. Sin la entrada de las herramientas |
+| Bandeja (`WhatsappBandejaController::show` y `WhatsappMensajeResource`) | La traza apunta al último mensaje del cliente del turno; las respuestas del bot que siguen hasta que el cliente vuelve a escribir son de ese turno. Autor nuevo `agente` ("🤖 Agente"); un respaldo sigue como "Bot" con "respaldo del agente". Solo la primera respuesta del turno lleva Ver detalle |
+
+Detalle conocido: el tope del día y la pausa se anotan una vez al día (§7.2), así que solo el
+primer respaldo por esos motivos sale con la nota; los demás de ese día salen como "Bot" a secas.
+
+Pruebas: `AgenteBandejaTest` y la de configuración en `AvisoQuienRecibeConfigTest`; 136 en verde junto
+con las de configuración, bandeja y agente. El frontend pasa `vue-tsc`, eslint y compila.
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje

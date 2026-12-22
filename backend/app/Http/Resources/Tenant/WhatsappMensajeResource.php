@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Tenant;
 
 use App\Console\Commands\PurgarMensajesWhatsapp;
+use App\Models\Tenant\AgenteEjecucion;
 use App\Models\Tenant\WhatsappMensaje;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -21,8 +22,10 @@ class WhatsappMensajeResource extends JsonResource
 
     /**
      * @param  array<string, string>  $folios  wamid de un aviso => folio de su pedido
+     * @param  array<string, mixed>|null  $agente  spec tenant/047 v1.4: lo que hizo el agente de logística con el mensaje
+     *                                             del cliente que esta respuesta contesta (`AgenteEjecucionResource`)
      */
-    public function __construct(WhatsappMensaje $mensaje, private readonly array $folios = [])
+    public function __construct(WhatsappMensaje $mensaje, private readonly array $folios = [], private readonly ?array $agente = null)
     {
         parent::__construct($mensaje);
     }
@@ -51,6 +54,8 @@ class WhatsappMensajeResource extends JsonResource
             'archivo' => $this->archivo(),
             // spec 031 v1.10, RN-147: TRANSCRITO, LARGO, VACIO, FALLO o nulo (sin intentar).
             'audio_estado' => $this->audio_estado,
+            // spec tenant/047 v1.4: "🤖 Agente" o "respaldo del agente", con su Ver detalle.
+            'agente' => $this->agente,
         ];
     }
 
@@ -87,7 +92,7 @@ class WhatsappMensajeResource extends JsonResource
     }
 
     /**
-     * @return 'cliente'|'bot'|'persona'|'aviso'
+     * @return 'cliente'|'bot'|'agente'|'persona'|'aviso'
      */
     private function autor(): string
     {
@@ -95,6 +100,7 @@ class WhatsappMensajeResource extends JsonResource
             $this->direccion === WhatsappMensaje::ENTRANTE => 'cliente',
             $this->tipo === WhatsappMensaje::TIPO_AVISO => 'aviso',
             $this->id_usuario !== null => 'persona',
+            ($this->agente['resultado'] ?? null) === AgenteEjecucion::RESPONDIO => 'agente',
             default => 'bot',
         };
     }

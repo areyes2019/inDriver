@@ -15,6 +15,7 @@ import AvisoQuienRecibeConfig from '@/components/tenant/AvisoQuienRecibeConfig.v
 import AudiosWhatsappConfig from '@/components/tenant/AudiosWhatsappConfig.vue'
 import EnvioComidaWhatsappConfig from '@/components/tenant/EnvioComidaWhatsappConfig.vue'
 import AgenteVentasWhatsappConfig from '@/components/tenant/AgenteVentasWhatsappConfig.vue'
+import AgenteLogisticaConfig from '@/components/tenant/AgenteLogisticaConfig.vue'
 import CodigoRegistroConfig from '@/components/tenant/CodigoRegistroConfig.vue'
 import CambiarPasswordForm from '@/components/tenant/CambiarPasswordForm.vue'
 import mapService from '@/services/maps/MapService'
@@ -86,6 +87,10 @@ const avisarQuienRecibe = ref(false)
 const audiosWhatsapp = ref(false)
 const envioComidaWhatsapp = ref(false)
 const agenteVentasWhatsapp = ref(false)
+// spec tenant/050, parte 3b.
+const agenteLogistica = ref(false)
+const agenteTopeUsdDia = ref(2)
+const agenteGastoHoyUsd = ref(0)
 // spec tenant/035, RN-60 y RN-61: `null` si la flotilla usa los de MotoPanda.
 const appLogoUrl = ref<string | null>(null)
 const appBannerUrl = ref<string | null>(null)
@@ -122,6 +127,9 @@ async function fetchConfiguracion() {
     audiosWhatsapp.value = data.audios_whatsapp === 'Si'
     envioComidaWhatsapp.value = data.envio_comida_whatsapp === 'Si'
     agenteVentasWhatsapp.value = data.agente_ventas_whatsapp === 'Si'
+    agenteLogistica.value = data.agente_logistica === 'Si'
+    agenteTopeUsdDia.value = Number(data.agente_tope_usd_dia ?? 2)
+    agenteGastoHoyUsd.value = Number(data.agente_gasto_hoy_usd ?? 0)
     appLogoUrl.value = data.app_logo_url ?? null
     appBannerUrl.value = data.app_banner_url ?? null
   } catch {
@@ -870,6 +878,12 @@ onBeforeUnmount(() => {
           <AudiosWhatsappConfig v-model="audiosWhatsapp" :slug="slug" />
           <EnvioComidaWhatsappConfig v-model="envioComidaWhatsapp" :slug="slug" />
           <AgenteVentasWhatsappConfig v-model="agenteVentasWhatsapp" :slug="slug" />
+          <AgenteLogisticaConfig
+            v-model="agenteLogistica"
+            v-model:tope="agenteTopeUsdDia"
+            :gasto-hoy="agenteGastoHoyUsd"
+            :slug="slug"
+          />
         </div>
 
         <CodigoRegistroConfig v-else-if="pestanaActiva === 'repartidores'" :slug="slug" />
