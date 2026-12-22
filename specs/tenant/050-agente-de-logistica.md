@@ -629,7 +629,13 @@ Decisiones cerradas el 2026-12-22. Lo que se construye en la etapa 04, sin tabla
 - Evaluación: los casos admiten `antes` (envíos anteriores, un envío a medias, direcciones
   guardadas), creados dentro de la transacción que se deshace; `direcciones_guardadas` se observa.
   Casos nuevos inv-21..inv-24 (otro igual, retomar sí, retomar no, quitar dirección): 24 inventados.
-- Pruebas: `AgenteMemoriaTest` (9) y una en `AgenteEvaluacionTest`; 364 del agente y del bot en
+- Corrección tras desplegar (2026-12-22): con 19 herramientas estrictas la API rechazó todas las
+  llamadas ("The compiled grammar is too large", límite interno de la gramática, no el de 20
+  herramientas); el agente cayó al bot como estaba previsto (T-08). `retomar_pendiente` y
+  `quitar_direccion_guardada` viajan sin modo estricto (`RegistroHerramientas::SIN_MODO_ESTRICTO`);
+  su entrada la sigue revisando `ValidadorEsquema`. Ojo para herramientas futuras: cada estricta
+  nueva acerca a ese límite.
+- Pruebas: `AgenteMemoriaTest` (10) y una en `AgenteEvaluacionTest`; 364 del agente y del bot en
   verde. Falta: desplegar (con aviso) y correr los 4 casos nuevos (C-09, con aviso de costo).
 
 ## 6. Arquitectura

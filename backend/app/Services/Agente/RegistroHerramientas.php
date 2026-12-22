@@ -50,6 +50,13 @@ class RegistroHerramientas
         Herramientas\QuitarDireccionGuardada::class,
     ];
 
+    /**
+     * Las que viajan sin modo estricto: con todas estrictas, la gramática compilada pasa el límite
+     * interno de la API ("The compiled grammar is too large", 2026-12-22). Son las de esquema más
+     * simple; su entrada la sigue revisando `ValidadorEsquema` antes de ejecutarlas.
+     */
+    public const SIN_MODO_ESTRICTO = ['retomar_pendiente', 'quitar_direccion_guardada'];
+
     /** Un resultado más grande que esto se rechaza en lugar de mandarse al modelo. */
     public const MAX_BYTES_RESULTADO = 20000;
 
@@ -110,7 +117,7 @@ class RegistroHerramientas
             'name' => $h->nombre(),
             'description' => $h->descripcion(),
             'inputSchema' => $this->paraApi($h->esquema()),
-            'strict' => true,
+            'strict' => ! in_array($h->nombre(), self::SIN_MODO_ESTRICTO, true),
         ], $permitidas);
     }
 

@@ -8,6 +8,7 @@ use App\Models\Tenant\WhatsappSolicitud;
 use App\Services\Agente\ContextoAgente;
 use App\Services\Agente\ObjetivosAgente;
 use App\Services\Agente\PoliticaAutonomia;
+use App\Services\Agente\RegistroHerramientas;
 use App\Services\Whatsapp\ExtraccionPedido;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -211,4 +212,11 @@ it('solo se quitan direcciones guardadas del cliente, no puntos ubicados ni de e
     $resultado = usarEnPlatica('quitar_direccion_guardada', ['id_punto' => $idPunto], $contexto)->resultado;
 
     expect($resultado->errores[0]['codigo'])->toBe('NO_ES_GUARDADA');
+});
+
+it('las dos herramientas de memoria viajan sin modo estricto para no pasar el límite de la gramática; las demás, estrictas', function () {
+    $definiciones = collect(app(RegistroHerramientas::class)->definiciones(PoliticaAutonomia::conversacion()));
+
+    expect($definiciones->where('strict', false)->pluck('name')->sort()->values()->all())->toBe(['quitar_direccion_guardada', 'retomar_pendiente'])
+        ->and($definiciones->where('strict', true)->count())->toBe($definiciones->count() - 2);
 });
