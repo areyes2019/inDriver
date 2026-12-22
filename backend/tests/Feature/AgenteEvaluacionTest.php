@@ -65,6 +65,21 @@ it('anonimiza teléfonos, nombres, negocios, números exteriores y enlaces, y pa
         ->and($anonimizador->fugas($visitas))->toBe(['telefonos' => 0, 'nombres' => 0]);
 });
 
+it('no toma por nombre una palabra común aunque alguien se haya registrado así, ni revisa los botones', function () {
+    Cliente::create(['nombre' => 'Comida', 'telefono' => '4615550000', 'estado' => 'Activo']);
+    $conversacion = WhatsappConversacion::create(['usuario_whatsapp' => 'MX.COMUN', 'telefono' => '5214615550000']);
+
+    mensajeDe($conversacion, WhatsappMensaje::ENTRANTE, ['texto' => 'Quiero mandar comida a Hidalgo'], '2026-12-20 10:00:00');
+    mensajeDe($conversacion, WhatsappMensaje::ENTRANTE, ['tipo' => 'interactive', 'texto' => 'Enviar comida', 'boton' => 'sentido_comida'], '2026-12-20 10:01:00');
+
+    $anonimizador = new AnonimizadorCasos;
+    $visitas = $anonimizador->visitas('prueba');
+
+    expect($visitas[0]['turnos'][0])->toBe(['cliente' => 'Quiero mandar comida a Hidalgo'])
+        ->and($visitas[0]['turnos'][1])->toBe(['boton' => 'sentido_comida'])
+        ->and($anonimizador->fugas($visitas))->toBe(['telefonos' => 0, 'nombres' => 0]);
+});
+
 it('corre un caso con el agente sin dejar nada guardado y califica lo medible (E3C-03)', function () {
     ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_LOGISTICA, 'No');
     claudeGuionado(

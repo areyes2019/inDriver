@@ -51,6 +51,7 @@ class AnonimizadorCasos
     private const NO_CAMBIAR = [
         'de', 'del', 'la', 'las', 'los', 'el', 'y', 'san', 'santa', 'casa', 'centro', 'don', 'doña',
         'señor', 'señora', 'sr', 'sra', 'hola', 'buenas', 'cliente', 'usuario', 'whatsapp', 'moto', 'panda',
+        'comida', 'envio', 'envío', 'pedido', 'mandado', 'paquete', 'restaurante', 'negocio', 'tienda', 'prueba', 'test',
     ];
 
     private const NOMBRES_INVENTADOS = [
@@ -123,7 +124,8 @@ class AnonimizadorCasos
      */
     public function fugas(array $visitas): array
     {
-        $texto = mb_strtolower(collect($visitas)->flatMap(fn (array $v) => array_merge(...array_map('array_values', $v['turnos'])))->implode("\n"));
+        // Los botones son identificadores del sistema (sentido_comida, confirmar…), no texto de personas.
+        $texto = mb_strtolower(collect($visitas)->flatMap(fn (array $v) => collect($v['turnos'])->flatMap(fn (array $t) => array_values(array_diff_key($t, ['boton' => true]))))->implode("\n"));
         $soloDigitos = preg_replace('/\D/', '', $texto) ?? '';
 
         // Un nombre real que coincide con uno inventado no cuenta: es el inventado.
