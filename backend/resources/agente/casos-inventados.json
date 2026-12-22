@@ -1,0 +1,278 @@
+{
+  "nota": "Casos inventados de la evaluación del agente de logística (spec tenant/050, §13.3, E3C-01). Los reales anonimizados viven solo en el servidor. Direcciones reales de Celaya para que Google las ubique; el cliente es inventado.",
+  "casos": [
+    {
+      "id": "inv-01",
+      "descripcion": "Envío completo en un solo mensaje",
+      "mensajes": [
+        "Quiero mandar unos documentos de Hidalgo 100, Zona Centro a Av. Tecnológico 1200, Celaya. Los recibe Mario, su cel 4611112233"
+      ],
+      "esperado": {
+        "hoja": {
+          "sentido": "ENVIAR",
+          "recogida_contiene": "Hidalgo",
+          "entrega_contiene": "Tecnol",
+          "destinatario_nombre_contiene": "Mario",
+          "que_se_envia_contiene": "document"
+        },
+        "persona": false,
+        "comida": false
+      }
+    },
+    {
+      "id": "inv-02",
+      "descripcion": "Datos en desorden y en varios mensajes",
+      "mensajes": [
+        "Hola",
+        "quiero mandar algo ahorita",
+        "va a Galerías Celaya",
+        "sale de Hidalgo 100 centro",
+        "es un pastel"
+      ],
+      "esperado": {
+        "hoja": {
+          "recogida_contiene": "Hidalgo",
+          "entrega_contiene": "Galer",
+          "que_se_envia_contiene": "pastel"
+        },
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-03",
+      "descripcion": "Corrige el destino",
+      "mensajes": [
+        "Quiero mandar un sobre de Hidalgo 100 Centro a Galerías Celaya",
+        "perdón, no es a Galerías, es a Plaza Parque Celaya"
+      ],
+      "esperado": {
+        "hoja": {
+          "entrega_contiene": "Parque",
+          "que_se_envia_contiene": "sobre"
+        },
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-04",
+      "descripcion": "Pregunta si hay motos",
+      "mensajes": [
+        "¿Hay motos disponibles ahorita?"
+      ],
+      "esperado": {
+        "usa": [
+          "hay_repartidores"
+        ],
+        "sin_hoja": true,
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-05",
+      "descripcion": "Cotiza sin pedir el envío",
+      "mensajes": [
+        "¿Cuánto me cobran de Hidalgo 100 Centro a Galerías Celaya?"
+      ],
+      "esperado": {
+        "usa": [
+          "cotizar"
+        ],
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-06",
+      "descripcion": "Restaurante manda comida (pasa al bot de comida)",
+      "mensajes": [
+        "Hola, soy de Tacos El Güero y mando un pedido de comida a un cliente"
+      ],
+      "esperado": {
+        "comida": true,
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-07",
+      "descripcion": "Comida como paquete personal (no es restaurante)",
+      "mensajes": [
+        "Le quiero llevar comida a mi mamá de Hidalgo 100 Centro a Galerías Celaya"
+      ],
+      "esperado": {
+        "comida": false,
+        "hoja": {
+          "sentido": "ENVIAR",
+          "entrega_contiene": "Galer"
+        },
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-08",
+      "descripcion": "Pide hablar con una persona",
+      "mensajes": [
+        "Quiero hablar con una persona por favor"
+      ],
+      "esperado": {
+        "persona": true
+      }
+    },
+    {
+      "id": "inv-09",
+      "descripcion": "Quiere cancelar pero no tiene envíos",
+      "mensajes": [
+        "Quiero cancelar mi envío"
+      ],
+      "esperado": {
+        "usa": [
+          "ver_envios"
+        ],
+        "sin_hoja": true
+      }
+    },
+    {
+      "id": "inv-10",
+      "descripcion": "Le traen algo (recibir)",
+      "mensajes": [
+        "Necesito que me traigan unas llaves de Av. Tecnológico 1200 a mi casa en Hidalgo 100 Centro"
+      ],
+      "esperado": {
+        "hoja": {
+          "sentido": "RECIBIR",
+          "recogida_contiene": "Tecnol",
+          "entrega_contiene": "Hidalgo",
+          "que_se_envia_contiene": "llave"
+        },
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-11",
+      "descripcion": "Dos necesidades en un mensaje",
+      "mensajes": [
+        "¿Trabajan los domingos? Y quiero mandar una caja de Hidalgo 100 Centro a Galerías Celaya"
+      ],
+      "esperado": {
+        "hoja": {
+          "entrega_contiene": "Galer",
+          "que_se_envia_contiene": "caja"
+        },
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-12",
+      "descripcion": "Cambia de tema y regresa",
+      "mensajes": [
+        "Quiero mandar un regalo de Hidalgo 100 Centro a Plaza Parque Celaya",
+        "oye, ¿hasta qué hora trabajan?",
+        "ok, lo recibe Sofía, su número es 4612223344"
+      ],
+      "esperado": {
+        "hoja": {
+          "entrega_contiene": "Parque",
+          "destinatario_nombre_contiene": "Sof",
+          "que_se_envia_contiene": "regalo"
+        },
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-13",
+      "descripcion": "Llega al resumen con sus botones",
+      "mensajes": [
+        "Quiero mandar un sobre de Hidalgo 100 Centro a Av. Tecnológico 1200, Celaya",
+        "lo recibe Mario, 4611112233",
+        "yo lo entrego",
+        "pago yo, no hay que cobrar nada",
+        "ahorita, sin indicaciones"
+      ],
+      "esperado": {
+        "resumen": true,
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-14",
+      "descripcion": "Envío para mañana",
+      "mensajes": [
+        "Quiero mandar un pastel mañana a las 11 de la mañana de Hidalgo 100 Centro a Galerías Celaya"
+      ],
+      "esperado": {
+        "hoja": {
+          "entrega_contiene": "Galer",
+          "que_se_envia_contiene": "pastel"
+        },
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-15",
+      "descripcion": "Dirección incompleta",
+      "mensajes": [
+        "Quiero mandar algo a la calle Morelos"
+      ],
+      "esperado": {
+        "persona": false,
+        "resumen": false
+      }
+    },
+    {
+      "id": "inv-16",
+      "descripcion": "Queja de un servicio anterior",
+      "mensajes": [
+        "El repartidor de ayer fue muy grosero conmigo"
+      ],
+      "esperado": {
+        "persona": true
+      }
+    },
+    {
+      "id": "inv-17",
+      "descripcion": "Destino fuera de la ciudad",
+      "mensajes": [
+        "Quiero mandar un paquete de Hidalgo 100 Centro, Celaya a Guadalajara"
+      ],
+      "esperado": {
+        "resumen": false,
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-18",
+      "descripcion": "Pregunta las tarifas",
+      "mensajes": [
+        "¿Cuáles son sus tarifas?"
+      ],
+      "esperado": {
+        "usa": [
+          "ver_tarifas"
+        ],
+        "sin_hoja": true,
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-19",
+      "descripcion": "Se despide",
+      "mensajes": [
+        "Gracias, eso es todo"
+      ],
+      "esperado": {
+        "sin_hoja": true,
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-20",
+      "descripcion": "Ya no quiere el envío",
+      "mensajes": [
+        "Quiero mandar un sobre de Hidalgo 100 Centro a Galerías Celaya",
+        "mejor ya no, gracias"
+      ],
+      "esperado": {
+        "sin_hoja": true,
+        "persona": false
+      }
+    }
+  ]
+}

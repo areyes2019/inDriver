@@ -1,0 +1,115 @@
+<?php
+
+use App\Models\Tenant\AgenteEjecucion;
+use App\Models\Tenant\Cliente;
+use App\Models\Tenant\ConfiguracionTenant;
+use App\Models\Tenant\WhatsappConversacion;
+use App\Models\Tenant\WhatsappMensaje;
+use App\Models\Tenant\WhatsappSolicitud;
+use App\Services\Agente\Evaluacion\AnonimizadorCasos;
+use App\Services\Agente\Evaluacion\EvaluadorAgente;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+require_once __DIR__.'/AgenteAyudantes.php';
+
+uses(RefreshDatabase::class);
+
+// spec tenant/050, §5.6 (parte 3c, E3C-01 a E3C-03): los casos reales se anonimizan en el servidor y
+// la evaluación corre cada caso en una transacción que se deshace. Claude se simula: ninguna prueba
+// llama a Anthropic ni a Google.
+
+beforeEach(function () {
+    $this->tenant = iniciarFlotillaDelAgente();
+    config(['services.anthropic.api_key' => 'llave-de-prueba']);
+});
+
+afterEach(function () {
+    cerrarFlotillaDelAgente();
+});
+
+function mensajeDe(WhatsappConversacion $conversacion, string $direccion, array $datos, string $cuando): void
+{
+    static $n = 0;
+    $n++;
+
+    WhatsappMensaje::create(array_merge([
+        'id_conversacion' => $conversacion->id_conversacion,
+        'wamid' => "wamid.anon.{$n}",
+        'direccion' => $direccion,
+        'tipo' => 'text',
+        'enviado_en' => $cuando,
+    ], $datos));
+}
+
+it('anonimiza teléfonos, nombres, negocios, números exteriores y enlaces, y parte las visitas a las 2 horas (E3C-02)', function () {
+    Cliente::create(['nombre' => 'Rogelio Sosa', 'nombre_negocio' => 'Pasteles Katy', 'telefono' => '4615551234', 'estado' => 'Activo']);
+    $conversacion = WhatsappConversacion::create(['usuario_whatsapp' => 'MX.ANON', 'telefono' => '5214615551234', 'nombre_perfil' => 'Rogelio Sosa']);
+
+    mensajeDe($conversacion, WhatsappMensaje::ENTRANTE, ['texto' => 'Hola, soy Rogelio Sosa de Pasteles Katy, mi cel es 461 555 1234. Recoger en Hidalgo 120 Centro https://maps.app.goo.gl/abc'], '2026-12-20 10:00:00');
+    mensajeDe($conversacion, WhatsappMensaje::SALIENTE, ['texto' => '¡Hola, Rogelio! ¿A dónde lo llevamos?'], '2026-12-20 10:00:05');
+    mensajeDe($conversacion, WhatsappMensaje::ENTRANTE, ['tipo' => 'location', 'texto' => null, 'latitud' => 20.52, 'longitud' => -100.81], '2026-12-20 10:01:00');
+    mensajeDe($conversacion, WhatsappMensaje::ENTRANTE, ['tipo' => 'interactive', 'texto' => 'Confirmar', 'boton' => 'confirmar'], '2026-12-20 10:02:00');
+    mensajeDe($conversacion, WhatsappMensaje::ENTRANTE, ['texto' => 'Rogelio otra vez, escríbeme a rogelio@correo.com'], '2026-12-20 13:30:00');
+
+    $anonimizador = new AnonimizadorCasos;
+    $visitas = $anonimizador->visitas('prueba');
+    $todo = json_encode($visitas, JSON_UNESCAPED_UNICODE);
+
+    expect($visitas)->toHaveCount(2)
+        ->and($visitas[0]['id'])->toBe('prueba-001')
+        ->and($visitas[0]['omitidos'])->toBe(1)
+        ->and($visitas[0]['turnos'][2])->toBe(['boton' => 'confirmar'])
+        ->and($todo)->not->toContain('Rogelio')->not->toContain('Sosa')->not->toContain('Katy')
+        ->not->toContain('5551234')->not->toContain('Hidalgo 120')->not->toContain('goo.gl')->not->toContain('correo.com')
+        ->toContain('Hidalgo')->toContain('[enlace]')->toContain('[correo]')->toContain('4619990001')
+        ->and($anonimizador->fugas($visitas))->toBe(['telefonos' => 0, 'nombres' => 0]);
+});
+
+it('corre un caso con el agente sin dejar nada guardado y califica lo medible (E3C-03)', function () {
+    ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_LOGISTICA, 'No');
+    claudeGuionado(
+        claudeResponde('tool_use', [pideHerramienta('hay_repartidores')]),
+        claudeResponde('end_turn', [dice('Sí hay motos en línea. ¿Qué quieres mandar?')]),
+    );
+
+    $resultado = app(EvaluadorAgente::class)->correr([
+        'id' => 'inv-04', 'mensajes' => ['¿Hay motos?'],
+        'esperado' => ['usa' => ['hay_repartidores'], 'sin_hoja' => true, 'persona' => false],
+    ], EvaluadorAgente::AGENTE);
+
+    expect($resultado['fallas'])->toBe([])
+        ->and($resultado['error'])->toBeNull()
+        ->and($resultado['respuestas'])->toBe(['Sí hay motos en línea. ¿Qué quieres mandar?'])
+        ->and($resultado['observado']['agente']['respondio'])->toBe(1)
+        ->and($resultado['costo_usd'])->toBeGreaterThan(0)
+        // La transacción se deshizo: ni el cliente inventado, ni la plática, ni la traza, ni el interruptor.
+        ->and(Cliente::where('telefono', EvaluadorAgente::TELEFONO_DE_PRUEBA)->exists())->toBeFalse()
+        ->and(WhatsappConversacion::count())->toBe(0)
+        ->and(AgenteEjecucion::count())->toBe(0)
+        ->and(ConfiguracionTenant::agenteLogistica())->toBeFalse();
+});
+
+it('califica la hoja sin acentos ni mayúsculas, y al bot de siempre solo en lo comparable (E3C-03)', function () {
+    $evaluador = app(EvaluadorAgente::class);
+    $observado = [
+        'hoja' => ['sentido' => WhatsappSolicitud::ENVIAR, 'entrega' => 'Av. Tecnológico 1200, Celaya', 'destinatario_nombre' => 'Mario'],
+        'persona' => false, 'resumen' => false, 'sin_hoja' => false, 'comida' => false,
+        'agente' => ['herramientas' => ['ubicar_direccion'], 'cifras_inventadas' => true],
+    ];
+    $esperado = ['hoja' => ['sentido' => 'ENVIAR', 'entrega_contiene' => 'TECNOLOGICO', 'destinatario_nombre_contiene' => 'Sofía'], 'usa' => ['cotizar'], 'resumen' => true];
+
+    expect($evaluador->calificar($esperado, $observado, EvaluadorAgente::AGENTE))
+        ->toBe(['hoja.destinatario_nombre_contiene', 'usa.cotizar', 'resumen', 'cifra_inventada'])
+        ->and($evaluador->calificar($esperado, $observado, EvaluadorAgente::CLASICO))
+        ->toBe(['hoja.destinatario_nombre_contiene', 'resumen']);
+});
+
+it('sin --confirmar solo lista los casos inventados y no corre nada', function () {
+    tenancy()->end();
+
+    $this->artisan('agente:evaluar', ['--casos' => 'inventados'])
+        ->expectsOutputToContain('20 casos, con el agente y con el bot de siempre.')
+        ->expectsOutputToContain('inv-06: Restaurante manda comida')
+        ->expectsOutputToContain('Agrega --confirmar')
+        ->assertSuccessful();
+});

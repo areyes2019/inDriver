@@ -398,6 +398,9 @@ obligatorio para crear un envío (E1-02, T-07): los botones son comodidad y conf
 | E3-01 | Tabla nueva `agente_objetivos` (por flotilla): id, conversación, cliente, descripción, tipo, prioridad, estado (nuevo, investigando, planificando, esperando información, esperando autorización, ejecutando, supervisando, resuelto, escalado, no resoluble), datos confirmados, faltantes, restricciones, acciones pendientes, autorizaciones necesarias, resultado verificable y fechas. El objetivo de pedir un envío **apunta** a la hoja (`id_solicitud`) y sus faltantes salen de `faltantes()`: no copia sus datos. Los demás guardan solo lo que necesitan (folio, `id_punto` con su ubicación, cifras calculadas por el servidor). Guarda los puntos ubicados entre mensajes (pendiente 2 de §5.5). Se borra a los 90 días. No modifica tablas existentes. Cambia T-10 | **Aprobada por el dueño el 2026-12-21** |
 | E3-02 | Supervisar compromisos pendientes = retomar los objetivos abiertos **cuando el cliente vuelve a escribir** (aunque sea de otro tema): el agente los ve en su contexto y los retoma o cierra. Ningún proceso espera y el agente no manda mensajes por su cuenta. Un objetivo sin novedad en 24 h se cierra solo. Los mensajes por iniciativa del agente (seguimientos internos) son regla comercial nueva y quedan para la Fase 5, con autorización aparte | **Aprobada por el dueño el 2026-12-21** |
 | E3-03 | Orden de la Fase 3, cada parte con sus pruebas en verde y desplegada **apagada**: **3a** motor (objetivos y orquestador, historial C-04, traza `agente_ejecuciones`, topes de vueltas, tiempo, tokens, herramientas y USD por mensaje y por día, pausa ante fallas de la API, candado por conversación, filtros, enrutador con interruptor y respaldo al clásico, los 3 pendientes de §5.5 y pruebas de pláticas no lineales, ambiguas, con varios objetivos, correcciones, interrupciones y errores de herramientas; con el interruptor apagado, las 259 pruebas del bot sin tocarlas); **3b** Panel (interruptor y tope en Configuración → WhatsApp, 🤖 en la bandeja, traza en Ver detalle); **3c** evaluación (60 a 100 casos de C-09 más necesidades que el árbol no contempla; `agente:evaluar` con autorización de cada corrida). La Fase 4 (aviso de privacidad y encendido en moto-panda) se autoriza aparte | **Aprobada por el dueño el 2026-12-21** |
+| E3C-01 | Dónde viven los casos reales de la evaluación (3c). El repositorio de GitHub es **público** (comprobado el 2026-12-21) | **B, aprobada por el dueño el 2026-12-21**: el repositorio sigue público; los casos reales anonimizados viven **solo en el servidor**, fuera de git, y en el repositorio solo van casos inventados y el código de `agente:evaluar` |
+| E3C-02 | Cómo se arman los casos reales | **Opción 1, aprobada por el dueño el 2026-12-21**: un comando en el servidor saca los tramos de plática y los anonimiza ahí (teléfonos y nombres por inventados, número exterior cambiado, sin referencias personales) en una carpeta fuera de git; Claude Code solo lee esa versión, escribe lo esperado de cada caso y le pasa al dueño una muestra para revisar que no se escapó nada |
+| E3C-03 | Dónde corre la evaluación y cómo se califica | **Aprobada por el dueño el 2026-12-21**: en el servidor, dentro de moto-panda, cada caso en una transacción que se deshace (como `agente:probar`; sin WhatsApp). Revisión automática de lo medible (datos en la hoja, resumen, paso a persona, comida al bot, sin precios inventados) y lectura de Claude Code para la siguiente pregunta y el tono; sin juez de IA. Comparación con el bot de siempre solo en datos anotados y paso a persona. Costo estimado por corrida de 100 casos: < USD 3 (Claude < 1, Google Maps 1 a 2); cada corrida se autoriza |
 
 
 #### Parte 3a: el motor (implementada el 2026-12-21, sin desplegar)
@@ -503,7 +506,7 @@ Pruebas: tres en `AgenteOrquestadorTest` (apagada no se ofrece; encendida pasa e
 otra vuelta y el siguiente ya no pasa por el agente; con un envío a medias la hoja pasa a comida con
 lo que tenía y el objetivo se cierra) y el conteo de herramientas en `AgenteHojaTest`.
 
-#### Memoria de puntos y objetivo de pedir un envío (implementados el 2026-12-21, sin desplegar)
+#### Memoria de puntos y objetivo de pedir un envío (desplegados el 2026-12-21, 9392eaf)
 
 En la primera prueba del dueño el agente registró objetivos en 9 de 28 mensajes; los puntos solo se
 guardaban en objetivos abiertos, así que en los demás volvió a buscar direcciones ya ubicadas. El
@@ -517,6 +520,21 @@ dueño eligió las dos piezas (opción 3). Sin cambio de reglas comerciales ni d
 
 Pruebas: tres en `AgenteOrquestadorTest` (los puntos sirven sin objetivos y vencen a las 2 horas; la
 primera anotación crea el objetivo y no se duplica; una hoja del bot recibe su objetivo).
+
+#### Parte 3c: la evaluación (implementada el 2026-12-21, sin desplegar)
+
+Decisiones E3C-01 a E3C-03.
+
+| Pieza | Qué hace |
+|---|---|
+| `agente:casos {flotillas*}` y `AnonimizadorCasos` | En el servidor parte las pláticas en visitas (una pausa de 2 h empieza otra) y las anonimiza: teléfonos de 10 dígitos o más por 461999xxxx, nombres completos y primer nombre de clientes, usuarios, pedidos, hojas y perfiles por inventados, negocios completos por "Negocio …", número exterior cambiado (la calle se queda), enlaces y correos quitados; ubicaciones, audios y archivos no se copian. Guarda `storage/app/private/agente-evaluacion/visitas-anonimizadas.json` (fuera de git) y en pantalla solo da conteos y una revisión de fugas (teléfonos y nombres conocidos que hayan quedado) |
+| `resources/agente/casos-inventados.json` | 20 casos inventados en el repositorio, con direcciones reales de Celaya: envío completo, desorden, corrección, motos, cotización, comida de restaurante y personal, persona, cancelar sin envíos, recibir, dos necesidades, cambio de tema, resumen, programado, dirección incompleta, queja, fuera de la ciudad, tarifas, despedida y descartar |
+| `casos-reales.json` (solo en el servidor) | Los casos reales con lo esperado, que escribe Claude Code leyendo solo la versión anonimizada |
+| `agente:evaluar` y `EvaluadorAgente` | Corre cada caso por el mismo camino que un mensaje real (`ConversacionWhatsappService::atender`) con un cliente inventado (4619990000) en una transacción que se deshace, con el agente (interruptor y teléfono de prueba dentro de la transacción) y con el bot de siempre. Caché de memoria, colas, notificaciones y correos retenidos, Panel sin eventos y WhatsApp, FCM y Gemini simulados: solo salen Claude y Google. Sin `--confirmar` solo lista los casos. Opciones `--casos`, `--solo`, `--sin-clasico` y `--flotilla` (moto-panda por omisión). Reporte en `storage/app/private/agente-evaluacion/reportes/` |
+| Calificación | Solo lo que dice cada caso: datos de la hoja (igual o "contiene", sin acentos ni mayúsculas), sin hoja, resumen con Confirmar, paso a persona, comida, herramientas usadas (`usa`) y, siempre, sin precios inventados. El bot de siempre solo en hoja, resumen, persona y comida |
+
+Pruebas: `AgenteEvaluacionTest` (anonimización sin fugas y visitas a las 2 horas; un caso con el
+agente sin dejar nada guardado; la calificación; la lista sin `--confirmar`).
 
 ## 6. Arquitectura
 
