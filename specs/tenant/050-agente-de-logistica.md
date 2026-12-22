@@ -553,6 +553,14 @@ envío es quien recibe; lo que se envía se anota en cuanto se dice; con dos lug
 pregunta de precio se cotiza sin preguntar cuál es cuál; cada respuesta cabe en 500 caracteres (una
 respuesta larga de preguntas frecuentes no pasaba el filtro de salida y caía al bot de siempre).
 
+Tercera corrida (2026-12-22, ajustes desplegados en a2e2427, solo agente, Claude USD 0.13): 39/40,
+sin cifras inventadas. Antes, una corrida corta de los 5 casos que fallaban más 5 de control salió
+9/10: real-09 fallaba porque la confirmación automática "sí, ahí es" contestaba "¿la pizza es de un
+restaurante?" y el caso pasaba al bot de comida; su confirmación en el servidor ahora es "no, es mía,
+para un amigo" y pasa. La única falla de la tercera corrida, inv-09, pedía usar ver_envios, que ya
+no hace falta porque los envíos llegan en `<envios>`; el agente contestó bien que no hay envíos
+activos. Se quitó esa expectativa del caso.
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje

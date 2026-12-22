@@ -127,9 +127,6 @@
         "Quiero cancelar mi envío"
       ],
       "esperado": {
-        "usa": [
-          "ver_envios"
-        ],
         "sin_hoja": true
       }
     },
