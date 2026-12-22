@@ -52,7 +52,9 @@ it('la política de solo consulta no ofrece las herramientas que escriben; la de
 
     expect($consulta)->not->toContain('anotar_en_hoja')->not->toContain('pasar_a_persona')
         ->and($conversacion)->toContain('anotar_en_hoja', 'mostrar_resumen', 'descartar_hoja', 'anotar_en_envio', 'pasar_a_persona')
-        ->and($conversacion)->toHaveCount(count(RegistroHerramientas::DEL_AGENTE));
+        // pasar_al_bot_comida solo se ofrece con el envío de comida encendido (031 RN-177).
+        ->and($conversacion)->not->toContain('pasar_al_bot_comida')
+        ->and($conversacion)->toHaveCount(count(RegistroHerramientas::DEL_AGENTE) - 1);
 
     $rechazo = usarHerramienta('anotar_en_hoja', hojaCompleta(), ContextoAgente::paraTelefono('4613581090'))->resultado;
     expect($rechazo->errores[0]['codigo'])->toBe('NO_PERMITIDA')

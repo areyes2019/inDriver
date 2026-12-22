@@ -466,7 +466,7 @@ primer respaldo por esos motivos sale con la nota; los demás de ese día salen 
 Pruebas: `AgenteBandejaTest` y la de configuración en `AvisoQuienRecibeConfigTest`; 136 en verde junto
 con las de configuración, bandeja y agente. El frontend pasa `vue-tsc`, eslint y compila.
 
-#### Modo de prueba por teléfonos (implementado el 2026-12-21, sin desplegar)
+#### Modo de prueba por teléfonos (desplegado el 2026-12-21, 603043c)
 
 Tras la primera prueba del dueño en moto-panda (28 mensajes, USD 0.033, ninguno al bot clásico),
 para dejar el agente prendido sin que lo reciban los clientes reales. Spec 031 v1.17 (D40, RN-176)
@@ -481,6 +481,27 @@ y 047 v1.5.
 
 Pruebas: dos del enrutador en `AgenteOrquestadorTest` (fuera de la lista no se llama a Claude; en la
 lista sí contesta) y la de la ruta en `AvisoQuienRecibeConfigTest`.
+
+#### La comida pasa al bot (implementada el 2026-12-21, sin desplegar)
+
+En la primera prueba del dueño el agente armó como envío normal un pedido de comida de un negocio.
+Spec 031 v1.18 (D41, RN-177), 048 v1.2 y 047 v1.6.
+
+| Pieza | Qué hace |
+|---|---|
+| `HerramientaCondicional` | Interfaz para las herramientas que solo se ofrecen con algo prendido en la flotilla; el registro las filtra en `permitidas()` |
+| `pasar_al_bot_comida` | Solo con el envío de comida encendido. Si hay una hoja de envío abierta, la pasa a comida como el botón 🍔 (031 RN-102), conserva lo anotado y cierra sus objetivos como descartados ("Lo atiende el bot de comida."). Con el resumen en pantalla se rechaza (`HOJA_EN_RESUMEN`) |
+| `ContextoAgente::cederAlBot()` y `ResultadoCiclo::COMIDA` | El ciclo termina en cuanto la herramienta cede, sin otra llamada al modelo; el servicio anota la traza como respaldo con motivo `comida` y devuelve `null` |
+| Bot (`responder`) | Tras un `null` del agente vuelve a leer la hoja vigente, porque el agente pudo cambiarla, y sigue con el mismo mensaje |
+| `AgenteEjecucionResource` | Motivo "Envío de comida: lo atiende el bot" y la herramienta "Pasó el envío de comida al bot" |
+
+Decisión técnica: el bot anota el sentido una sola vez y por texto no lo cambia (solo el botón), así
+que la herramienta hace lo mismo que el botón en lugar de depender de RN-05 de la 048, que no tiene
+implementación por texto.
+
+Pruebas: tres en `AgenteOrquestadorTest` (apagada no se ofrece; encendida pasa el mismo mensaje sin
+otra vuelta y el siguiente ya no pasa por el agente; con un envío a medias la hoja pasa a comida con
+lo que tenía y el objetivo se cierra) y el conteo de herramientas en `AgenteHojaTest`.
 
 ## 6. Arquitectura
 
@@ -557,6 +578,9 @@ enrutador manda todo al clásico y lo anota una vez por día en la traza.
 
 - La hoja es de comida (`sentido = COMIDA`), prueba (`SIMULACION`) o cotización comercial
   (`COTIZACION`).
+- Un envío de comida de un restaurante escrito como texto, con el envío de comida encendido
+  (2026-12-21, 031 v1.18 RN-177): el agente lo reconoce con `pasar_al_bot_comida` y el mismo
+  mensaje sigue en el bot clásico, que abre la hoja de comida (048 RN-02).
 - La conversación está en un paso de registro (`paso_comercial`).
 - La flotilla tiene el agente de ventas encendido y la persona es un contacto nuevo (bienvenida
   comercial, 049).
@@ -585,6 +609,7 @@ acotado y reversible). En la v1 no hay herramientas de nivel **O** (operación).
 | `mostrar_resumen` | P | Si la hoja está completa y cotizada, manda el resumen del servidor con Confirmar/Corregir | `ResumenEnvioService` | Fase 2 (hecha) |
 | `anotar_en_envio` | A | Agrega una nota al envío activo del cliente (031 RN-107); también registra incidencias como nota | `PedidoNotaService` | Fase 2 (hecha) |
 | `pasar_a_persona` | A | Marca la conversación para una persona (o pide la llamada) con el motivo: notificar al despachador, pide cancelar (T-07), cambio de destino calculado (E1-04) | `pedirPersona`, `pedirLlamada` | Fase 2 (hecha) |
+| `pasar_al_bot_comida` | A | Solo con el envío de comida encendido. Deja el mensaje al bot clásico, que sigue la spec 048; corta la vuelta sin otra llamada al modelo y la traza queda como respaldo con motivo `comida` (031 RN-177) | Flujo de comida del bot | Fase 3 (implementada 2026-12-21) |
 
 Reglas de todas las herramientas:
 

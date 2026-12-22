@@ -14,6 +14,7 @@ use App\Services\Agente\AgenteLogisticaService;
 use App\Services\Agente\ContextoAgente;
 use App\Services\Agente\ModeloAgente;
 use App\Services\Agente\PoliticaAutonomia;
+use App\Services\Agente\RegistroHerramientas;
 use App\Services\Whatsapp\ConversacionWhatsappService;
 use App\Services\Whatsapp\ExtractorPedidoIA;
 use App\Services\Whatsapp\RespuestaBot;
@@ -140,6 +141,62 @@ it('con el teléfono del cliente en la lista de prueba el agente sí contesta, l
 
     expect($respuesta->texto)->toBe('Sí hay motos en línea, Ana.')
         ->and(AgenteEjecucion::sole()->resultado)->toBe(AgenteEjecucion::RESPONDIO);
+});
+
+it('con el envío de comida apagado no se le ofrece pasar_al_bot_comida (031 RN-177; 048 RN-03)', function () {
+    encenderAgente();
+    clienteDelAgente();
+    $recibidos = claudeGuionado(claudeResponde('end_turn', [dice('Va, ¿de dónde recogemos?')]));
+
+    clienteEscribe($this->conversacion, ['texto' => 'Soy de Pizza Dely, mando un pedido a un cliente']);
+
+    expect(array_column(app(RegistroHerramientas::class)->definiciones(PoliticaAutonomia::conversacion()), 'name'))
+        ->not->toContain('pasar_al_bot_comida')
+        ->and($recibidos)->toHaveCount(1);
+});
+
+it('con el envío de comida encendido, la comida de un restaurante pasa al bot con el mismo mensaje y sin otra vuelta (031 RN-177; 048 RN-02)', function () {
+    encenderAgente();
+    ConfiguracionTenant::establecer(ConfiguracionTenant::ENVIO_COMIDA_WHATSAPP, 'Si');
+    clienteDelAgente();
+    $recibidos = claudeGuionado(claudeResponde('tool_use', [pideHerramienta('pasar_al_bot_comida')]));
+    iaDevuelve(['sentido' => 'comida']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Mando un pedido de comida de mi restaurante']);
+    $traza = AgenteEjecucion::sole();
+
+    expect($recibidos)->toHaveCount(1)
+        ->and(WhatsappSolicitud::sole()->sentido)->toBe(WhatsappSolicitud::COMIDA)
+        ->and($respuesta->texto)->toContain('restaurante o negocio')
+        ->and($traza->resultado)->toBe(AgenteEjecucion::RESPALDO)
+        ->and($traza->detalle)->toBe('comida')
+        ->and($traza->pasos['herramientas'][0])->toMatchArray(['herramienta' => 'pasar_al_bot_comida', 'estado' => 'ok']);
+
+    // El siguiente mensaje ya ni pasa por el agente: la hoja es de comida.
+    iaDevuelve(['nombre_negocio' => 'Pizza Dely']);
+    clienteEscribe($this->conversacion, ['texto' => 'Pizza Dely']);
+
+    expect(AgenteEjecucion::count())->toBe(1);
+});
+
+it('si el agente ya armaba un envío, la hoja pasa a comida con lo que tenía y su objetivo se cierra (031 RN-177)', function () {
+    encenderAgente();
+    ConfiguracionTenant::establecer(ConfiguracionTenant::ENVIO_COMIDA_WHATSAPP, 'Si');
+    clienteDelAgente();
+    $hoja = WhatsappSolicitud::create(['id_conversacion' => $this->conversacion->id_conversacion, 'estado' => WhatsappSolicitud::ABIERTA,
+        'sentido' => WhatsappSolicitud::ENVIAR, 'destinatario_nombre' => 'Adela']);
+    $objetivo = AgenteObjetivo::create(['id_conversacion' => $this->conversacion->id_conversacion, 'tipo' => 'pedir_envio', 'descripcion' => 'Envío a Adela',
+        'prioridad' => 'normal', 'estado' => 'esperando_informacion', 'id_solicitud' => $hoja->id_solicitud]);
+    claudeGuionado(claudeResponde('tool_use', [pideHerramienta('pasar_al_bot_comida')]));
+    iaDevuelve(['nombre_negocio' => 'Pasteles Katy']);
+
+    clienteEscribe($this->conversacion, ['texto' => 'Ah, es un pedido de mi negocio de pasteles para mi clienta']);
+
+    expect($hoja->fresh()->sentido)->toBe(WhatsappSolicitud::COMIDA)
+        ->and($hoja->fresh()->destinatario_nombre)->toBe('Adela')
+        ->and(WhatsappSolicitud::count())->toBe(1)
+        ->and($objetivo->fresh()->estado)->toBe('descartado')
+        ->and($objetivo->fresh()->resultado)->toBe('Lo atiende el bot de comida.');
 });
 
 it('si Claude falla contesta el bot de siempre, una sola vez, y queda en la traza (T-08)', function () {

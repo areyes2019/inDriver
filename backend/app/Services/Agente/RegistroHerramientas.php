@@ -45,6 +45,7 @@ class RegistroHerramientas
         Herramientas\AnotarEnEnvio::class,
         Herramientas\PasarAPersona::class,
         Herramientas\ActualizarObjetivo::class,
+        Herramientas\PasarAlBotComida::class,
     ];
 
     /** Un resultado más grande que esto se rechaza en lugar de mandarse al modelo. */
@@ -89,7 +90,8 @@ class RegistroHerramientas
      */
     public function permitidas(PoliticaAutonomia $politica): array
     {
-        return array_values(array_filter($this->herramientas, fn (Herramienta $h) => $politica->permite($h)));
+        return array_values(array_filter($this->herramientas, fn (Herramienta $h) => $politica->permite($h)
+            && (! $h instanceof HerramientaCondicional || $h->disponible())));
     }
 
     /**

@@ -323,6 +323,9 @@ class ConversacionWhatsappService
             if ($delAgente !== null) {
                 return $delAgente;
             }
+
+            // El agente pudo dejar la hoja distinta (031 RN-177: la pasa a comida); se sigue con la de hoy.
+            $solicitud = $this->solicitudVigente($conversacion);
         }
 
         $nuevaVisita = $solicitud === null && $activo === null;

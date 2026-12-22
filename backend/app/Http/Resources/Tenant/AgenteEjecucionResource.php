@@ -35,6 +35,7 @@ class AgenteEjecucionResource extends JsonResource
         'mostrar_resumen' => 'Mandó el resumen con los botones',
         'anotar_en_envio' => 'Dejó una nota en el envío',
         'pasar_a_persona' => 'Pasó la conversación a una persona',
+        'pasar_al_bot_comida' => 'Pasó el envío de comida al bot',
         'actualizar_objetivo' => 'Anotó lo que quiere lograr el cliente',
     ];
 
@@ -49,6 +50,7 @@ class AgenteEjecucionResource extends JsonResource
         'tope_costo' => 'El agente llegó a uno de sus límites',
         'tope_herramientas' => 'El agente llegó a uno de sus límites',
         'sin_progreso' => 'El agente no avanzaba',
+        'comida' => 'Envío de comida: lo atiende el bot',
         'filtro_salida' => 'La respuesta no pasó los filtros',
         'cifra_inventada' => 'La respuesta traía un precio sin respaldo',
         'negativa' => 'La IA no quiso contestar',

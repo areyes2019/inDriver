@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-048 |
 | Módulo | WhatsApp / Pedidos / App del repartidor |
-| Versión | 1.1 |
-| Estado | Aprobada el 2026-12-20 (decisiones D-01 a D-08 y asunciones A-01 a A-08). Implementada el 2026-12-20 (backend, Panel y app 1.8.0 vc15) y desplegada ese día (29374bd) con el interruptor apagado. 1.1 del 2026-12-21: RN-30 vuelve a lo decidido en D-07, sin repartidores con la app nueva la combinación 3 pasa a un despachador (D-09) |
+| Versión | 1.2 |
+| Estado | Aprobada el 2026-12-20 (decisiones D-01 a D-08 y asunciones A-01 a A-08). Implementada el 2026-12-20 (backend, Panel y app 1.8.0 vc15) y desplegada ese día (29374bd) con el interruptor apagado. 1.1 del 2026-12-21: RN-30 vuelve a lo decidido en D-07, sin repartidores con la app nueva la combinación 3 pasa a un despachador (D-09). 1.2 del 2026-12-21 (sin implementar): RN-02 se cumple también con el agente de logística encendido (spec 050; 031 RN-177) |
 | Depende de | SPEC tenant/031 (bot de WhatsApp: hoja, frases fijas, una llamada a la IA, resumen, confirmación, duplicados), SPEC tenant/006 (alta de pedidos, formas de pago, programación de 15 en 15), SPEC tenant/020 (oferta y aceptación), SPEC tenant/031 §4 (reglas del dinero, adelanto y regreso), SPEC tenant/043 (enlace de seguimiento), SPEC tenant/044 (promociones), SPEC tenant/045 (tarifa nocturna), SPEC tenant/046 (oferta solo a la app con la versión mínima), SPEC tenant/047 (Panel de despacho) |
 | Modifica | SPEC tenant/031 → 1.14 (D37), SPEC tenant/006 (sección "Cambios por la spec 048"), SPEC tenant/020 (sección "Cambios por la spec 048"), SPEC tenant/047 (sección "Cambios por la spec 048") |
 | Reemplaza | — |
@@ -94,6 +94,8 @@ del envío) y al entregar le cobra $250 al cliente.
 - **RN-02.** Escribir "envío comida", "mando un pedido de comida", "soy de un restaurante", "tengo
   un pedido de mi negocio" o algo igual vale como tocar **🍔 Enviar comida**, y la IA lo marca como
   sentido `comida` (031 RN-103). Si el primer mensaje ya trae datos, se anotan igual.
+  (1.2) Con el agente de logística encendido (spec 050), el agente reconoce estos mensajes y se los
+  pasa tal cual al bot, que sigue esta spec (031 RN-177).
 - **RN-03.** El sentido se guarda en `whatsapp_solicitudes.sentido = 'COMIDA'`. Con el interruptor
   apagado, la IA no recibe la opción `comida` en su esquema y un mensaje así sigue como `ENVIAR`.
 - **RN-04.** El saludo de la visita (031 RN-101), el envío activo (031 RN-107), las preguntas

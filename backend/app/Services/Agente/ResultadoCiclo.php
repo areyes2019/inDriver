@@ -38,6 +38,9 @@ final readonly class ResultadoCiclo
     /** La misma herramienta con la misma entrada falló dos veces: reintentar no lleva a nada. */
     public const SIN_PROGRESO = 'sin_progreso';
 
+    /** Un envío de comida de un restaurante: lo atiende el bot de siempre (031 v1.18, RN-177). */
+    public const COMIDA = 'comida';
+
     /**
      * @param  list<EjecucionHerramienta>  $ejecuciones
      * @param  array{entrada: int, salida: int, cache_leida: int, cache_escrita: int}  $tokens

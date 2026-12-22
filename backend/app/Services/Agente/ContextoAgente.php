@@ -32,6 +32,9 @@ class ContextoAgente
     /** @var array<int, true> */
     private array $objetivosTocados = [];
 
+    /** Por qué este mensaje lo contesta el bot de siempre, si una herramienta lo decidió (031 RN-177). */
+    private ?string $cedidoAlBot = null;
+
     /**
      * Lo que el servidor le mandaría al cliente además de la respuesta del agente (el resumen con
      * sus botones). En la Fase 2 nadie lo envía: el comando de prueba lo muestra (F2-02).
@@ -190,6 +193,16 @@ class ContextoAgente
                 ];
             }
         }
+    }
+
+    public function cederAlBot(string $motivo): void
+    {
+        $this->cedidoAlBot = $motivo;
+    }
+
+    public function cedidoAlBot(): ?string
+    {
+        return $this->cedidoAlBot;
     }
 
     public function marcarObjetivo(int $idObjetivo): void

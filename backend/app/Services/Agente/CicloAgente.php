@@ -192,6 +192,12 @@ class CicloAgente
 
                     $ejecuciones[] = $ejecucion;
 
+                    // 031 RN-177: una herramienta dejó el mensaje al bot de siempre; no hace falta
+                    // otra vuelta del modelo.
+                    if ($contexto->cedidoAlBot() !== null) {
+                        return $terminar($contexto->cedidoAlBot());
+                    }
+
                     if ($ejecucion->resultado->fallo()) {
                         $llave = $bloque->name.':'.json_encode($entrada);
                         $fallas[$llave] = ($fallas[$llave] ?? 0) + 1;
