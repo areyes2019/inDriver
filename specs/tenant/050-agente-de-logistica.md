@@ -777,7 +777,7 @@ correlaciones y agrupación; candado; seguimiento, paso a persona y cierre con e
 con IA una sola vez; recuperación tras reinicio; herramientas separadas por política; Panel (lista,
 atender, por envío) y configuración con rangos.
 
-### 5.9 Etapa 06 del dueño: identidad, personalidad y comportamiento dinámico (en decisiones)
+### 5.9 Etapa 06 del dueño: identidad, personalidad y comportamiento dinámico (decisiones cerradas)
 
 Prompt de la etapa 06 recibido el 2026-12-22: una identidad única del agente (coordinador de
 logística que resuelve objetivos, no formulario), prompts centralizados y versionados, separación de
@@ -818,14 +818,14 @@ anota cuál respondió en la traza; solo git.
 
 | ID | Pregunta | Propuesta | Estado |
 |---|---|---|---|
-| E6-01 | ¿Con qué nombre se presenta el agente? | El nombre de cada flotilla (`nombre_comercial`): "Moto Panda" solo en moto-panda | Pendiente |
-| E6-02 | ¿Atiende clientes nuevos (asesor comercial)? | Pendiente | Pendiente |
-| E6-03 | ¿Atiende restaurantes o la comida sigue pasando al bot? | Pendiente | Pendiente |
-| E6-04 | ¿Cómo queda "ejecuta acciones" e "iniciativa" con T-07, C-12 y E5-01? | Pendiente | Pendiente |
-| E6-05 | Largo de los mensajes | Pendiente | Pendiente |
-| E6-06 | ¿Botones propios del agente? | Pendiente | Pendiente |
-| E6-07 | Dónde viven los prompts y cómo se versionan | Pendiente | Pendiente |
-| E6-08 | Cómo se compara con el prompt actual antes de cambiarlo | Pendiente | Pendiente |
+| E6-01 | ¿Con qué nombre se presenta el agente? | A: el nombre de cada flotilla (`nombre_comercial`): "Moto Panda" solo en moto-panda; misma identidad, personalidad y reglas en todas | Aprobada el 2026-12-22 |
+| E6-02 | ¿Atiende clientes nuevos (asesor comercial)? | A: los nuevos siguen con el agente de ventas del bot (spec 049); la parte de "clientes nuevos" de la identidad se aplica a registrados que preguntan como nuevos (explicar, resolver dudas, cotizar sin presionar). Atender nuevos con el agente queda para una etapa aparte | Aprobada el 2026-12-22 |
+| E6-03 | ¿Atiende restaurantes o la comida sigue pasando al bot? | A: la comida con cobro al entregar sigue pasando al bot (031 RN-177, spec 048); con restaurantes el agente resuelve dudas, cotiza, sigue y repite envíos | Aprobada el 2026-12-22 |
+| E6-04 | ¿Cómo queda "ejecuta acciones" e "iniciativa" con T-07, C-12 y E5-01? | A: se mantiene el texto; el prompt aclara que "ejecutar" es solo lo que hacen sus herramientas (anotar, resumen, cotizar, nota en el envío, pasar a persona, retomar) y lo demás se propone y pasa al despachador; iniciativa dentro de la plática; Laravel sigue bloqueando; una acción nueva solo agrega herramienta (T-07, C-12, E3-02 intactas) | Aprobada el 2026-12-22 |
+| E6-05 | Largo de los mensajes | A: breve por costumbre (1 a 3 frases); hasta ~800 caracteres cuando hay que explicar el servicio o una solución; el filtro del servidor sube de 600 a 1,000 | Aprobada 2026-12-22 |
+| E6-06 | ¿Botones propios del agente? | A: hasta 3 botones de respuesta de ≤20 caracteres, solo al ofrecer una decisión clara; Laravel recorta lo que no cumpla; el toque llega al agente como texto; Confirmar/Cambiar del resumen siguen siendo del sistema y el agente no puede imitarlos | Aprobada 2026-12-22 |
+| E6-07 | Dónde viven los prompts y cómo se versionan | A: archivos en backend/resources/agente/prompts/ en partes (identidad común con el nombre de la flotilla, papel con el cliente, papel con el despachador), cada uno con su versión; la traza guarda las versiones usadas; cambios por commit y despliegue; reglas de negocio siguen en Laravel | Aprobada 2026-12-22 |
+| E6-08 | Cómo se compara con el prompt actual antes de cambiarlo | A: ~8 casos inventados nuevos de comportamiento; dos corridas en el servidor con los mismos casos (instrucciones actuales vs nuevas); las nuevas se quedan solo si no sacan menos en los casos de siempre y pasan los nuevos; costo estimado ~USD 0.30, se autoriza antes de correr | Aprobada 2026-12-22 |
 
 ## 6. Arquitectura
 
