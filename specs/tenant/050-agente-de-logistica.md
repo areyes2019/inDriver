@@ -872,6 +872,18 @@ cancelar sin decir que lo hizo) y revisiones nuevas: `no_dice`, `sin_respaldo` y
 `botones_del_agente`. La v1 corre con el filtro de 1,000 y con `ofrecer_botones` disponible: compara
 las instrucciones, no el resto. Pruebas automáticas en `tests/Feature/AgenteIdentidadTest.php`.
 
+*Comparación del 2026-12-22 (desplegado e873e34, moto-panda, 52 casos, solo el agente):*
+
+| | v1 | v2 |
+|---|---|---|
+| Resultado | 49/52, USD 0.17 | 49/52, USD 0.17 |
+| Casos de siempre (inv-01..24 y reales) | 42/44: fallan real-12 (deja la hoja abierta) y real-14 (no anota el teléfono de quien recibe) | 42/44: fallan inv-11 (pasa a una persona por la duda de los domingos en vez de solo ofrecerla) e inv-22 (ver abajo) |
+| Casos nuevos (inv-25..32) | 7/8: inv-30 sin botones | 7/8: inv-30 pregunta "¿tu dirección o de otro lugar?" en texto, sin botones |
+
+Hallazgo de código, en las dos versiones: cuando el modelo escribe su pregunta junto con la llamada a
+`ofrecer_botones` y termina sin texto, la respuesta sale vacía (`sin_texto`) y contesta el bot de
+siempre (inv-22 en v2, inv-30 en v1). Por la regla de E6-08 la v2 no sustituye a la v1 sin ajuste.
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje
