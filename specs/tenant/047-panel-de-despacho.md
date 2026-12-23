@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-047 |
 | Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
-| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) · 1.7 (2026-12-22: avisos del agente por eventos, por la spec 050 §5.8; implementada, sin desplegar) · 1.8 (2026-12-22: primeros pasos y sin saldo, por la spec 051; sin implementar) · 1.9 (2026-12-23: Viajes en turno más angosta y "+" redondo; implementada) |
+| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) · 1.7 (2026-12-22: avisos del agente por eventos, por la spec 050 §5.8; implementada, sin desplegar) · 1.8 (2026-12-22: primeros pasos y sin saldo, por la spec 051; sin implementar) · 1.9 (2026-12-23: Viajes en turno más angosta y "+" redondo; implementada) · 1.10 (2026-12-23: mensajes al repartidor desde su globo, sin envío; implementada) |
 | Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
 | Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
 | Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
@@ -566,6 +566,8 @@ como "Resuelto" cuando un repartidor lo toma.
   (D-23).
 - Medir en Google Cloud el costo del ETA después de desplegar la Fase 3.
 - La Flotilla (spec 023) tendrá su propio rediseño aparte, con su propia imagen.
+- Aviso automático de "repartidor parado" (conectado, sin viaje, sin moverse ni aceptar envíos por
+  un tiempo): pospuesto en la versión 1.10 (D-63).
 
 ## Versión 1.8 (2026-12-22): prueba gratis (spec 051)
 
@@ -607,3 +609,73 @@ Implementada el 2026-12-23. Cambia la sección 6 y agrega criterios a la secció
   sigue sin verlo (D-22).
 - Una dirección larga se corta con "…" sin empujar el precio ni la hora fuera de la tarjeta.
 - En celular la tarjeta se ve igual que antes, salvo el botón "+".
+
+## Versión 1.10 (2026-12-23): mensajes al repartidor desde su globo, sin envío
+
+Decisión del dueño del 2026-12-23. Hasta la versión 1.9 solo se le podía escribir al repartidor
+durante un envío (sección 14). Si un repartidor lleva minutos parado sin aceptar envíos, el
+despachador no tenía cómo preguntarle si todo está bien. Ahora, con un clic en el globo del
+repartidor en el mapa (spec 033 v1.1), se abre su tarjeta y se le puede escribir en todo momento.
+La app cambia por la spec 020, versión 2026-12-23. Implementada el 2026-12-23.
+
+### Decisiones
+
+| # | Decisión |
+|---|---|
+| D-58 | Clic en el globo de un repartidor abre su **tarjeta**, colgada del globo. Pasar el mouse sigue mostrando solo el nombre (spec 033, D-10 en su versión 1.1) |
+| D-59 | Lo que se escribe desde la tarjeta va a una **conversación general por repartidor**, aparte de la del envío. Se guarda en una libreta nueva por repartidor, no en `pedido_notas` (adición técnica 1, opción A). Aunque el repartidor lleve un envío, lo escrito en la tarjeta no va al envío; lo del envío se sigue escribiendo en "Ver detalle" (versión 1.3) |
+| D-60 | La tarjeta muestra solo los mensajes **de hoy**. Los anteriores se guardan pero no se muestran |
+| D-61 | Cada mensaje de despacho muestra **✓✓ "visto"** cuando el repartidor lo vio. No hay ✓ de "llegó" (adición técnica 3). Solo en la conversación general; la del envío no cambia |
+| D-62 | El repartidor **solo contesta**: no puede iniciar la conversación general |
+| D-63 | El aviso automático de "repartidor parado" queda **pospuesto** (adición técnica 2). Por ahora el despachador lo nota viendo el mapa |
+
+### Reglas
+
+- **RN-MD-20.** La tarjeta muestra el nombre completo del repartidor, su estado ("Libre" o
+  "En viaje · {folio}" de su viaje activo), los mensajes de hoy (desde las 00:00 de la hora de la
+  flotilla) entre despacho y él, en orden, con su hora y quién escribió ("Despacho · {nombre}" o
+  "Repartidor"), y al final la caja "Escribir al repartidor".
+- **RN-MD-21.** Se abre con clic en el globo y se queda abierta hasta cerrarla con ✕, clic fuera o
+  Esc. Solo hay una tarjeta abierta a la vez: abrir otra cierra la anterior. Si el repartidor se
+  desconecta, su globo desaparece y la tarjeta se cierra.
+- **RN-MD-22.** Solo se escribe a repartidores con globo en el mapa (conectados). El servidor
+  rechaza el mensaje si el repartidor no está conectado o es de otra flotilla.
+- **RN-MD-23.** Escriben el dueño y los despachadores. El espectador ve el nombre, el estado y los
+  mensajes, sin la caja. Hasta 500 caracteres; Enter envía y Shift+Enter hace salto de línea, igual
+  que RN-MD-01.
+- **RN-MD-24.** Cada mensaje se guarda en la libreta del repartidor (tabla nueva, ligada al
+  repartidor y sin envío) con su origen (`DESPACHADOR` o `REPARTIDOR`), el usuario que lo escribió si
+  es de despacho, su hora y la hora en que el repartidor lo vio. Al repartidor le llega con push
+  "Mensaje de despacho" (spec 020, RN-MD-30).
+- **RN-MD-25.** La respuesta del repartidor llega en tiempo real por el canal
+  `tenant.{slug}.panel`. Si la tarjeta está abierta aparece en ella; si no, el globo del repartidor
+  muestra una marca 📝 (spec 033, D-21) hasta que alguien abre su tarjeta.
+- **RN-MD-26.** Junto a cada mensaje de despacho aparece ✓✓ cuando el repartidor lo vio (spec 020,
+  RN-MD-35). Mientras no lo ha visto, el mensaje no lleva marca. El ✓✓ también llega en tiempo real.
+- **RN-MD-27.** La conversación general no aparece en el Detalle del envío ni la del envío en la
+  tarjeta. RN-MD-01 a RN-MD-06 no cambian.
+- **RN-MD-28.** Funciona igual en modo automático y en manual (spec 034).
+- **RN-MD-29.** La tarjeta reemplaza al menú de la gotita de la spec 046 (§12): sus botones
+  "Modificar ruta" (o "Modificar ruta #{folio}" con varios envíos) quedan dentro de la tarjeta, debajo
+  del nombre, con las mismas condiciones de permiso.
+
+**Nota técnica.** El aviso por socket al Panel (`conductor.mensaje`) sí lleva el texto, porque el
+canal del Panel solo lo escuchan el dueño y los despachadores. El de la app no lo lleva: su canal lo
+escucha toda la flotilla, así que la app de ese repartidor pide los mensajes a `/conductor/mensajes`
+(spec 020, RN-MD-30).
+
+### Criterios de aceptación
+
+1. Clic en el globo de un repartidor libre: se abre su tarjeta con su nombre, "Libre" y la caja.
+   Pasar el mouse sobre otro globo solo muestra el nombre.
+2. El despachador escribe "¿Todo bien?": el repartidor recibe el push "Mensaje de despacho" sin
+   tener envío.
+3. El repartidor abre la app y ve el mensaje: en la tarjeta aparece ✓✓ en tiempo real.
+4. El repartidor contesta "Todo bien 👍" con la tarjeta cerrada: su globo muestra 📝; al abrir la
+   tarjeta se ve la respuesta como "Repartidor" y el 📝 desaparece.
+5. A un repartidor en viaje se le escribe desde su globo: la tarjeta dice "En viaje · PED-…" y el
+   mensaje no aparece en el Detalle de ese envío.
+6. Un mensaje a un repartidor desconectado o de otra flotilla, enviado directo al servidor, se
+   rechaza.
+7. El espectador abre la tarjeta y no ve la caja.
+8. Los mensajes de ayer no aparecen en la tarjeta, pero siguen guardados.

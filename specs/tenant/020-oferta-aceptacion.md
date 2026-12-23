@@ -168,3 +168,23 @@ Implementado el 2026-12-20, sin desplegar. El detalle vive en la spec tenant/048
 - Un pedido de comida se reconoce por `descripcion_paquete` ("🍕 Pedido de comida · {negocio}"); la
   hora en que estará lista va al inicio de `referencias_recogida`. No hay campos nuevos en la oferta.
 - Requiere versión nueva de la app del repartidor en Google Play.
+
+# Versión 2026-12-23: mensajes de despacho sin viaje
+
+Por la spec 047 versión 1.10. Despacho puede escribirle al repartidor en todo momento desde su globo en el mapa, aunque no lleve envío. Es una conversación general, aparte de la del viaje. Requiere versión nueva de la app en Google Play: 1.8.1 (versionCode 16). Implementada el 2026-12-23.
+
+- **RN-MD-30.** Un mensaje general de despacho llega con el push "Mensaje de despacho" aunque el repartidor no tenga viaje. Con la app abierta sale además un aviso en pantalla, igual que RN-MD-10. El canal de la app es de toda la flotilla, así que el aviso por socket no lleva el texto: la app pide la conversación al servidor. Tocar el push abre la conversación general.
+- **RN-MD-31.** Sin viaje activo (o con el panel del viaje abierto), la pantalla muestra arriba, flotando, la franja "💬 Despacho: {texto}" con **Responder**, con las mismas reglas de RN-MD-14 y RN-MD-16 aplicadas a la conversación general: dos líneas cortadas con "…", "(n)" con varios sin contestar, ✕ para quitarla, y vuelve con otro mensaje o al reabrir la app si sigue sin contestar.
+- **RN-MD-32.** Con viaje activo, la franja de la cabeza del panel (RN-MD-14) muestra el mensaje sin contestar más reciente, sea del viaje o general. **Responder** abre la conversación a la que pertenece ese mensaje.
+- **RN-MD-33.** **Responder** abre la conversación general con los mensajes de hoy y, debajo del último de despacho, seis respuestas de un toque: "Todo bien 👍", "Estoy en descanso", "Problema con la moto", "Sin señal / GPS", "Ya me conecto" y "Llámame". También puede escribir texto libre de hasta 300 caracteres. No abre el teclado (como RN-MD-15).
+- **RN-MD-34.** El repartidor solo contesta: la caja y las respuestas aparecen únicamente si hay al menos un mensaje general de despacho de hoy, y el servidor rechaza una respuesta sin él. Se guardan en la libreta del repartidor con origen `REPARTIDOR`, no en `pedido_notas`, y llegan al Panel en tiempo real.
+- **RN-MD-35.** Cuando un mensaje general de despacho se muestra en pantalla con la app abierta (en la franja o en la conversación), la app avisa al servidor que fue **visto** y el Panel marca ✓✓ (spec 047, RN-MD-26). Que el push llegue a la barra de avisos no cuenta como visto.
+- **RN-MD-36.** Las apps anteriores a la 1.8.1 (versionCode 16) reciben el push, pero no pueden ver la conversación general ni contestarla, y no marcan visto. Los mensajes del viaje (RN-MD-10 a RN-MD-16) no cambian.
+
+## Criterios de aceptación (versión 2026-12-23)
+
+1. Un repartidor conectado sin viaje recibe "¿Todo bien?": suena el push y, al abrir la app, ve la franja; **Responder** abre la conversación y toca "Todo bien 👍"; la franja desaparece y el Panel recibe la respuesta.
+2. Al aparecer la franja con la app abierta, el Panel muestra ✓✓ en ese mensaje.
+3. Un repartidor en viaje recibe un mensaje general: la franja lo muestra y **Responder** abre la conversación general, no la del viaje.
+4. Sin mensaje general de despacho hoy, la app no muestra caja para escribirle a despacho y una petición directa al servidor se rechaza.
+5. Un texto de más de 300 caracteres se rechaza.

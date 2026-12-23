@@ -166,6 +166,28 @@ class MapService {
     this.provider.cerrarMenu(containerId)
   }
 
+  /** spec tenant/033 v1.1, D-21: cambia el dibujo de un marcador (la marca 📝) sin rehacerlo. */
+  actualizarIcono(containerId: string, markerId: string, options: MarkerOptions): void {
+    this.provider.actualizarIcono(containerId, markerId, options)
+  }
+
+  /**
+   * spec tenant/047 v1.10, RN-MD-21: la tarjeta del repartidor, colgada de su globo. `elemento` lo
+   * llena Vue; `alCerrar` corre cuando Google la cierra (su ✕ o un clic en el mapa).
+   */
+  mostrarTarjeta(
+    containerId: string,
+    markerId: string,
+    elemento: HTMLElement,
+    alCerrar: () => void,
+  ): void {
+    this.provider.mostrarTarjeta(containerId, markerId, elemento, alCerrar)
+  }
+
+  cerrarTarjeta(containerId: string): void {
+    this.provider.cerrarMenu(containerId)
+  }
+
   destroy(containerId: string): void {
     this.provider.destroy(containerId)
   }

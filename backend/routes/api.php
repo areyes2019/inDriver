@@ -32,6 +32,7 @@ use App\Http\Controllers\Tenant\Conductor\AuthController as ConductorAuthControl
 use App\Http\Controllers\Tenant\Conductor\DispositivoController as ConductorDispositivoController;
 use App\Http\Controllers\Tenant\Conductor\EstadoController as ConductorEstadoController;
 use App\Http\Controllers\Tenant\Conductor\GpsTokenController as ConductorGpsTokenController;
+use App\Http\Controllers\Tenant\Conductor\MensajeController as ConductorMensajeAppController;
 use App\Http\Controllers\Tenant\Conductor\NavegacionController as ConductorNavegacionController;
 use App\Http\Controllers\Tenant\Conductor\PedidoController as ConductorPedidoController;
 use App\Http\Controllers\Tenant\Conductor\RegistroController as ConductorRegistroController;
@@ -39,6 +40,7 @@ use App\Http\Controllers\Tenant\Conductor\SaldoController as ConductorSaldoContr
 use App\Http\Controllers\Tenant\Conductor\SyncController as ConductorSyncController;
 use App\Http\Controllers\Tenant\Conductor\UbicacionController as ConductorUbicacionController;
 use App\Http\Controllers\Tenant\ConductorController;
+use App\Http\Controllers\Tenant\ConductorMensajeController;
 use App\Http\Controllers\Tenant\ConfiguracionController;
 use App\Http\Controllers\Tenant\DespachadorController;
 use App\Http\Controllers\Tenant\DireccionClienteController;
@@ -160,6 +162,8 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
         Route::middleware(['throttle:tenant-panel-lectura', 'rol.tenant:AdminCliente,Despachador'])
             ->group(function () {
                 Route::get('/conductores/activos', [ConductorController::class, 'activos']);
+                // spec tenant/047 v1.10, RN-MD-20: la conversación general de la tarjeta del globo.
+                Route::get('/conductores/{conductor}/mensajes', [ConductorMensajeController::class, 'index']);
                 // Antes que GET /pedidos/{pedido}, o "en-turno" se tomaría por un id.
                 Route::get('/pedidos/en-turno', [PedidoController::class, 'enTurno']);
                 // spec tenant/047, D-36: el ETA del viaje seleccionado en Viajes tomados, cada minuto.
@@ -299,6 +303,9 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
             Route::patch('/agente-avisos/{aviso}/atender', [AgenteAvisoController::class, 'atender']);
             // spec tenant/047 v1.1, RN-MD-01: el despachador le escribe al repartidor del envío.
             Route::post('/pedidos/{pedido}/notas', [PedidoController::class, 'escribirNota']);
+            // spec tenant/047 v1.10, RN-MD-22 a RN-MD-25: escribirle al repartidor desde su globo.
+            Route::post('/conductores/{conductor}/mensajes', [ConductorMensajeController::class, 'store']);
+            Route::post('/conductores/{conductor}/mensajes/leidos', [ConductorMensajeController::class, 'leidos']);
 
             // spec tenant/046: modificar la ruta con autorización del cliente y sus pendientes.
             Route::get('/pedidos/{pedido}/modificaciones', [ModificacionRutaController::class, 'index']);
@@ -392,6 +399,10 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
         Route::post('/pedidos/{pedido}/notificado', [ConductorPedidoController::class, 'notificado']);
         // spec tenant/020, versión 2026-12-18 (b), RN-MD-12: el repartidor contesta a despacho.
         Route::post('/pedidos/{pedido}/notas', [ConductorPedidoController::class, 'responderNota']);
+        // spec tenant/020, versión 2026-12-23: la conversación general con despacho, sin envío.
+        Route::get('/mensajes', [ConductorMensajeAppController::class, 'index']);
+        Route::post('/mensajes', [ConductorMensajeAppController::class, 'store']);
+        Route::post('/mensajes/vistos', [ConductorMensajeAppController::class, 'vistos']);
 
         // spec tenant/041, §11.4: la app pregunta antes de pedir cada ruta del mapa integrado.
         Route::post('/navegacion/solicitudes', [ConductorNavegacionController::class, 'solicitar']);

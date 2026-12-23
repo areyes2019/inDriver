@@ -1,6 +1,6 @@
 import { importLibrary, setOptions } from '@googlemaps/js-api-loader'
 import BaseProvider from './BaseProvider'
-import { ALTO_GLOBO, ANCHO_GLOBO, urlGlobo } from './globoConductor'
+import { dimensionesGlobo, urlGlobo } from './globoConductor'
 import { desplazamientoX, zoomDeEnfoque, type RellenoHorizontal } from './enfoqueConPaneles'
 import { estadoDeSugerencia } from './sugerencias'
 import { sesionPlacesVencida } from './sesionPlaces'
@@ -44,8 +44,14 @@ interface MapInstance {
   directionsService: google.maps.DirectionsService
   polygon?: google.maps.Polygon
   polygonListeners: google.maps.MapsEventListener[]
-  /** El menú abierto sobre un marcador (spec tenant/046, §12); uno a la vez. */
+  /**
+   * El menú abierto sobre un marcador (spec tenant/046, §12) o la tarjeta del repartidor (spec
+   * tenant/047 v1.10); uno a la vez.
+   */
   menu?: google.maps.InfoWindow
+  /** Quién se entera cuando se cierra la tarjeta abierta (su ✕ o un clic en el mapa). */
+  alCerrarTarjeta?: () => void
+  clicEnMapa?: google.maps.MapsEventListener
 }
 
 declare global {
@@ -429,11 +435,12 @@ export default class GoogleProvider extends BaseProvider {
     if (!options.color) return undefined
     if (options.iniciales === undefined) return this.puntoDeColor(options.color)
 
+    // La punta de la gota es la posición del conductor, con o sin la marca 📝 (spec 033 v1.1).
+    const { ancho, alto, puntaX, puntaY } = dimensionesGlobo(options.marca)
     return {
-      url: urlGlobo(options.color, options.iniciales),
-      scaledSize: new google.maps.Size(ANCHO_GLOBO, ALTO_GLOBO),
-      // La punta de la gota está en (13, 31): esa es la posición del conductor.
-      anchor: new google.maps.Point(ANCHO_GLOBO / 2, ALTO_GLOBO - 1),
+      url: urlGlobo(options.color, options.iniciales, options.marca),
+      scaledSize: new google.maps.Size(ancho, alto),
+      anchor: new google.maps.Point(puntaX, puntaY),
     }
   }
 
@@ -845,13 +852,49 @@ export default class GoogleProvider extends BaseProvider {
       contenido.appendChild(boton)
     }
 
-    instance.menu?.close()
+    this.cerrarMenu(containerId)
     instance.menu = new google.maps.InfoWindow({ content: contenido })
     instance.menu.open({ map: instance.map, anchor: marker })
   }
 
+  actualizarIcono(containerId: string, markerId: string, options: MarkerOptions): void {
+    const marker = this.instances.get(containerId)?.markers.get(markerId)
+    marker?.setIcon(this.iconoDeMarcador(options) ?? null)
+  }
+
+  /**
+   * spec tenant/047 v1.10, RN-MD-21: la tarjeta del repartidor. Usa el mismo lugar que el menú, así
+   * que abrir una cierra la otra. Se cierra con su ✕ o con un clic en el mapa.
+   */
+  mostrarTarjeta(
+    containerId: string,
+    markerId: string,
+    elemento: HTMLElement,
+    alCerrar: () => void,
+  ): void {
+    const instance = this.instances.get(containerId)
+    const marker = instance?.markers.get(markerId)
+    if (!instance || !marker) return
+
+    this.cerrarMenu(containerId)
+    const tarjeta = new google.maps.InfoWindow({ content: elemento, maxWidth: 320 })
+    instance.menu = tarjeta
+    instance.alCerrarTarjeta = alCerrar
+    tarjeta.addListener('closeclick', () => this.cerrarMenu(containerId))
+    instance.clicEnMapa = instance.map.addListener('click', () => this.cerrarMenu(containerId))
+    tarjeta.open({ map: instance.map, anchor: marker, shouldFocus: false })
+  }
+
   cerrarMenu(containerId: string): void {
-    this.instances.get(containerId)?.menu?.close()
+    const instance = this.instances.get(containerId)
+    if (!instance) return
+    instance.menu?.close()
+    instance.menu = undefined
+    instance.clicEnMapa?.remove()
+    instance.clicEnMapa = undefined
+    const alCerrar = instance.alCerrarTarjeta
+    instance.alCerrarTarjeta = undefined
+    alCerrar?.()
   }
 
   destroy(containerId: string): void {

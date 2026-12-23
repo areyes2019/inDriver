@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Listeners;
 
 use App\Events\Tenant\ConductorDesconectadoPorInactividad;
+use App\Events\Tenant\MensajeDeDespachoParaRepartidor;
 use App\Events\Tenant\ModificacionRutaActualizada;
 use App\Events\Tenant\NotaPedidoAgregada;
 use App\Events\Tenant\PedidoCanceladoParaConductor;
@@ -50,7 +51,7 @@ class EnviarPushSiEsCritico
         private readonly RutaService $rutas,
     ) {}
 
-    public function handle(PedidoDisponible|PedidoCanceladoParaConductor|PedidoCerradoPorIncidencia|PedidoReprogramado|SaldoAcreditado|SaldoCambiado|ConductorDesconectadoPorInactividad|ModificacionRutaActualizada|PendienteCambioRutaActualizado|NotaPedidoAgregada $event): void
+    public function handle(PedidoDisponible|PedidoCanceladoParaConductor|PedidoCerradoPorIncidencia|PedidoReprogramado|SaldoAcreditado|SaldoCambiado|ConductorDesconectadoPorInactividad|ModificacionRutaActualizada|PendienteCambioRutaActualizado|NotaPedidoAgregada|MensajeDeDespachoParaRepartidor $event): void
     {
         if ($event instanceof PedidoDisponible) {
             $this->avisarOferta($event);
@@ -125,6 +126,13 @@ class EnviarPushSiEsCritico
                 mb_substr($event->texto, 0, 150),
                 ['event_id' => $event->eventId, 'tipo' => 'pedido.nota', 'id_pedido' => (string) $event->idPedido],
             ],
+            // spec 020, versión 2026-12-23, RN-MD-30: la conversación general, aunque no lleve viaje.
+            $event instanceof MensajeDeDespachoParaRepartidor => [
+                [$event->idConductor],
+                'Mensaje de despacho',
+                mb_substr($event->texto, 0, 150),
+                ['event_id' => $event->eventId, 'tipo' => 'conductor.mensaje', 'id_mensaje' => (string) $event->idMensaje],
+            ],
             $event instanceof SaldoCambiado => [
                 [$event->movimiento->id_conductor],
                 'Saldo actualizado',
@@ -134,7 +142,7 @@ class EnviarPushSiEsCritico
         };
 
         $tokens = ConductorDispositivo::whereIn('id_conductor', $idsConductor)->pluck('fcm_token');
-        $android = $event instanceof ModificacionRutaActualizada || $event instanceof PendienteCambioRutaActualizado || $event instanceof NotaPedidoAgregada
+        $android = $event instanceof ModificacionRutaActualizada || $event instanceof PendienteCambioRutaActualizado || $event instanceof NotaPedidoAgregada || $event instanceof MensajeDeDespachoParaRepartidor
             ? ['priority' => 'HIGH', 'notification' => ['channel_id' => self::CANAL_AVISOS_VIAJE, 'sound' => 'default', 'visibility' => 'PUBLIC']]
             : [];
 

@@ -40,6 +40,8 @@ class ConductorActivoResource extends JsonResource
             // `SaldoViajes` desde la spec tenant/027, porque ahora también viaja dentro de los
             // eventos y no puede haber dos versiones del mismo número.
             'saldo_viajes' => SaldoViajes::desdeAgregados($this->resource),
+            // spec tenant/047 v1.10, RN-MD-25: respuestas de la conversación general que nadie ha visto.
+            'mensajes_sin_leer' => (int) ($this->mensajes_sin_leer ?? 0),
             'latitud' => $this->estadoActual?->ultima_latitud !== null ? (float) $this->estadoActual->ultima_latitud : null,
             'longitud' => $this->estadoActual?->ultima_longitud !== null ? (float) $this->estadoActual->ultima_longitud : null,
             'pedido_asignado' => $pedido ? [

@@ -145,6 +145,19 @@ export default class BaseProvider {
     throw new Error('Method "mostrarMenu" must be implemented')
   }
 
+  actualizarIcono(_containerId: string, _markerId: string, _options: MarkerOptions): void {
+    throw new Error('Method "actualizarIcono" must be implemented')
+  }
+
+  mostrarTarjeta(
+    _containerId: string,
+    _markerId: string,
+    _elemento: HTMLElement,
+    _alCerrar: () => void,
+  ): void {
+    throw new Error('Method "mostrarTarjeta" must be implemented')
+  }
+
   cerrarMenu(_containerId: string): void {
     throw new Error('Method "cerrarMenu" must be implemented')
   }

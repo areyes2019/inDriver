@@ -18,6 +18,8 @@ export interface MarkerOptions {
    * punta; con solo `color`, un punto; sin color, el pin de Google.
    */
   iniciales?: string
+  /** spec tenant/033 v1.1, D-21: el globo lleva la marca 📝 de respuesta sin leer. */
+  marca?: boolean
   /** spec tenant/046, §7.1: el despachador arrastra la recogida o la entrega nueva. */
   draggable?: boolean
   onDragEnd?: (posicion: LatLngLike) => void

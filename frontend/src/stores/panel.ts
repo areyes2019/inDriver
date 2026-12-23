@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import http from '@/lib/http'
+import { useTenantAuthStore } from '@/stores/tenantAuth'
 import realtimeService, { type EstadoConexion } from '@/services/realtime'
 import type { EstiloRuta, LatLngLike } from '@/services/maps/types'
 
@@ -178,6 +179,21 @@ export interface ConductorActivo {
   latitud: number | null
   longitud: number | null
   pedido_asignado: PedidoAsignado | null
+  /** spec 047 v1.10, RN-MD-25: respuestas de la conversación general que nadie ha visto (📝). */
+  mensajes_sin_leer?: number
+}
+
+/** Un mensaje de la conversación general con un repartidor, sin envío (spec 047 v1.10). */
+export interface MensajeGeneral {
+  id_mensaje: number
+  id_conductor: number
+  texto: string
+  origen: 'DESPACHADOR' | 'REPARTIDOR'
+  /** Quién escribió en el Panel ("Laura Torres"); solo en los de despacho. */
+  nombre_usuario: string | null
+  /** RN-MD-26: cuándo lo vio el repartidor (✓✓). Solo en los de despacho. */
+  visto_en: string | null
+  created_at: string | null
 }
 
 interface EventoBase {
@@ -236,6 +252,10 @@ export const usePanelStore = defineStore('panel', () => {
    * modificación abierta muestre en vivo en qué terminó.
    */
   const ultimaModificacion = ref<(ModificacionRuta & { id_pedido: number }) | null>(null)
+  /** spec 047 v1.10, RN-MD-21: el repartidor cuya tarjeta está abierta en el mapa (una a la vez). */
+  const tarjetaAbierta = ref<number | null>(null)
+  /** Los mensajes de hoy de cada repartidor cuya tarjeta se abrió (D-60). */
+  const mensajesGenerales = ref(new Map<number, MensajeGeneral[]>())
 
   let slug = ''
   let iniciado = false
@@ -296,6 +316,8 @@ export const usePanelStore = defineStore('panel', () => {
     if (slug !== '' && slug !== nuevoSlug) {
       viajes.value.clear()
       conductores.value.clear()
+      mensajesGenerales.value.clear()
+      tarjetaAbierta.value = null
       resaltados.value.clear()
       ultimaConexionDeConductor.value = null
       primeraCarga.value = true
@@ -938,6 +960,61 @@ export const usePanelStore = defineStore('panel', () => {
     },
 
     /**
+     * spec 047 v1.10, RN-MD-24 y RN-MD-25: llegó un mensaje a la conversación general de un
+     * repartidor. Si su tarjeta está abierta se agrega y queda leído; si no, el globo suma 📝.
+     */
+    'conductor.mensaje': (payload: EventoBase & MensajeGeneral) => {
+      if (ignorar(payload)) return
+      agregarMensajeGeneral(payload)
+
+      if (payload.origen !== 'REPARTIDOR') return
+      if (tarjetaAbierta.value === payload.id_conductor) {
+        void marcarMensajesLeidos(payload.id_conductor)
+        return
+      }
+      const conductor = conductores.value.get(payload.id_conductor)
+      if (conductor) {
+        conductores.value.set(payload.id_conductor, {
+          ...conductor,
+          mensajes_sin_leer: (conductor.mensajes_sin_leer ?? 0) + 1,
+        })
+      }
+    },
+
+    /** RN-MD-25 y RN-MD-26: el repartidor vio los mensajes (✓✓) o alguien abrió su tarjeta (📝). */
+    'conductor.mensajes-actualizados': (
+      payload: EventoBase & {
+        id_conductor: number
+        tipo: 'VISTOS' | 'LEIDOS'
+        hasta_id: number | null
+        en: string | null
+      },
+    ) => {
+      if (ignorar(payload)) return
+
+      if (payload.tipo === 'LEIDOS') {
+        const conductor = conductores.value.get(payload.id_conductor)
+        if (conductor?.mensajes_sin_leer) {
+          conductores.value.set(payload.id_conductor, { ...conductor, mensajes_sin_leer: 0 })
+        }
+        return
+      }
+
+      const lista = mensajesGenerales.value.get(payload.id_conductor)
+      if (!lista || payload.hasta_id === null) return
+      mensajesGenerales.value.set(
+        payload.id_conductor,
+        lista.map((m) =>
+          m.origen === 'DESPACHADOR' &&
+          m.visto_en === null &&
+          m.id_mensaje <= (payload.hasta_id ?? 0)
+            ? { ...m, visto_en: payload.en }
+            : m,
+        ),
+      )
+    },
+
+    /**
      * El evento de mayor frecuencia del sistema (spec tenant/021). Mueve al conductor y nada más:
      * ni resalta la fila ni toca la lista, o el panel entero estaría destellando todo el día.
      */
@@ -988,7 +1065,72 @@ export const usePanelStore = defineStore('panel', () => {
     viajes.value.set(idPedido, { ...viaje, notas: [...(viaje.notas ?? []), data] })
   }
 
+  /** Agrega un mensaje general a la lista ya cargada, sin repetirlo si ya llegó por el otro camino. */
+  function agregarMensajeGeneral(mensaje: MensajeGeneral) {
+    const lista = mensajesGenerales.value.get(mensaje.id_conductor)
+    if (!lista || lista.some((m) => m.id_mensaje === mensaje.id_mensaje)) return
+    mensajesGenerales.value.set(mensaje.id_conductor, [...lista, mensaje])
+  }
+
+  /**
+   * spec 047 v1.10, RN-MD-20 y RN-MD-21: abre la tarjeta del repartidor (cierra la que estuviera
+   * abierta), trae los mensajes de hoy y quita su 📝.
+   */
+  async function abrirTarjeta(idConductor: number) {
+    tarjetaAbierta.value = idConductor
+    void marcarMensajesLeidos(idConductor)
+    try {
+      const { data } = await http.get<{ data: MensajeGeneral[] }>(
+        `/t/${slug}/conductores/${idConductor}/mensajes`,
+      )
+      // Lo que llegó por socket mientras se pedían se conserva.
+      const previos = mensajesGenerales.value.get(idConductor) ?? []
+      const ids = new Set(data.data.map((m) => m.id_mensaje))
+      mensajesGenerales.value.set(idConductor, [
+        ...data.data,
+        ...previos.filter((m) => !ids.has(m.id_mensaje)),
+      ])
+    } catch {
+      if (!mensajesGenerales.value.has(idConductor)) mensajesGenerales.value.set(idConductor, [])
+    }
+  }
+
+  function cerrarTarjeta() {
+    tarjetaAbierta.value = null
+  }
+
+  /** RN-MD-25: el 📝 se quita aquí primero, sin esperar al servidor. El espectador no marca nada. */
+  async function marcarMensajesLeidos(idConductor: number) {
+    // RN-MD-23: el espectador mira sin cambiar nada; su 403 sacaría el aviso de solo lectura.
+    if (useTenantAuthStore().esEspectador) return
+    const conductor = conductores.value.get(idConductor)
+    if (conductor?.mensajes_sin_leer) {
+      conductores.value.set(idConductor, { ...conductor, mensajes_sin_leer: 0 })
+    }
+    if (!conductor?.mensajes_sin_leer) return
+    try {
+      await http.post(`/t/${slug}/conductores/${idConductor}/mensajes/leidos`)
+    } catch {
+      // Si falla (o es espectador), la siguiente sincronización vuelve a traer la marca.
+    }
+  }
+
+  /** RN-MD-22 a RN-MD-24: el mensaje se agrega con la respuesta del servidor. */
+  async function escribirMensajeGeneral(idConductor: number, texto: string) {
+    const { data } = await http.post<MensajeGeneral>(
+      `/t/${slug}/conductores/${idConductor}/mensajes`,
+      { texto },
+    )
+    if (!mensajesGenerales.value.has(idConductor)) mensajesGenerales.value.set(idConductor, [])
+    agregarMensajeGeneral(data)
+  }
+
   return {
+    tarjetaAbierta,
+    mensajesGenerales,
+    abrirTarjeta,
+    cerrarTarjeta,
+    escribirMensajeGeneral,
     viajes,
     conductores,
     conexion,

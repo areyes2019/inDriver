@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-033 |
 | Módulo | Panel — mapa de conductores |
-| Versión | 1.0 |
+| Versión | 1.0 · 1.1 (2026-12-23: clic en el globo abre la tarjeta del repartidor, por la spec 047 v1.10; implementada) |
 | Estado | Aprobada el 2026-11-10 |
 | Depende de | SPEC-009 (capa de mapas), SPEC-023 (Flotilla y mapa), SPEC-026 (color por conductor, RN-18), SPEC-027 (Panel reactivo), SPEC-028 (deslizamiento del marcador, §19) |
 
@@ -214,3 +214,20 @@ del conductor, pero ya no es un punto, sino el globo de la sección 5.
 10. Un conductor que se conecta con el Panel abierto aparece con su globo sin recargar (spec 027).
 11. `npm run test:unit` pasa, incluidos los casos de iniciales.
 12. ESLint, Prettier y la revisión de tipos corren sin errores.
+
+## Versión 1.1 (2026-12-23): clic en el globo
+
+Por la spec 047 versión 1.10 (mensajes al repartidor desde su globo, sin envío). Implementada el 2026-12-23. Desde la spec 046 (§12) el clic ya abría un menú con el nombre y "Modificar ruta"; la tarjeta lo reemplaza y conserva ese botón (spec 047, RN-MD-29).
+
+| # | Decisión |
+|---|---|
+| D-10 | *(Reemplaza a la de la versión 1.0.)* Al pasar el mouse se ve el nombre completo. El **clic** abre la tarjeta del repartidor con su estado y la conversación general con despacho (spec 047, RN-MD-20 y RN-MD-21) |
+| D-20 | El clic sobre el globo deja de estar fuera de alcance (sección 2, "No incluye") |
+| D-21 | Mientras el repartidor tenga una respuesta que nadie ha visto, su globo lleva una marca 📝 pequeña (sobre un círculo ámbar, que se ve aunque el sistema no tenga emojis) en la esquina de arriba a la derecha, sin tapar las iniciales. El dibujo crece hacia arriba y a la derecha; la punta sigue en la posición del conductor. Se quita al abrir su tarjeta. Como dice D-18, el Panel le pasa a la capa de mapas si lleva la marca y la capa la dibuja |
+
+**Criterios de aceptación (agregados a la sección 10):**
+
+13. Clic en un globo abre la tarjeta de ese repartidor; clic fuera o Esc la cierra.
+14. Con una respuesta sin ver, el globo muestra 📝 sin tapar las iniciales; al abrir la tarjeta
+    desaparece.
+15. Pasar el mouse sigue mostrando solo el nombre completo.

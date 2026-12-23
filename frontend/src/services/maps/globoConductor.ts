@@ -53,24 +53,62 @@ function escaparXml(texto: string): string {
  */
 const GOTA = 'M13 31 C9 24 1 20 1 13 A12 12 0 1 1 25 13 C25 20 17 24 13 31 Z'
 
-export function svgGlobo(color: string, iniciales: string): string {
+/**
+ * spec tenant/033 v1.1, D-21: con una respuesta sin leer, el globo lleva una marca 📝 en la esquina
+ * de arriba a la derecha. Para que quepa sin tapar las iniciales, el dibujo crece hacia arriba y a la
+ * derecha; la gota no cambia de tamaño y la punta sigue en la posición del conductor.
+ */
+export const EXTRA_DERECHA_MARCA = 8
+export const EXTRA_ARRIBA_MARCA = 6
+
+export interface DimensionesGlobo {
+  ancho: number
+  alto: number
+  /** Dónde queda la punta dentro del dibujo: ahí se ancla el marcador. */
+  puntaX: number
+  puntaY: number
+}
+
+export function dimensionesGlobo(marca = false): DimensionesGlobo {
+  const ancho = ANCHO_GLOBO + (marca ? EXTRA_DERECHA_MARCA : 0)
+  const alto = ALTO_GLOBO + (marca ? EXTRA_ARRIBA_MARCA : 0)
+  // La punta de la gota está en (13, 31) del dibujo sin marca.
+  return { ancho, alto, puntaX: ANCHO_GLOBO / 2, puntaY: alto - 1 }
+}
+
+export function svgGlobo(color: string, iniciales: string, marca = false): string {
   const relleno = escaparXml(color)
   const letras = escaparXml(iniciales)
   // Dos letras caben más justas que una.
   const tamano = Array.from(iniciales).length > 1 ? 10 : 13
+  const { ancho, alto } = dimensionesGlobo(marca)
+  const bajar = marca ? EXTRA_ARRIBA_MARCA : 0
 
   // Un SVG usado como imagen no puede cargar las fuentes web de la página: Inter se usa si está
   // instalada y, si no, la sans-serif del sistema.
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${ANCHO_GLOBO}" height="${ALTO_GLOBO}" viewBox="0 0 ${ANCHO_GLOBO} ${ALTO_GLOBO}">` +
+  const gota =
+    `<g transform="translate(0 ${bajar})">` +
     `<path d="${GOTA}" fill="${relleno}" stroke="#FFFFFF" stroke-width="2"/>` +
     `<text x="13" y="13" text-anchor="middle" dominant-baseline="central" ` +
     `font-family="Inter, 'Segoe UI', Roboto, Arial, sans-serif" font-size="${tamano}" font-weight="700" letter-spacing="-0.4" ` +
     `fill="${colorDeLetra(color)}">${letras}</text>` +
+    `</g>`
+
+  // El círculo ámbar se ve aunque el sistema no tenga fuente de emojis.
+  const marcaSvg = marca
+    ? `<circle cx="${ancho - 7}" cy="7" r="6.5" fill="#F59E0B" stroke="#FFFFFF" stroke-width="1.5"/>` +
+      `<text x="${ancho - 7}" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="7.5" ` +
+      `font-family="'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif">📝</text>`
+    : ''
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}">` +
+    gota +
+    marcaSvg +
     `</svg>`
   )
 }
 
-export function urlGlobo(color: string, iniciales: string): string {
-  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svgGlobo(color, iniciales))}`
+export function urlGlobo(color: string, iniciales: string, marca = false): string {
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svgGlobo(color, iniciales, marca))}`
 }

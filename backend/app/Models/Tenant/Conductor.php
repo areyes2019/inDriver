@@ -113,6 +113,12 @@ class Conductor extends Model
         return $this->hasOne(ConductorEstado::class, 'id_conductor', 'id_conductor');
     }
 
+    /** La conversación general con despacho, sin envío (spec tenant/047 v1.10, D-59). */
+    public function mensajes(): HasMany
+    {
+        return $this->hasMany(ConductorMensaje::class, 'id_conductor', 'id_conductor');
+    }
+
     /**
      * Tiene un pedido propio que no llegó a un estado final (spec tenant/013). Es la única fuente
      * de verdad de "está ocupado": no se duplica como un estado de `disponibilidad` (spec
@@ -163,6 +169,10 @@ class Conductor extends Model
             ])
             ->select('conductores.*')
             ->withSum('ventasViajes as viajes_vendidos', 'cantidad_viajes')
-            ->withCount(['pedidosParaSaldo as viajes_consumidos' => fn ($q) => $q->where('prepago_descontado', true)]);
+            ->withCount([
+                'pedidosParaSaldo as viajes_consumidos' => fn ($q) => $q->where('prepago_descontado', true),
+                // spec tenant/047 v1.10, RN-MD-25: el 📝 del globo.
+                'mensajes as mensajes_sin_leer' => fn ($q) => $q->where('origen', ConductorMensaje::REPARTIDOR)->whereNull('leido_panel_en'),
+            ]);
     }
 }

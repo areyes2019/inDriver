@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import mapService from '@/services/maps/MapService'
 import type { LatLngLike, ResultadoRecorte } from '@/services/maps/types'
 import { SALTO_MS, ZOOM_ENFOQUE, rellenoPorPaneles } from '@/services/maps/enfoqueConPaneles'
@@ -7,6 +7,7 @@ import { iniciales } from '@/lib/iniciales'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 import { usePanelStore, type ConductorActivo } from '@/stores/panel'
 import { sePuedeModificarRuta } from '@/lib/estadosPedido'
+import TarjetaConductorMapa from './TarjetaConductorMapa.vue'
 
 const emit = defineEmits<{ modificarRuta: [idPedido: number] }>()
 
@@ -162,32 +163,59 @@ function dibujarTramoSiCambio(conductor: ConductorActivo, forzar: boolean) {
 }
 
 /**
- * spec tenant/046, §12: el menú de la gotita. Se arma al tocarla, con lo que diga el store en ese
- * momento: los envíos del conductor que todavía se pueden modificar.
+ * spec tenant/047 v1.10 y spec tenant/033 v1.1 (D-10): el clic en el globo abre la tarjeta del
+ * repartidor. Reemplaza al menú de la gotita de la spec tenant/046 (§12), cuyo "Modificar ruta" sigue
+ * dentro de la tarjeta.
  */
-function abrirMenu(idConductor: number) {
-  const conductor = panel.conductores.get(idConductor)
-  if (!conductor) return
+const elementoTarjeta = document.createElement('div')
+const conductorTarjeta = computed(() =>
+  panel.tarjetaAbierta === null ? null : (panel.conductores.get(panel.tarjetaAbierta) ?? null),
+)
 
+/** spec tenant/046, §12: los envíos del conductor que todavía se pueden modificar. */
+const enviosModificables = computed(() => {
+  const id = panel.tarjetaAbierta
   const puedeModificar = tenantAuth.usuario?.modificar_ruta === true && !tenantAuth.esEspectador
-  const envios = [...panel.viajes.values()].filter(
-    (viaje) => viaje.id_conductor === idConductor && sePuedeModificarRuta(viaje.estado),
-  )
+  if (id === null || !puedeModificar) return []
 
-  if (!puedeModificar || envios.length === 0) {
-    mapService.mostrarMenu(CONTAINER_ID, String(idConductor), conductor.nombre, [])
-    return
+  return [...panel.viajes.values()]
+    .filter((viaje) => viaje.id_conductor === id && sePuedeModificarRuta(viaje.estado))
+    .map((viaje) => ({ id_pedido: viaje.id_pedido, numero_pedido: viaje.numero_pedido }))
+})
+
+function colgarTarjeta(idConductor: number) {
+  mapService.mostrarTarjeta(CONTAINER_ID, String(idConductor), elementoTarjeta, () => {
+    // Al abrir otra tarjeta se cierra la anterior: solo esa no debe cerrar la nueva.
+    if (panel.tarjetaAbierta === idConductor) panel.cerrarTarjeta()
+  })
+}
+
+watch(
+  () => panel.tarjetaAbierta,
+  (id) => {
+    if (!mapaListo.value) return
+    if (id === null) mapService.cerrarTarjeta(CONTAINER_ID)
+    else colgarTarjeta(id)
+  },
+  // Después de pintar: Google mide la tarjeta al abrirla, y para entonces ya debe tener contenido.
+  { flush: 'post' },
+)
+
+function modificarRuta(idPedido: number) {
+  panel.cerrarTarjeta()
+  emit('modificarRuta', idPedido)
+}
+
+/** spec tenant/033 v1.1, D-21: si cada globo lleva hoy la marca 📝. */
+const marcaPuesta = new Map<number, boolean>()
+
+function opcionesDeGlobo(conductor: ConductorActivo) {
+  return {
+    title: conductor.nombre,
+    color: conductor.color,
+    iniciales: iniciales(conductor.nombre),
+    marca: (conductor.mensajes_sin_leer ?? 0) > 0,
   }
-
-  mapService.mostrarMenu(
-    CONTAINER_ID,
-    String(idConductor),
-    conductor.nombre,
-    envios.map((viaje) => ({
-      texto: envios.length === 1 ? 'Modificar ruta' : `Modificar ruta #${viaje.numero_pedido}`,
-      alElegir: () => emit('modificarRuta', viaje.id_pedido),
-    })),
-  )
 }
 
 /**
@@ -204,6 +232,9 @@ function sincronizarMapa(lista: ConductorActivo[]) {
   const mismoConjunto =
     ids.size === idsConMarcador.size && [...ids].every((id) => idsConMarcador.has(id))
 
+  // RN-MD-21: si el repartidor de la tarjeta se desconectó, su globo ya no está y la tarjeta se cierra.
+  if (panel.tarjetaAbierta !== null && !ids.has(panel.tarjetaAbierta)) panel.cerrarTarjeta()
+
   if (!mismoConjunto) {
     mapService.clearMarkers(CONTAINER_ID)
     mapService.clearRoutes(CONTAINER_ID)
@@ -216,16 +247,17 @@ function sincronizarMapa(lista: ConductorActivo[]) {
         String(conductor.id_conductor),
         posicionDe(conductor) as LatLngLike,
         {
-          title: conductor.nombre,
-          color: conductor.color,
-          iniciales: iniciales(conductor.nombre),
-          onClick: () => abrirMenu(conductor.id_conductor),
+          ...opcionesDeGlobo(conductor),
+          onClick: () => void panel.abrirTarjeta(conductor.id_conductor),
         },
       )
+      marcaPuesta.set(conductor.id_conductor, opcionesDeGlobo(conductor).marca)
       dibujarTramoSiCambio(conductor, true)
     }
 
     idsConMarcador = ids
+    // Los globos se rehicieron: la tarjeta abierta se vuelve a colgar del nuevo.
+    if (panel.tarjetaAbierta !== null) colgarTarjeta(panel.tarjetaAbierta)
     return
   }
 
@@ -236,10 +268,18 @@ function sincronizarMapa(lista: ConductorActivo[]) {
       posicionDe(conductor) as LatLngLike,
     )
     dibujarTramoSiCambio(conductor, false)
+
+    const opciones = opcionesDeGlobo(conductor)
+    if (marcaPuesta.get(conductor.id_conductor) !== opciones.marca) {
+      mapService.actualizarIcono(CONTAINER_ID, String(conductor.id_conductor), opciones)
+      marcaPuesta.set(conductor.id_conductor, opciones.marca)
+    }
   }
 }
 
 watch(() => panel.conductoresOrdenados, sincronizarMapa)
+
+onBeforeUnmount(() => panel.cerrarTarjeta())
 
 /**
  * Lo que tapan los paneles que flotan sobre el mapa (`data-tapa-mapa`), medido en el momento del
@@ -330,6 +370,14 @@ defineExpose({
     class="h-full w-full"
     data-testid="mapa-conductores"
   />
+  <Teleport v-if="conductorTarjeta" :to="elementoTarjeta">
+    <TarjetaConductorMapa
+      :conductor="conductorTarjeta"
+      :envios="enviosModificables"
+      @cerrar="panel.cerrarTarjeta()"
+      @modificar-ruta="modificarRuta"
+    />
+  </Teleport>
   <p v-else class="p-5 text-sm text-black/50">
     Configura la clave de Google Maps para ver el mapa.
   </p>
