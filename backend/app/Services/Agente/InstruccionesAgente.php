@@ -21,7 +21,7 @@ class InstruccionesAgente
     public const DESPACHADOR = 'despachador';
 
     /** La versión que atiende hoy. */
-    public const ACTIVA = 'v2';
+    public const ACTIVA = 'v3';
 
     /** Las partes de cada versión, por papel. La v1 es el texto de antes de la etapa 06, sin identidad. */
     public const VERSIONES = [
@@ -31,6 +31,11 @@ class InstruccionesAgente
         ],
         'v2' => [
             self::CLIENTE => ['identidad.v1', 'cliente.v2'],
+            self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
+        ],
+        // Comparación del 2026-12-22: ofrecer una persona no es pasarlo, y botones en las preguntas cerradas.
+        'v3' => [
+            self::CLIENTE => ['identidad.v1', 'cliente.v3'],
             self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
         ],
     ];

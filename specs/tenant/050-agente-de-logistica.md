@@ -835,7 +835,8 @@ anota cuál respondió en la traza; solo git.
 | Versión | Papel con el cliente | Papel con el despachador |
 |---|---|---|
 | v1 (antes de la etapa 06, sin identidad) | `cliente.v1` | `despachador.v1` |
-| **v2 (activa)** | `identidad.v1` + `cliente.v2` | `identidad.v1` + `despachador.v2` |
+| v2 | `identidad.v1` + `cliente.v2` | `identidad.v1` + `despachador.v2` |
+| **v3 (activa)** | `identidad.v1` + `cliente.v3` | `identidad.v1` + `despachador.v2` |
 
 Al pasar un aviso a una persona se agrega `despachador-escalar.v1`. `{flotilla}` se cambia por el
 `nombre_comercial` de la flotilla (E6-01). Reglas del versionado:
@@ -883,6 +884,11 @@ las instrucciones, no el resto. Pruebas automáticas en `tests/Feature/AgenteIde
 Hallazgo de código, en las dos versiones: cuando el modelo escribe su pregunta junto con la llamada a
 `ofrecer_botones` y termina sin texto, la respuesta sale vacía (`sin_texto`) y contesta el bot de
 siempre (inv-22 en v2, inv-30 en v1). Por la regla de E6-08 la v2 no sustituye a la v1 sin ajuste.
+
+*Ajuste del 2026-12-22 (aprobado por el dueño):* el ciclo usa la pregunta escrita junto con
+`ofrecer_botones` si el modelo termina sin texto; `cliente.v3` agrega "ofrecer una persona no es
+pasarlo" y botones en las preguntas cerradas. v3 queda activa (`identidad.v1` + `cliente.v3`; el
+despachador sigue con `despachador.v2`) y se compara con la misma corrida de 52 casos.
 
 ## 6. Arquitectura
 

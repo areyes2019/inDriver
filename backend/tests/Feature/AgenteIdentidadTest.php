@@ -60,7 +60,7 @@ it('arma la identidad común con el nombre de la flotilla y el papel; la v1 es e
     $cliente = $instrucciones->armar(InstruccionesAgente::CLIENTE);
     $despachador = $instrucciones->armar(InstruccionesAgente::DESPACHADOR, [InstruccionesAgente::AL_ESCALAR]);
 
-    expect($cliente['partes'])->toBe('identidad.v1+cliente.v2')
+    expect($cliente['partes'])->toBe('identidad.v1+cliente.v3')
         ->and($cliente['texto'])->toContain('Eres Moto Uno,')
         ->and($cliente['texto'])->not->toContain('{flotilla}')
         ->and($cliente['texto'])->toContain('ATIENDES A UN CLIENTE POR WHATSAPP')
@@ -92,7 +92,7 @@ it('el agente atiende con la versión activa y la traza guarda sus partes (E6-07
         ->and($recibidos[0]['sistema'])->toContain('ATIENDES A UN CLIENTE POR WHATSAPP')
         // Lo del cliente nunca va en las instrucciones fijas: llega aparte, en el mensaje.
         ->and($recibidos[0]['sistema'])->not->toContain('quiero mandar algo')
-        ->and(AgenteEjecucion::sole()->pasos['instrucciones'])->toBe('identidad.v1+cliente.v2');
+        ->and(AgenteEjecucion::sole()->pasos['instrucciones'])->toBe('identidad.v1+cliente.v3');
 });
 
 it('una explicación de hasta 1,000 caracteres sí sale; más larga pasa al bot de siempre (E6-05)', function (int $repeticiones, bool $sale) {
@@ -169,4 +169,20 @@ it('si el agente arma el resumen, salen los botones del sistema y no los suyos (
     $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Mando un pastel de Hidalgo 10 a Morelos 20 para Alan, 461 123 4567; él paga el envío y $300 del pastel, yo lo entrego']);
 
     expect($respuesta->botones)->toBe(['confirmar' => 'Confirmar', 'corregir' => 'Corregir', 'cancelar' => 'Cancelar']);
+});
+
+it('si el modelo escribe la pregunta junto con los botones y termina sin texto, sale esa pregunta (§5.9)', function () {
+    encenderAgenteDeIdentidad();
+    clienteDelAgente();
+    test()->mock(ExtractorPedidoIA::class)->shouldNotReceive('extraer');
+    claudeGuionado(
+        claudeResponde('tool_use', [dice('¿Seguimos con el envío de las llaves?'), pideHerramienta('ofrecer_botones', ['opciones' => ['Sí, seguirlo', 'No, gracias']])]),
+        claudeResponde('end_turn', []),
+    );
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Hola']);
+
+    expect($respuesta->texto)->toBe('¿Seguimos con el envío de las llaves?')
+        ->and($respuesta->botones)->toBe(['agente_1' => 'Sí, seguirlo', 'agente_2' => 'No, gracias'])
+        ->and(AgenteEjecucion::sole()->resultado)->toBe(AgenteEjecucion::RESPONDIO);
 });

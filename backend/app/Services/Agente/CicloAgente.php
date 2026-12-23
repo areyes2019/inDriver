@@ -69,6 +69,9 @@ class CicloAgente
         $vueltas = 0;
         $consultasGoogle = 0;
         $fallas = [];
+        // §5.9: la pregunta que el modelo escribe junto con ofrecer_botones; si después termina sin
+        // texto, esa es su respuesta (si no, saldría vacía y contestaría el bot de siempre).
+        $preguntaConBotones = '';
 
         // Por referencia: el cierre tiene que ver la traza, las vueltas y los tokens del momento.
         $terminar = function (string $final, ?string $respuesta = null, ?string $detalle = null, array $cifras = []) use (&$ejecuciones, &$vueltas, &$tokens, $inicio): ResultadoCiclo {
@@ -105,6 +108,12 @@ class CicloAgente
                 }
 
                 $resultados = [];
+                foreach ($respuesta->content as $bloque) {
+                    if ($bloque instanceof ToolUseBlock && $bloque->name === 'ofrecer_botones' && $this->texto($respuesta) !== '') {
+                        $preguntaConBotones = $this->texto($respuesta);
+                    }
+                }
+
                 foreach ($respuesta->content as $bloque) {
                     if (! $bloque instanceof ToolUseBlock) {
                         continue;
@@ -160,7 +169,7 @@ class CicloAgente
             }
 
             return match ($respuesta->stopReason) {
-                'end_turn' => $this->revisar($this->texto($respuesta), $ejecuciones, $terminar),
+                'end_turn' => $this->revisar($this->texto($respuesta) !== '' ? $this->texto($respuesta) : $preguntaConBotones, $ejecuciones, $terminar),
                 'refusal' => $terminar(ResultadoCiclo::NEGATIVA, detalle: $respuesta->stopDetails?->category),
                 'max_tokens' => $terminar(ResultadoCiclo::CORTADA),
                 default => $terminar(ResultadoCiclo::CORTADA, detalle: (string) $respuesta->stopReason),
