@@ -48,6 +48,7 @@ class RegistroHerramientas
         Herramientas\PasarAlBotComida::class,
         Herramientas\RetomarPendiente::class,
         Herramientas\QuitarDireccionGuardada::class,
+        Herramientas\OfrecerBotones::class,
         // §5.8: solo con la política de eventos; nunca en la plática.
         Herramientas\Eventos\VerEnvioOperativo::class,
         Herramientas\Eventos\VerRepartidor::class,
@@ -60,7 +61,7 @@ class RegistroHerramientas
      * interno de la API ("The compiled grammar is too large", 2026-12-22). Son las de esquema más
      * simple; su entrada la sigue revisando `ValidadorEsquema` antes de ejecutarlas.
      */
-    public const SIN_MODO_ESTRICTO = ['retomar_pendiente', 'quitar_direccion_guardada'];
+    public const SIN_MODO_ESTRICTO = ['retomar_pendiente', 'quitar_direccion_guardada', 'ofrecer_botones'];
 
     /** Un resultado más grande que esto se rechaza en lugar de mandarse al modelo. */
     public const MAX_BYTES_RESULTADO = 20000;

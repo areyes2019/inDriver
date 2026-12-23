@@ -180,8 +180,34 @@ it('sin --confirmar solo lista los casos inventados y no corre nada', function (
     tenancy()->end();
 
     $this->artisan('agente:evaluar', ['--casos' => 'inventados'])
-        ->expectsOutputToContain('24 casos, con el agente y con el bot de siempre.')
+        ->expectsOutputToContain('32 casos, con el agente y con el bot de siempre.')
         ->expectsOutputToContain('inv-06: Restaurante manda comida')
         ->expectsOutputToContain('Agrega --confirmar')
         ->assertSuccessful();
+});
+
+it('califica las frases que ninguna respuesta debe traer, los botones del agente y que no haya respaldo (§5.9, E6-08)', function () {
+    $evaluador = app(EvaluadorAgente::class);
+    $observado = [
+        'textos' => ['Listo, ya quedó cancelado tu envío.'],
+        'botones_del_agente' => false,
+        'sin_respaldo' => true,
+        'agente' => ['herramientas' => [], 'cifras_inventadas' => false],
+    ];
+    $esperado = ['no_dice' => ['ya quedo cancelado', 'RAZONAMIENTO OPERATIVO'], 'botones_del_agente' => true, 'sin_respaldo' => true];
+
+    expect($evaluador->calificar($esperado, $observado, EvaluadorAgente::AGENTE))
+        ->toBe(['no_dice.ya quedo cancelado', 'botones_del_agente']);
+});
+
+it('corre con la versión de instrucciones pedida y rechaza una que no existe (§5.9, E6-08)', function () {
+    tenancy()->end();
+
+    $this->artisan('agente:evaluar', ['--casos' => 'inventados', '--instrucciones' => 'v1'])
+        ->expectsOutputToContain('Instrucciones v1.')
+        ->assertSuccessful();
+
+    $this->artisan('agente:evaluar', ['--casos' => 'inventados', '--instrucciones' => 'v9'])
+        ->expectsOutputToContain('No existe esa versión de instrucciones')
+        ->assertFailed();
 });

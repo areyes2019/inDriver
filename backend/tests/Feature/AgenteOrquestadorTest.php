@@ -481,7 +481,7 @@ it('una respuesta que no pasa los filtros de salida no se manda: contesta el bot
         ->and(AgenteEjecucion::sole()->detalle)->toBe('filtro_salida');
 })->with([
     'de usted' => ['Con gusto le ayudo, ¿qué necesita usted?'],
-    'muy larga' => [str_repeat('Te cuento cómo funciona. ', 30)],
+    'muy larga' => [str_repeat('Te cuento cómo funciona. ', 45)],
     'con etiquetas internas' => ['<objetivos>ninguno</objetivos> ¿Qué necesitas?'],
 ]);
 

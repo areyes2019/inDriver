@@ -17,6 +17,7 @@ use App\Models\Tenant\WhatsappEventoComercial;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Services\Agente\AgenteLogisticaService;
+use App\Services\Agente\Herramientas\OfrecerBotones;
 use App\Services\Cliente\ConciliacionClientesService;
 use App\Services\CotizacionPedidoService;
 use App\Services\CreacionPedidoService;
@@ -241,7 +242,8 @@ class ConversacionWhatsappService
         }
 
         $solicitud = $this->solicitudVigente($conversacion);
-        $boton = $pendientes->last(fn (WhatsappMensaje $m) => $m->boton !== null);
+        // spec tenant/050, §5.9, E6-06: un botón del agente cuenta como si el cliente hubiera escrito su título.
+        $boton = $pendientes->last(fn (WhatsappMensaje $m) => $m->boton !== null && ! $this->esBotonDelAgente($m));
 
         // RN-110: si el cliente escribe en lugar de tocar "nuevo" o "sobre el envío", se olvida la pregunta.
         if ($boton === null && $solicitud?->paso === 'nuevo_o_nota') {
@@ -260,7 +262,7 @@ class ConversacionWhatsappService
         $ubicacion = $pendientes->last(fn (WhatsappMensaje $m) => $m->latitud !== null && $m->longitud !== null);
         $texto = $pendientes
             // spec 031 v1.10, RN-143: un audio pasado a texto cuenta como si el cliente lo hubiera escrito.
-            ->filter(fn (WhatsappMensaje $m) => ($m->tipo === 'text' || $m->audio_estado === WhatsappMensaje::AUDIO_TRANSCRITO)
+            ->filter(fn (WhatsappMensaje $m) => ($m->tipo === 'text' || $m->audio_estado === WhatsappMensaje::AUDIO_TRANSCRITO || $this->esBotonDelAgente($m))
                 && $m->texto !== null && trim($m->texto) !== '')
             ->pluck('texto')
             ->implode("\n");
@@ -3212,6 +3214,11 @@ class ConversacionWhatsappService
      * encendido. Las ubicaciones y los enlaces de Maps siguen con el bot en la v1; sin cliente
      * registrado también, porque el registro (y la bienvenida comercial de 049) los lleva el bot.
      */
+    private function esBotonDelAgente(WhatsappMensaje $mensaje): bool
+    {
+        return $mensaje->boton !== null && str_starts_with($mensaje->boton, OfrecerBotones::PREFIJO);
+    }
+
     private function tocaAlAgente(WhatsappConversacion $conversacion, ?Cliente $cliente, ?WhatsappSolicitud $solicitud, string $texto, ?WhatsappMensaje $ubicacion, ?string $enlace): bool
     {
         return ConfiguracionTenant::agenteLogistica()

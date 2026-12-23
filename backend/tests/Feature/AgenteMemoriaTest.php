@@ -214,9 +214,9 @@ it('solo se quitan direcciones guardadas del cliente, no puntos ubicados ni de e
     expect($resultado->errores[0]['codigo'])->toBe('NO_ES_GUARDADA');
 });
 
-it('las dos herramientas de memoria viajan sin modo estricto para no pasar el límite de la gramática; las demás, estrictas', function () {
+it('las dos herramientas de memoria y la de botones viajan sin modo estricto para no pasar el límite de la gramática; las demás, estrictas', function () {
     $definiciones = collect(app(RegistroHerramientas::class)->definiciones(PoliticaAutonomia::conversacion()));
 
-    expect($definiciones->where('strict', false)->pluck('name')->sort()->values()->all())->toBe(['quitar_direccion_guardada', 'retomar_pendiente'])
-        ->and($definiciones->where('strict', true)->count())->toBe($definiciones->count() - 2);
+    expect($definiciones->where('strict', false)->pluck('name')->sort()->values()->all())->toBe(['ofrecer_botones', 'quitar_direccion_guardada', 'retomar_pendiente'])
+        ->and($definiciones->where('strict', true)->count())->toBe($definiciones->count() - 3);
 });

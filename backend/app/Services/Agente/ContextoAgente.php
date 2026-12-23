@@ -45,6 +45,9 @@ class ContextoAgente
     private array $salidas = [];
 
     /** Distingue este mensaje de los anteriores (E4-05: preguntar y borrar no pasan en el mismo). */
+    /** @var array<string, string> */
+    private array $botones = [];
+
     public readonly string $turno;
 
     /** §5.8: el aviso que se investiga, si la tarea es un evento y no un mensaje. */
@@ -177,6 +180,24 @@ class ContextoAgente
     public function salidas(): array
     {
         return $this->salidas;
+    }
+
+    /**
+     * §5.9, E6-06: los botones que el agente pone en su respuesta (id => título). Los últimos mandan.
+     *
+     * @param  array<string, string>  $botones
+     */
+    public function ofrecerBotones(array $botones): void
+    {
+        $this->botones = $botones;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function botones(): array
+    {
+        return $this->botones;
     }
 
     /** Guarda un punto ubicado por el servidor y devuelve el identificador que verá el modelo. */

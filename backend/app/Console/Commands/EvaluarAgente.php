@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Models\Tenant as TenantCentral;
 use App\Services\Agente\Evaluacion\EvaluadorAgente;
+use App\Services\Agente\InstruccionesAgente;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -23,7 +24,7 @@ use Illuminate\Support\Facades\Storage;
  * **cuesta dinero**: sin --confirmar solo lista lo que correría. No manda WhatsApp, no encola nada,
  * no avisa al Panel y no toca la caché real.
  */
-#[Signature('agente:evaluar {--flotilla=moto-panda : Slug de la flotilla} {--casos=todos : inventados, reales o todos} {--solo=* : Ids de los casos a correr} {--sin-clasico : No corre el bot de siempre para comparar} {--confirmar : Corre de verdad (cuesta dinero)}')]
+#[Signature('agente:evaluar {--flotilla=moto-panda : Slug de la flotilla} {--casos=todos : inventados, reales o todos} {--solo=* : Ids de los casos a correr} {--sin-clasico : No corre el bot de siempre para comparar} {--instrucciones= : Versión de las instrucciones del agente (v1, v2); sin ella, la activa} {--confirmar : Corre de verdad (cuesta dinero)}')]
 #[Description('Evalúa el agente de logística con casos inventados y reales anonimizados')]
 class EvaluarAgente extends Command
 {
@@ -31,8 +32,19 @@ class EvaluarAgente extends Command
 
     public const REALES = ExtraerCasosAgente::CARPETA.'/casos-reales.json';
 
-    public function handle(EvaluadorAgente $evaluador): int
+    public function handle(EvaluadorAgente $evaluador, InstruccionesAgente $instrucciones): int
     {
+        // §5.9, E6-08: comparar versiones de las instrucciones con los mismos casos.
+        if ($this->option('instrucciones') !== null) {
+            if (! isset(InstruccionesAgente::VERSIONES[(string) $this->option('instrucciones')])) {
+                $this->error('No existe esa versión de instrucciones. Hay: '.implode(', ', array_keys(InstruccionesAgente::VERSIONES)).'.');
+
+                return self::FAILURE;
+            }
+
+            $instrucciones->usar((string) $this->option('instrucciones'));
+        }
+
         // Antes de iniciar la flotilla: con ella iniciada, storage_path() apunta a su carpeta.
         $casos = $this->casos();
 
@@ -43,6 +55,7 @@ class EvaluarAgente extends Command
         }
 
         $conClasico = ! $this->option('sin-clasico');
+        $this->line('Instrucciones '.$instrucciones->version().'.');
         $this->line(count($casos).' casos'.($conClasico ? ', con el agente y con el bot de siempre' : ', solo con el agente').'.');
 
         if (! $this->option('confirmar')) {
@@ -88,7 +101,7 @@ class EvaluarAgente extends Command
 
         $this->resumir($resultados, $conClasico);
 
-        $ruta = ExtraerCasosAgente::CARPETA.'/reportes/'.now()->format('Y-m-d_His').'.json';
+        $ruta = ExtraerCasosAgente::CARPETA.'/reportes/'.now()->format('Y-m-d_His').'_'.$instrucciones->version().'.json';
         Storage::disk('local')->put($ruta, (string) json_encode($resultados, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
         $this->line("Reporte completo en storage/app/private/{$ruta}");
 

@@ -48,8 +48,8 @@ class AgenteLogisticaService
 
     public const HORAS_DE_HISTORIAL = 24;
 
-    /** §6.3, paso 5. */
-    public const MAX_CARACTERES = 600;
+    /** §6.3, paso 5, y §5.9, E6-05: hasta ~800 al explicar; más de esto pasa al bot de siempre. */
+    public const MAX_CARACTERES = 1000;
 
     /** Las etiquetas del contexto que nunca deben salir al cliente. */
     private const ETIQUETAS = ['ahora', 'historial', 'cliente', 'envios', 'hoja', 'objetivos', 'pendiente_anterior', 'platicas_anteriores', 'puntos_ubicados', 'mensaje'];
@@ -60,6 +60,7 @@ class AgenteLogisticaService
         private readonly HojaEnvioService $hojas,
         private readonly VerCliente $verCliente,
         private readonly VerEnvios $verEnvios,
+        private readonly InstruccionesAgente $instrucciones,
     ) {}
 
     /**
@@ -105,7 +106,9 @@ class AgenteLogisticaService
             $abiertos = $this->objetivos->abiertos($contexto);
             $this->objetivos->restaurarPuntos($contexto, $abiertos);
             $situacion = $this->situacion($conversacion, $contexto, $abiertos, $pendientes);
-            $resultado = $this->ciclo->atender($texto, $contexto, PoliticaAutonomia::conversacion(), [], $situacion);
+            // §5.9: la identidad común con el papel con el cliente, en la versión que atiende hoy.
+            $instrucciones = $this->instrucciones->armar(InstruccionesAgente::CLIENTE);
+            $resultado = $this->ciclo->atender($texto, $contexto, PoliticaAutonomia::conversacion(), [], $situacion, $instrucciones['texto']);
         } catch (Throwable $e) {
             Log::error('Agente: falla inesperada; contesta el bot de siempre.', ['error' => $e->getMessage()]);
             $this->anotar($conversacion, $idMensaje, AgenteEjecucion::RESPALDO, 'excepcion', [], null);
@@ -129,26 +132,28 @@ class AgenteLogisticaService
         $this->objetivos->guardarPuntos($contexto);
 
         if ($final !== null) {
-            $this->anotar($conversacion, $idMensaje, AgenteEjecucion::RESPALDO, $final, $this->pasos($resultado, $contexto), $resultado);
+            $this->anotar($conversacion, $idMensaje, AgenteEjecucion::RESPALDO, $final, $this->pasos($resultado, $contexto, $instrucciones['partes']), $resultado);
 
             return null;
         }
 
-        $this->anotar($conversacion, $idMensaje, AgenteEjecucion::RESPONDIO, null, $this->pasos($resultado, $contexto), $resultado);
+        $this->anotar($conversacion, $idMensaje, AgenteEjecucion::RESPONDIO, null, $this->pasos($resultado, $contexto, $instrucciones['partes']), $resultado);
 
-        return $this->respuesta((string) $respuesta, $contexto->salidas());
+        return $this->respuesta((string) $respuesta, $contexto->salidas(), $contexto->botones());
     }
 
     /**
      * §6.3, paso 6: si el servidor armó un mensaje (el resumen con sus botones), sale ese, y lo del
-     * agente va antes como frase breve.
+     * agente va antes como frase breve. Los botones del agente (E6-06) solo salen sin resumen: los del
+     * sistema mandan.
      *
      * @param  list<array{texto: string, botones: array<string, string>}>  $salidas
+     * @param  array<string, string>  $botones
      */
-    private function respuesta(string $texto, array $salidas): RespuestaBot
+    private function respuesta(string $texto, array $salidas, array $botones = []): RespuestaBot
     {
         if ($salidas === []) {
-            return new RespuestaBot($texto);
+            return new RespuestaBot($texto, $botones);
         }
 
         $ultima = array_pop($salidas);
@@ -157,7 +162,7 @@ class AgenteLogisticaService
     }
 
     /**
-     * §6.3, paso 5: sin "usted", sin etiquetas internas y hasta 600 caracteres. Las cifras ya las
+     * §6.3, paso 5: sin "usted", sin etiquetas internas y hasta 1,000 caracteres (E6-05). Las cifras ya las
      * revisó el ciclo (T-06). `null` si no pasa.
      */
     private function filtrar(string $respuesta): ?string
@@ -270,7 +275,7 @@ class AgenteLogisticaService
      *
      * @return array<string, mixed>
      */
-    private function pasos(ResultadoCiclo $resultado, ContextoAgente $contexto): array
+    private function pasos(ResultadoCiclo $resultado, ContextoAgente $contexto, string $instrucciones): array
     {
         return [
             'herramientas' => array_map(fn (EjecucionHerramienta $e) => array_filter([
@@ -285,6 +290,8 @@ class AgenteLogisticaService
             'vueltas' => $resultado->vueltas,
             'salidas' => count($contexto->salidas()),
             'cifras_sin_respaldo' => $resultado->cifrasInventadas ?: null,
+            'botones' => $contexto->botones() === [] ? null : array_values($contexto->botones()),
+            'instrucciones' => $instrucciones,
         ];
     }
 

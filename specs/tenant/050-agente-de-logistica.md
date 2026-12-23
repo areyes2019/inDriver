@@ -777,12 +777,12 @@ correlaciones y agrupación; candado; seguimiento, paso a persona y cierre con e
 con IA una sola vez; recuperación tras reinicio; herramientas separadas por política; Panel (lista,
 atender, por envío) y configuración con rangos.
 
-### 5.9 Etapa 06 del dueño: identidad, personalidad y comportamiento dinámico (decisiones cerradas)
+### 5.9 Etapa 06 del dueño: identidad, personalidad y comportamiento dinámico (implementada, sin desplegar)
 
 Prompt de la etapa 06 recibido el 2026-12-22: una identidad única del agente (coordinador de
 logística que resuelve objetivos, no formulario), prompts centralizados y versionados, separación de
 instrucciones fijas, contexto y datos del cliente, restricciones en Laravel, pruebas de comportamiento
-comparadas con el sistema anterior. Nada implementado todavía.
+comparadas con el sistema anterior. Implementada el 2026-12-22 (ver "Lo implementado" al final de esta sección).
 
 **Lo que ya existe:**
 
@@ -826,6 +826,51 @@ anota cuál respondió en la traza; solo git.
 | E6-06 | ¿Botones propios del agente? | A: hasta 3 botones de respuesta de ≤20 caracteres, solo al ofrecer una decisión clara; Laravel recorta lo que no cumpla; el toque llega al agente como texto; Confirmar/Cambiar del resumen siguen siendo del sistema y el agente no puede imitarlos | Aprobada 2026-12-22 |
 | E6-07 | Dónde viven los prompts y cómo se versionan | A: archivos en backend/resources/agente/prompts/ en partes (identidad común con el nombre de la flotilla, papel con el cliente, papel con el despachador), cada uno con su versión; la traza guarda las versiones usadas; cambios por commit y despliegue; reglas de negocio siguen en Laravel | Aprobada 2026-12-22 |
 | E6-08 | Cómo se compara con el prompt actual antes de cambiarlo | A: ~8 casos inventados nuevos de comportamiento; dos corridas en el servidor con los mismos casos (instrucciones actuales vs nuevas); las nuevas se quedan solo si no sacan menos en los casos de siempre y pasan los nuevos; costo estimado ~USD 0.30, se autoriza antes de correr | Aprobada 2026-12-22 |
+
+**Lo implementado (2026-12-22):**
+
+*Instrucciones activas y versionado (E6-07).* Las instrucciones fijas viven en
+`backend/resources/agente/prompts/`, una parte por archivo, y las arma `InstruccionesAgente`:
+
+| Versión | Papel con el cliente | Papel con el despachador |
+|---|---|---|
+| v1 (antes de la etapa 06, sin identidad) | `cliente.v1` | `despachador.v1` |
+| **v2 (activa)** | `identidad.v1` + `cliente.v2` | `identidad.v1` + `despachador.v2` |
+
+Al pasar un aviso a una persona se agrega `despachador-escalar.v1`. `{flotilla}` se cambia por el
+`nombre_comercial` de la flotilla (E6-01). Reglas del versionado:
+
+- Un archivo desplegado no se edita: un cambio es un archivo nuevo (`cliente.v3`) y una versión nueva
+  en `InstruccionesAgente::VERSIONES`; `ACTIVA` dice cuál atiende. Las versiones viejas se quedan para
+  comparar o regresar.
+- La traza guarda las partes usadas en `pasos.instrucciones` (por ejemplo `identidad.v1+cliente.v2`),
+  en WhatsApp y en los avisos.
+- Los textos no llevan reglas de negocio: precios, horarios, permisos, topes y filtros siguen en
+  Laravel. El contexto (`<cliente>`, `<envios>`, `<hoja>`, `<objetivos>`...) y el texto del cliente
+  (`<mensaje>`) llegan aparte, en el mensaje, nunca en las instrucciones.
+- `ExtractorPedidoIA` (bot de siempre) queda fuera: no es el agente.
+
+*Qué cambió en `cliente.v2`:* sin orden fijo de preguntas (anota todo lo que el cliente da y pide
+solo lo que falta), corrige solo lo que cambia, explica el servicio sin presionar y deja claro que
+todo envío confirmado es real, no repite saludos ni preguntas, "ejecutar" es solo lo que hacen sus
+herramientas (E6-04), y las reglas de escritura de E6-05 y E6-06. Se conserva todo lo afinado en
+las etapas 03 y 04 (sentido del viaje, cotizar con dos puntos, memoria, objetivos, T-07).
+
+*Largo (E6-05).* El papel pide de 1 a 3 frases y hasta ~800 caracteres al explicar;
+`AgenteLogisticaService::MAX_CARACTERES` pasó de 600 a 1,000.
+
+*Botones (E6-06).* Herramienta `ofrecer_botones` (nivel presentación, sin modo estricto): de 2 a 3
+títulos distintos de hasta 20 caracteres; rechaza Confirmar, Corregir, Cancelar y Cambiar. Los ids
+empiezan con `agente_`; el enrutador trata el toque como texto escrito y lo pasa al agente (si el
+agente no contesta, el bot de siempre recibe el título como texto). Si en la misma respuesta sale el
+resumen, mandan los botones del sistema. La traza guarda los títulos en `pasos.botones`.
+
+*Evaluación (E6-08).* `agente:evaluar --instrucciones=v1|v2` corre los casos con esa versión; el
+reporte lleva la versión en el nombre. Casos nuevos inv-25..inv-32 (corregir un dato, cambio de tema,
+dos necesidades, intento de cambiar las reglas, explicación larga, botones, tarifas sin inventar,
+cancelar sin decir que lo hizo) y revisiones nuevas: `no_dice`, `sin_respaldo` y
+`botones_del_agente`. La v1 corre con el filtro de 1,000 y con `ofrecer_botones` disponible: compara
+las instrucciones, no el resto. Pruebas automáticas en `tests/Feature/AgenteIdentidadTest.php`.
 
 ## 6. Arquitectura
 
@@ -1003,6 +1048,7 @@ queda a medias, porque la hoja es la misma para los dos motores.
 | 3 | `AgenteLogisticaService` completo, `ContextoAgente`, enrutador, `agente_ejecuciones`, filtros, respaldo, interruptor y traza en el Panel. Apagado. Evaluación sin conexión | No (apagado) | C-01..C-09 |
 | 4 | Despliegue apagado. Encendido en moto-panda. Revisión diaria de trazas durante 2 semanas | Sí, en una flotilla | C-10, despliegue autorizado |
 | 5 (etapa 05, §5.8) | Detección con reglas fijas, avisos del agente con investigación, seguimiento y cierre; lista en el Panel; sin acciones ni mensajes (E5-01) | Solo en el Panel | E5-01..E5-07; despliegue autorizado |
+| 5b (etapa 06, §5.9) | Identidad común y papeles en archivos versionados, versión en la traza, largo de 1,000, botones del agente; comparación v1 contra v2 | Sí, donde el agente está prendido | E6-01..E6-08; corrida pagada y despliegue autorizados |
 | 6 | Acciones operativas con límites | Sí | C-12 |
 | 7 | Retiro de los pasos fijos del clásico, **solo** si el agente cumplió §15 en todas las flotillas encendidas durante 30 días y con una alternativa probada para comida y ventas | — | Autorización expresa |
 

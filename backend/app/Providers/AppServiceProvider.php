@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use Anthropic\Client as AnthropicClient;
 use App\Models\Tenant\Usuario;
+use App\Services\Agente\InstruccionesAgente;
 use App\Services\Agente\RegistroHerramientas;
 use App\Services\Agente\ValidadorEsquema;
 use App\Services\Cliente\CanalCodigo;
@@ -30,6 +31,10 @@ class AppServiceProvider extends ServiceProvider
             apiKey: (string) config('services.anthropic.api_key'),
             requestOptions: ['timeout' => 15.0, 'maxRetries' => 1],
         ));
+
+        // spec tenant/050, §5.9: la versión de las instrucciones es una por proceso; la evaluación la
+        // cambia una vez para toda la corrida (E6-08).
+        $this->app->singleton(InstruccionesAgente::class);
 
         // spec tenant/050, §5.3: el registro del agente con sus herramientas. Sin singleton: cada
         // tarea se arma dentro de la flotilla que la pide.

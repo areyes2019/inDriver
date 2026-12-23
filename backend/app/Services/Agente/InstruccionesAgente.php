@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Agente;
+
+use InvalidArgumentException;
+
+/**
+ * Las instrucciones fijas del agente, en archivos versionados (spec tenant/050, §5.9, E6-07).
+ *
+ * Cada papel se arma con partes de `resources/agente/prompts/`: la identidad común y el papel (con el
+ * cliente o con el despachador). Una parte nunca se edita después de desplegada: un cambio es un
+ * archivo nuevo con la versión siguiente y una entrada nueva aquí. Las reglas de negocio no viven en
+ * estos textos sino en Laravel, y el contexto y los mensajes del cliente llegan aparte.
+ */
+class InstruccionesAgente
+{
+    public const CLIENTE = 'cliente';
+
+    public const DESPACHADOR = 'despachador';
+
+    /** La versión que atiende hoy. */
+    public const ACTIVA = 'v2';
+
+    /** Las partes de cada versión, por papel. La v1 es el texto de antes de la etapa 06, sin identidad. */
+    public const VERSIONES = [
+        'v1' => [
+            self::CLIENTE => ['cliente.v1'],
+            self::DESPACHADOR => ['despachador.v1'],
+        ],
+        'v2' => [
+            self::CLIENTE => ['identidad.v1', 'cliente.v2'],
+            self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
+        ],
+    ];
+
+    /** Lo que se agrega cuando un aviso pasa a una persona (§5.8). */
+    public const AL_ESCALAR = 'despachador-escalar.v1';
+
+    private string $version = self::ACTIVA;
+
+    /** @var array<string, string> */
+    private array $leidas = [];
+
+    /** Otra versión para esta corrida: solo la evaluación la cambia (E6-08). */
+    public function usar(string $version): void
+    {
+        if (! isset(self::VERSIONES[$version])) {
+            throw new InvalidArgumentException("No existe la versión de instrucciones {$version}.");
+        }
+
+        $this->version = $version;
+    }
+
+    public function version(): string
+    {
+        return $this->version;
+    }
+
+    /**
+     * El texto del papel con el nombre de la flotilla (E6-01) y la etiqueta de sus partes para la traza.
+     *
+     * @param  list<string>  $extras  Partes que se agregan al final, como `AL_ESCALAR`.
+     * @return array{texto: string, partes: string}
+     */
+    public function armar(string $papel, array $extras = []): array
+    {
+        $partes = [...(self::VERSIONES[$this->version][$papel] ?? throw new InvalidArgumentException("No existe el papel {$papel}.")), ...$extras];
+        $texto = implode("\n\n", array_map(fn (string $parte) => $this->leer($parte), $partes));
+
+        return [
+            'texto' => str_replace('{flotilla}', $this->nombreDeLaFlotilla(), $texto),
+            'partes' => implode('+', $partes),
+        ];
+    }
+
+    private function leer(string $parte): string
+    {
+        return $this->leidas[$parte] ??= trim((string) file_get_contents(resource_path("agente/prompts/{$parte}.md")));
+    }
+
+    private function nombreDeLaFlotilla(): string
+    {
+        $nombre = trim((string) tenant()?->nombre_comercial);
+
+        return $nombre !== '' ? $nombre : 'el asistente de la flotilla';
+    }
+}

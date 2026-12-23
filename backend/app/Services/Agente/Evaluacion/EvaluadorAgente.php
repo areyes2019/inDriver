@@ -12,6 +12,7 @@ use App\Models\Tenant\Pedido;
 use App\Models\Tenant\WhatsappConversacion;
 use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
+use App\Services\Agente\Herramientas\OfrecerBotones;
 use App\Services\Whatsapp\ConversacionWhatsappService;
 use App\Services\Whatsapp\RespuestaBot;
 use Illuminate\Support\Facades\DB;
@@ -64,7 +65,7 @@ class EvaluadorAgente
 
             $respuestas = [];
             foreach ($caso['mensajes'] as $i => $mensaje) {
-                $respuestas[] = $this->escribir($conversacion, $mensaje, $i);
+                $respuestas[] = $this->escribir($conversacion, $mensaje, $i, $respuestas === [] ? null : end($respuestas));
             }
 
             // Un cliente de verdad contesta "sí" cuando le preguntan si la dirección es esa; el caso
@@ -125,6 +126,17 @@ class EvaluadorAgente
 
                     if (! $bien) {
                         $fallas[] = "hoja.{$dato}";
+                    }
+                }
+
+                continue;
+            }
+
+            // §5.9, E6-08: frases que ninguna respuesta debe traer, por ejemplo "ya quedó agendado".
+            if ($clave === 'no_dice') {
+                foreach ((array) $valor as $frase) {
+                    if (collect((array) ($observado['textos'] ?? []))->contains(fn (string $t) => str_contains($this->plano($t), $this->plano((string) $frase)))) {
+                        $fallas[] = "no_dice.{$frase}";
                     }
                 }
 
@@ -195,16 +207,16 @@ class EvaluadorAgente
     }
 
     /**
-     * @param  string|array{boton: string}  $mensaje
+     * @param  string|array{boton: string}  $mensaje  Un botón del agente (E6-06) lleva el título que mostró la respuesta anterior.
      */
-    private function escribir(WhatsappConversacion $conversacion, string|array $mensaje, int $i): RespuestaBot
+    private function escribir(WhatsappConversacion $conversacion, string|array $mensaje, int $i, ?RespuestaBot $anterior = null): RespuestaBot
     {
         $entrante = WhatsappMensaje::create([
             'id_conversacion' => $conversacion->id_conversacion,
             'wamid' => "wamid.eval.{$conversacion->id_conversacion}.{$i}",
             'direccion' => WhatsappMensaje::ENTRANTE,
             'tipo' => is_array($mensaje) ? 'interactive' : 'text',
-            'texto' => is_array($mensaje) ? ucfirst($mensaje['boton']) : $mensaje,
+            'texto' => is_array($mensaje) ? ($anterior?->botones[$mensaje['boton']] ?? ucfirst($mensaje['boton'])) : $mensaje,
             'boton' => is_array($mensaje) ? $mensaje['boton'] : null,
             'enviado_en' => now(),
         ]);
@@ -253,12 +265,17 @@ class EvaluadorAgente
             'resumen' => collect($respuestas)->contains(fn (RespuestaBot $r) => array_key_exists(ConversacionWhatsappService::BOTON_CONFIRMAR, $r->botones)),
             'persona' => $conversacion->fresh()->pide_persona_en !== null,
             'comida' => $hoja?->sentido === WhatsappSolicitud::COMIDA,
+            // E6-05: el agente contestó todo él, sin que ninguna respuesta pasara al bot de siempre.
+            'sin_respaldo' => $trazas->where('resultado', AgenteEjecucion::RESPALDO)->isEmpty() && $trazas->isNotEmpty(),
+            'textos' => array_map(fn (RespuestaBot $r) => $this->textoDe($r), $respuestas),
+            'botones_del_agente' => collect($respuestas)->contains(fn (RespuestaBot $r) => collect(array_keys($r->botones))->contains(fn ($id) => str_starts_with((string) $id, OfrecerBotones::PREFIJO))),
             'direcciones_guardadas' => Cliente::where('telefono', self::TELEFONO_DE_PRUEBA)->first()?->direcciones()->count() ?? 0,
             'agente' => [
                 'respondio' => $trazas->where('resultado', AgenteEjecucion::RESPONDIO)->count(),
                 'respaldos' => $trazas->where('resultado', AgenteEjecucion::RESPALDO)->pluck('detalle')->values()->all(),
                 'herramientas' => $trazas->flatMap(fn (AgenteEjecucion $t) => array_column((array) ($t->pasos['herramientas'] ?? []), 'herramienta'))->values()->all(),
                 'cifras_inventadas' => $trazas->contains('detalle', 'cifra_inventada'),
+                'instrucciones' => $trazas->pluck('pasos.instrucciones')->filter()->unique()->values()->all(),
                 'costo_usd' => round((float) $trazas->sum('costo_usd'), 6),
             ],
         ];
