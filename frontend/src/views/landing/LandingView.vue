@@ -754,12 +754,12 @@ const preguntas = [
             </p>
           </div>
           <img
-            src="/landing/mandados-960.webp"
-            srcset="/landing/mandados-960.webp 960w, /landing/mandados-1600.webp 1600w"
+            src="/landing/repartidor-vlyyt-960.webp"
+            srcset="/landing/repartidor-vlyyt-960.webp 960w, /landing/repartidor-vlyyt-1600.webp 1600w"
             sizes="(min-width: 1024px) 26rem, 100vw"
             width="1600"
             height="900"
-            alt="Repartidor de Moto Panda, una flotilla que usa Vlyyt: tus mandados más rápidos y seguros"
+            alt="Repartidor en moto con la caja de Vlyyt, de noche en la ciudad: tus envíos bajo control"
             loading="lazy"
             decoding="async"
             class="mt-10 h-auto w-full rounded-3xl shadow-xl shadow-panda-900/15"
