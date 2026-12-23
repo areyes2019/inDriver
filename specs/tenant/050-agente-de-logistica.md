@@ -777,6 +777,56 @@ correlaciones y agrupación; candado; seguimiento, paso a persona y cierre con e
 con IA una sola vez; recuperación tras reinicio; herramientas separadas por política; Panel (lista,
 atender, por envío) y configuración con rangos.
 
+### 5.9 Etapa 06 del dueño: identidad, personalidad y comportamiento dinámico (en decisiones)
+
+Prompt de la etapa 06 recibido el 2026-12-22: una identidad única del agente (coordinador de
+logística que resuelve objetivos, no formulario), prompts centralizados y versionados, separación de
+instrucciones fijas, contexto y datos del cliente, restricciones en Laravel, pruebas de comportamiento
+comparadas con el sistema anterior. Nada implementado todavía.
+
+**Lo que ya existe:**
+
+| Prompt | Dónde | Para qué |
+|---|---|---|
+| `CicloAgente::SISTEMA` (~100 líneas) | Constante PHP | Agente de WhatsApp. Ya tiene objetivos (etapa 03) y memoria (etapa 04), pero la parte "Para pedir un envío" sigue siendo de formulario ("pregunta solo lo que diga faltan, una cosa a la vez") |
+| `InvestigadorDeAvisos::SISTEMA` y `AL_ESCALAR` | Constantes PHP | Avisos al despachador (etapa 05) |
+| `ExtractorPedidoIA::SISTEMA`, `SISTEMA_COMIDA`, `SISTEMA_VENTAS` | Constantes PHP | Bot de siempre (extracción, comida y ventas); fuera de esta etapa |
+
+Ya cumplido: instrucciones fijas en el `system` con caché; contexto del servidor en etiquetas
+(`<ahora>`, `<cliente>`, `<envios>`, `<hoja>`, `<objetivos>`...); texto del cliente aparte en
+`<mensaje>`, tratado como dato; restricciones en Laravel (política por herramienta, T-07, filtro de
+cifras, sin "usted", 600 caracteres, sin etiquetas internas, topes). No hay versión de prompt ni se
+anota cuál respondió en la traza; solo git.
+
+**Choques con lo aprobado o con el sistema:**
+
+- **Nombre:** son 4 flotillas con su marca (Moto Panda, Moto Celaya, Envíos Celaya, Teem Rabbits). "Eres
+  Moto Panda" diría la marca equivocada en las otras tres.
+- **Clientes nuevos y asesoría comercial:** hoy el agente solo atiende clientes registrados y no en
+  el registro comercial (enrutador `tocaAlAgente`); a los nuevos los atiende el agente de ventas del
+  bot (spec 049, con envío de prueba y cotización). C-01.
+- **Restaurantes:** la comida pasa al bot de siempre (031 RN-177, spec 048).
+- **"Ejecuta acciones", iniciativa y supervisión:** el agente no crea, cancela ni cambia envíos
+  (T-07), las acciones operativas están pospuestas (C-12), los eventos solo avisan (E5-01) y al
+  cliente no se le escribe por iniciativa nuestra (E3-02).
+- **Mensajes más detallados:** el filtro corta a 600 caracteres y el prompt pide 500.
+- **Botones para decidir:** hoy solo los del resumen, armados por el servidor; el agente no puede
+  ofrecer botones propios.
+- **Comparar con el sistema anterior:** cada corrida de evaluación cuesta (C-09: avisar antes).
+
+**Decisiones del dueño, una por una:**
+
+| ID | Pregunta | Propuesta | Estado |
+|---|---|---|---|
+| E6-01 | ¿Con qué nombre se presenta el agente? | El nombre de cada flotilla (`nombre_comercial`): "Moto Panda" solo en moto-panda | Pendiente |
+| E6-02 | ¿Atiende clientes nuevos (asesor comercial)? | Pendiente | Pendiente |
+| E6-03 | ¿Atiende restaurantes o la comida sigue pasando al bot? | Pendiente | Pendiente |
+| E6-04 | ¿Cómo queda "ejecuta acciones" e "iniciativa" con T-07, C-12 y E5-01? | Pendiente | Pendiente |
+| E6-05 | Largo de los mensajes | Pendiente | Pendiente |
+| E6-06 | ¿Botones propios del agente? | Pendiente | Pendiente |
+| E6-07 | Dónde viven los prompts y cómo se versionan | Pendiente | Pendiente |
+| E6-08 | Cómo se compara con el prompt actual antes de cambiarlo | Pendiente | Pendiente |
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje
