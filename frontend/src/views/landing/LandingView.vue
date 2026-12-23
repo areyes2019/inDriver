@@ -258,20 +258,18 @@ const preguntas = [
       :class="conScroll ? 'bg-white/85 shadow-sm backdrop-blur-lg' : 'bg-transparent'"
     >
       <nav class="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-8">
-        <a href="#inicio" class="flex items-center gap-2.5">
+        <a href="#inicio" class="flex items-center">
           <img
-            src="/landing/logo-motopanda-96.webp"
-            srcset="/landing/logo-motopanda-96.webp 1x, /landing/logo-motopanda-256.webp 2x"
-            width="48"
-            height="48"
-            alt=""
-            class="size-12 rounded-full shadow-md ring-2 ring-white/70"
+            :src="
+              conScroll
+                ? '/landing/logo-vlyyt-morado-landing.svg'
+                : '/landing/logo-vlyyt-blanco-landing.svg'
+            "
+            width="104"
+            height="40"
+            alt="Vlyyt"
+            class="h-10 w-auto"
           />
-          <span
-            class="font-heading text-xl font-extrabold tracking-tight"
-            :class="conScroll ? 'text-tinta' : 'text-white'"
-            >Motopanda</span
-          >
         </a>
         <div class="ml-auto hidden items-center gap-7 md:flex">
           <a
@@ -781,9 +779,15 @@ const preguntas = [
       <div
         class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-4 sm:px-6 md:flex-row lg:px-8"
       >
-        <div class="flex items-center gap-2">
-          <img src="/pide/iconos/icono-192.png" alt="" class="size-8 rounded-lg" />
-          <span class="font-heading text-lg font-extrabold text-white">Motopanda</span>
+        <div class="flex items-center">
+          <img
+            src="/landing/logo-vlyyt-blanco-landing.svg"
+            width="94"
+            height="36"
+            alt="Vlyyt"
+            loading="lazy"
+            class="h-9 w-auto"
+          />
         </div>
         <div class="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
           <a href="#beneficios" class="hover:text-white">Beneficios</a>
