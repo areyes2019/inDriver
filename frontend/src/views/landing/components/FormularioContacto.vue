@@ -165,7 +165,7 @@ const campo =
         :disabled="enviando"
         class="inline-flex items-center justify-center gap-2 rounded-xl bg-panda-700 px-7 py-3.5 font-semibold text-white shadow-lg shadow-panda-700/30 transition hover:-translate-y-0.5 hover:bg-panda-800 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {{ enviando ? 'Enviando…' : 'Quiero probar Motopanda' }}
+        {{ enviando ? 'Enviando…' : 'Quiero probar Vlyyt' }}
         <Icon v-if="!enviando" icon="tabler:send" class="size-4" />
       </button>
       <p class="text-xs text-tinta/50">

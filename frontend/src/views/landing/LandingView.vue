@@ -34,7 +34,7 @@ const imagenes: Record<string, ImagenLanding> = {
     sizes: '(min-width: 1024px) 40vw, 100vw',
     ancho: 1100,
     alto: 1100,
-    alt: 'Panel de Motopanda: mapa con cinco repartidores en línea y el estado de cada entrega',
+    alt: 'Panel de Vlyyt: mapa con cinco repartidores en línea y el estado de cada entrega',
   },
   'app-clientes': {
     src: '/landing/app-clientes-460.webp',
@@ -71,7 +71,7 @@ function alHacerScroll() {
 }
 
 onMounted(() => {
-  document.title = 'Motopanda · Software para flotillas de mensajería en moto'
+  document.title = 'Vlyyt · Software para flotillas de mensajería en moto'
   alHacerScroll()
   window.addEventListener('scroll', alHacerScroll, { passive: true })
 })
@@ -446,7 +446,7 @@ const preguntas = [
           </div>
         </div>
         <p v-aparecer class="mt-10 text-center font-heading text-xl font-bold text-panda-700">
-          Motopanda pone todo en un solo lugar. ↓
+          Vlyyt pone todo en un solo lugar. ↓
         </p>
       </div>
     </section>
@@ -759,7 +759,7 @@ const preguntas = [
             sizes="(min-width: 1024px) 26rem, 100vw"
             width="1600"
             height="900"
-            alt="Repartidor de Moto Panda en la ciudad: tus mandados más rápidos y seguros"
+            alt="Repartidor de Moto Panda, una flotilla que usa Vlyyt: tus mandados más rápidos y seguros"
             loading="lazy"
             decoding="async"
             class="mt-10 h-auto w-full rounded-3xl shadow-xl shadow-panda-900/15"
@@ -795,7 +795,7 @@ const preguntas = [
           <a href="#contacto" class="hover:text-white">Contacto</a>
           <a href="/privacidad/" class="hover:text-white">Aviso de privacidad</a>
         </div>
-        <p class="text-sm">© {{ new Date().getFullYear() }} Motopanda</p>
+        <p class="text-sm">© {{ new Date().getFullYear() }} Vlyyt</p>
       </div>
     </footer>
   </div>

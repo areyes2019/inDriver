@@ -43,7 +43,7 @@ const animar =
   <div
     class="overflow-hidden rounded-2xl border border-white/20 bg-white shadow-2xl shadow-panda-950/30"
     role="img"
-    aria-label="Maqueta del Panel de Motopanda: mapa con repartidores en tiempo real y lista de viajes en turno"
+    aria-label="Maqueta del Panel de Vlyyt: mapa con repartidores en tiempo real y lista de viajes en turno"
   >
     <!-- Barra de la ventana -->
     <div class="flex items-center gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2.5">
