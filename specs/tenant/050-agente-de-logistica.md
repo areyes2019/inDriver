@@ -890,6 +890,11 @@ siempre (inv-22 en v2, inv-30 en v1). Por la regla de E6-08 la v2 no sustituye a
 pasarlo" y botones en las preguntas cerradas. v3 queda activa (`identidad.v1` + `cliente.v3`; el
 despachador sigue con `despachador.v2`) y se compara con la misma corrida de 52 casos.
 
+*Corrida de v3 (desplegado 5c9d409):* **51/52**, USD 0.18. Casos de siempre 43/44 (v1 y v2: 42/44),
+casos nuevos 8/8. Única falla: real-08 (plática real larga y ambigua: "recoger pintura y traer a la
+colonia del Bosque", con "Ximena" suelta), donde v3 entendió que el cliente recibe y que Ximena entrega
+en la recogida; v1 y v2 la pasaban. Cumple la regla de E6-08: v3 queda como la versión activa.
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje
