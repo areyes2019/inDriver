@@ -45,6 +45,11 @@
              cada quien haya subido en su .env para no esperar el viaje en tiempo real. -->
         <env name="SIMULACION_VELOCIDAD_KMH" value="120"/>
         <env name="SIMULACION_PASO_SEGUNDOS" value="2"/>
+        <!-- spec 051, D-04: casi ninguna prueba arma saldo antes de crear envíos; las del bloqueo lo
+             prenden con config(['prueba.bloquear_sin_saldo' => true]). -->
+        <env name="BLOQUEAR_SIN_SALDO" value="false"/>
+        <!-- spec 051, T-01: sin clave el freno contra robots no se verifica. -->
+        <env name="TURNSTILE_SECRET" value=""/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

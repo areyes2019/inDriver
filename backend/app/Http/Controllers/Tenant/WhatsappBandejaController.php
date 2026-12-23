@@ -303,6 +303,7 @@ class WhatsappBandejaController extends Controller
         }
 
         $conversacion->pide_persona_en = null;
+        $conversacion->motivo_persona = null;
         // spec 031 v1.9, RN-111: quien atiende la conversación también atiende la llamada pedida.
         $conversacion->pide_llamada_en = null;
         $conversacion->pausarBot();
@@ -355,7 +356,7 @@ class WhatsappBandejaController extends Controller
      */
     public function devolverAlBot(WhatsappConversacion $conversacion): JsonResponse
     {
-        $conversacion->update(['bot_pausado_hasta' => null, 'pide_persona_en' => null, 'pide_llamada_en' => null]);
+        $conversacion->update(['bot_pausado_hasta' => null, 'pide_persona_en' => null, 'motivo_persona' => null, 'pide_llamada_en' => null]);
 
         $ultimaRespuesta = (int) $conversacion->mensajes()
             ->where('direccion', WhatsappMensaje::SALIENTE)

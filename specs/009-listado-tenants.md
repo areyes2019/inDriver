@@ -193,3 +193,12 @@ golpe en el navegador).
     ni centrado propio; solo conserva un ancho mínimo para pantallas angostas, resuelto con scroll
     horizontal en su propio contenedor (no un ancho fijo de layout). Las columnas se distribuyen
     automáticamente según su contenido sobre ese ancho completo, sin anchos fijos por columna.
+
+## Versión 2026-12-22: flotillas de prueba en la lista (spec 051)
+
+Sin implementar. El detalle vive en `051-prueba-gratis.md` §8.6.
+
+- Filtro "Solo pruebas".
+- Columnas nuevas: "Tipo" (Prueba/Cliente), "Créditos restantes", "Llegó por", "Repartidores hoy",
+  "Número exclusivo" y "Quién despacha" (respuestas informativas del paso 2, spec 051 §6).
+- Cada prueba nueva manda un correo a cada ADMIN_CENTRAL (spec 051, RN-24).

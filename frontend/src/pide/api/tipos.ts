@@ -179,7 +179,10 @@ export type ResultadoCotizar =
 export type ResultadoCrear =
   | { ok: true; pedido: Pedido }
   | { ok: false; motivo: 'PRECIO_CAMBIO'; cotizacion: Cotizacion }
-  | { ok: false; motivo: 'NO_DISPONIBLE' | 'LIMITE' | 'SIN_SERVICIO' | 'FUERA_DE_HORARIO' }
+  | {
+      ok: false
+      motivo: 'NO_DISPONIBLE' | 'LIMITE' | 'SIN_SERVICIO' | 'FUERA_DE_HORARIO' | 'SIN_SALDO'
+    }
 
 /** Lo que llega por el canal del cliente (RN-41, RN-42). */
 export interface ActualizacionPedido {

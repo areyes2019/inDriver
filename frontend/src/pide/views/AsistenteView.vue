@@ -123,6 +123,9 @@ async function confirmar(): Promise<void> {
         `Ahora no estamos atendiendo (${marca.marca?.horario}). Programa tu pedido.`,
         'error',
       )
+    } else if (r.motivo === 'SIN_SALDO') {
+      // spec 051, RN-20: al cliente no se le habla de saldo.
+      ui.avisar('Por ahora no podemos tomar tu pedido. Intenta más tarde.', 'error')
     } else if (r.motivo === 'SIN_SERVICIO') {
       const tel = marca.marca?.telefonoContacto
       ui.avisar(

@@ -14,6 +14,7 @@ use App\Notifications\CredencialesConductor;
 use App\Notifications\CredencialesUsuarioTenant;
 use App\Support\MarcaFlotilla;
 use App\Support\PasswordGenerada;
+use App\Support\TopeRepartidoresPrueba;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -55,6 +56,11 @@ class UsuarioController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('usuarios', 'email')],
             'rol' => ['required', Rule::in(['AdminCliente', 'Despachador', 'Conductor'])],
         ]);
+
+        // spec 051, RN-15: una flotilla de prueba no pasa de 10 repartidores.
+        if ($data['rol'] === 'Conductor') {
+            TopeRepartidoresPrueba::exigir('rol');
+        }
 
         $password = PasswordGenerada::generar();
 
@@ -130,6 +136,13 @@ class UsuarioController extends Controller
             throw ValidationException::withMessages([
                 'rol' => 'No puedes cambiar tu propio rol.',
             ]);
+        }
+
+        // spec 051, RN-15: volver a dar de alta a un repartidor (rol o estado) también respeta el tope.
+        $contabaAntes = $usuario->rol === 'Conductor' && in_array($usuario->estado, ['Activo', 'Suspendido', 'Pendiente'], true);
+        $cuentaDespues = $data['rol'] === 'Conductor' && in_array($data['estado'], ['Activo', 'Suspendido'], true);
+        if ($cuentaDespues && ! $contabaAntes) {
+            TopeRepartidoresPrueba::exigir('estado');
         }
 
         $rolAnterior = $usuario->rol;

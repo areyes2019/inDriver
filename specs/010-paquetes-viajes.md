@@ -208,3 +208,15 @@ quede apuntando a un `codigo_paquete` sin ningún registro que la explique.
     ni centrado propio; solo conserva un ancho mínimo para pantallas angostas, resuelto con scroll
     horizontal en su propio contenedor — misma corrección aplicada a `ListaTenantsView.vue` (spec
     008).
+
+## Versión 2026-12-22: paquete de prueba (spec 051)
+
+Sin implementar. El detalle vive en `051-prueba-gratis.md` §11.3.
+
+- Se agrega la fila `PRUEBA-100` (100 viajes, precio 0, `Inactivo` para que no aparezca a la venta).
+  Solo la acredita la creación de una flotilla de prueba, sin la validación de "solo paquetes
+  activos". No sale en la lista del catálogo, para que nadie la edite ni la active por error.
+- Acreditar a una flotilla de prueba cualquier otro paquete la pasa a `tipo = Cliente` y le quita el
+  tope de 10 repartidores (spec 051, RN-17).
+- Con la spec 051 el saldo en cero **sí bloquea** la creación de envíos (D-04): queda resuelta la
+  "historia futura" de bloqueo mencionada arriba.

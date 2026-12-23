@@ -386,7 +386,7 @@ Deja funcionando:
   mientras el Panel esté abierto, con el saldo disponible del tenant como un solo número entero
   ("Saldo: 128 viajes"). Lo ven los dos roles que entran al Panel; no se oculta ni se reduce por rol
   ni por modalidad (Prepago/Comisión).
-- **Aviso visual en cero o negativo, sin bloqueo.** Cuando el saldo es `<= 0` el indicador cambia a
+- *(Reemplazado el 2026-12-22 por la spec 051: ahora sí se bloquea crear envíos. Ver la versión 2026-12-22 al final.)* **Aviso visual en cero o negativo, sin bloqueo.** Cuando el saldo es `<= 0` el indicador cambia a
   su variante de alerta (`bg-red-100 text-red-700`, mismo tono que ya usan los errores de
   formulario y el badge rojo) y el texto pasa a "Sin viajes disponibles" (en `0`) o "Saldo: -3 viajes"
   (en negativo). **No** se bloquea nada: los envíos se siguen creando, publicando y entregando. El
@@ -501,3 +501,13 @@ actualizada. Clave: `'saldo-tenant'`.
 27. Sin historial de movimientos del tenant en esta ampliación.
 28. El componente es de solo lectura sobre el store del Panel: el dato, su carga inicial y su
     actualización en vivo se especifican en 027 §12.
+
+## Versión 2026-12-22: con saldo en cero se bloquea crear envíos (spec 051)
+
+Sin implementar. Reemplaza el punto "Aviso visual en cero o negativo, sin bloqueo" de la ampliación
+del saldo.
+
+- El indicador se queda igual (rojo, "Sin viajes disponibles" o "Saldo: -3 viajes").
+- Lo que cambia: con saldo `<= 0` ya no se crean envíos nuevos, en ninguna flotilla (spec 051, D-04,
+  RN-18). Los que ya existen terminan. En el Panel, "+ Nuevo envío" se ve deshabilitado con "Sin
+  envíos disponibles" y el botón "Comprar envíos" (spec 051 §8.5; detalle en tenant/047 v1.8).

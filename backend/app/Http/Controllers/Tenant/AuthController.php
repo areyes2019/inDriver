@@ -12,7 +12,9 @@ use App\Models\Tenant\Ciudad;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Usuario;
 use App\Models\Tenant\ZonaServicio;
+use App\Models\VerificacionPrueba;
 use App\Services\AltaPerfilConductor;
+use App\Support\SoporteWhatsapp;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,6 +45,43 @@ class AuthController extends Controller
         $request->session()->forget(SoloLecturaEspectador::SESION);
         $request->session()->regenerate();
 
+        $usuario->forceFill(['ultimo_acceso' => now()])->save();
+
+        return response()->json($this->respuestaUsuario($usuario));
+    }
+
+    /**
+     * spec 051, RN-13: el prospecto entra a su Panel recién creado sin volver a escribir su
+     * contraseña. La entrada es de un solo uso y vale 15 minutos.
+     */
+    public function entrarPrueba(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'id' => ['required', 'string', 'max:64'],
+            'entrada' => ['required', 'string', 'max:128'],
+        ]);
+
+        $verificacion = VerificacionPrueba::where('uuid', $data['id'])
+            ->where('id_tenant', tenant()->getTenantKey())
+            ->whereNull('entrada_usada_en')
+            ->where('updated_at', '>=', now()->subMinutes(15))
+            ->first();
+
+        if ($verificacion === null || ! hash_equals((string) $verificacion->entrada_hash, hash('sha256', $data['entrada']))) {
+            return response()->json(['message' => 'Entra con tu correo y contraseña.'], 403);
+        }
+
+        $usuario = Usuario::where('email', $verificacion->email)->where('rol', 'AdminCliente')->where('estado', 'Activo')->first();
+
+        if ($usuario === null) {
+            return response()->json(['message' => 'Entra con tu correo y contraseña.'], 403);
+        }
+
+        $verificacion->update(['entrada_usada_en' => now()]);
+
+        Auth::guard('usuario')->login($usuario);
+        $request->session()->forget(SoloLecturaEspectador::SESION);
+        $request->session()->regenerate();
         $usuario->forceFill(['ultimo_acceso' => now()])->save();
 
         return response()->json($this->respuestaUsuario($usuario));
@@ -165,6 +204,16 @@ class AuthController extends Controller
             'nombre' => tenant('nombre_comercial'),
             'ciudad' => filled(tenant('ciudad')) ? tenant('ciudad') : null,
         ];
+        // spec 051: primeros pasos solo en pruebas (T-05) y los enlaces al WhatsApp de soporte
+        // (D-07): "Comprar envíos" (RN-29) y la ayuda de los primeros pasos (RN-28).
+        $negocio = (string) tenant('nombre_comercial');
+        $data['prueba'] = tenant('tipo') === 'Prueba';
+        $data['soporte'] = [
+            'visible' => SoporteWhatsapp::visible(),
+            'ayuda' => SoporteWhatsapp::enlace("Hola, tengo una duda sobre mi prueba de Vlyyt ({$negocio})"),
+            'comprar' => SoporteWhatsapp::enlace("Hola, quiero comprar más envíos para {$negocio}"),
+        ];
+        $data['enlace_app'] = (string) config('prueba.enlace_app');
 
         return $data;
     }

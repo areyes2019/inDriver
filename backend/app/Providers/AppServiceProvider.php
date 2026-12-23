@@ -112,6 +112,15 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        // spec 051: el formulario de prueba en general y, más estricto, pedir códigos (RN-09).
+        RateLimiter::for('prueba', function (Request $request) {
+            return Limit::perMinute(30)->by($request->ip());
+        });
+
+        RateLimiter::for('prueba-codigo', function (Request $request) {
+            return Limit::perHour(10)->by($request->ip());
+        });
+
         RateLimiter::for('contacto', function (Request $request) {
             return [Limit::perMinute(3)->by($request->ip()), Limit::perDay(20)->by($request->ip())];
         });

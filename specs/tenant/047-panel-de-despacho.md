@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-047 |
 | Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
-| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) · 1.7 (2026-12-22: avisos del agente por eventos, por la spec 050 §5.8; implementada, sin desplegar) |
+| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) · 1.7 (2026-12-22: avisos del agente por eventos, por la spec 050 §5.8; implementada, sin desplegar) · 1.8 (2026-12-22: primeros pasos y sin saldo, por la spec 051; sin implementar) |
 | Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
 | Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
 | Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
@@ -566,3 +566,17 @@ como "Resuelto" cuando un repartidor lo toma.
   (D-23).
 - Medir en Google Cloud el costo del ETA después de desplegar la Fase 3.
 - La Flotilla (spec 023) tendrá su propio rediseño aparte, con su propia imagen.
+
+## Versión 1.8 (2026-12-22): prueba gratis (spec 051)
+
+Sin implementar.
+
+- **Primeros pasos** (spec 051 §8.4, T-05): tarjeta con 3 renglones que se palomean solos, solo para
+  el AdminCliente de una flotilla de prueba. En celular va arriba de Viajes en turno; en computadora,
+  dentro de esa tarjeta, sobre la lista. Desaparece al completar los 3.
+- **Sin saldo** (spec 051 §8.5, D-04): "+ Nuevo envío" se ve deshabilitado con "Sin envíos
+  disponibles"; al tocarlo explica y ofrece "Comprar envíos", que abre el WhatsApp de soporte
+  del dueño (spec 051, D-07). Se habilita solo al acreditar un
+  paquete (evento de saldo en vivo).
+- Bandeja: motivo nuevo "Sin saldo de envíos" cuando WhatsApp pasa a una persona por falta de saldo
+  (tenant/031 RN-178).

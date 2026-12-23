@@ -39,6 +39,8 @@ interface Conversacion {
   ventana_vence_en?: string | null
   pide_persona: boolean
   pide_persona_en: string | null
+  /** spec 051, RN-21: pasó a una persona sin que el cliente lo pidiera (hoy solo `sin_saldo`). */
+  motivo_persona?: string | null
   /** spec 031 v1.9, RN-111: el cliente pidió que le llamen. */
   pide_llamada?: boolean
   /** spec tenant/049, RN-55: la etapa comercial de quien todavía no es cliente. */
@@ -698,7 +700,12 @@ const estadoVentana = computed(() => {
               {{ estadoVentana }}
             </p>
           </div>
-          <UiBadge v-if="detalle.pide_persona" text="Pide persona" color="red" />
+          <UiBadge
+            v-if="detalle.pide_persona && detalle.motivo_persona === 'sin_saldo'"
+            text="Sin saldo de envíos"
+            color="red"
+          />
+          <UiBadge v-else-if="detalle.pide_persona" text="Pide persona" color="red" />
           <UiBadge v-if="detalle.pide_llamada" text="📞 Pide llamada" color="orange" />
           <UiBadge
             v-if="etapaComercial(detalle)"

@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-035 |
 | Módulo | Pedidos / Canal App de clientes |
-| Versión | 1.9 |
-| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28; 1.5: instalar se puede siempre, también con la app apagada, 2026-12-14; 1.6: la posición del repartidor también sirve al seguimiento por enlace de WhatsApp, spec 043, 2026-12-14; 1.7: tarifa nocturna, spec 045, 2026-12-15; 1.8: la sesión de Places caduca a los 3 minutos sin teclear, 2026-12-17; 1.9: programar solo hoy o mañana, de 15 en 15 y con 15 minutos de anticipación, spec 006 versión 2026-12-20) |
+| Versión | 1.10 |
+| Estado | Borrador del 2026-11-27 (1.1: ajustes de la revisión técnica; 1.2: código de acceso por correo; 1.3: primero instalar, después registrarse; 1.4: el autocompletado se limita a la zona, 2026-11-28; 1.5: instalar se puede siempre, también con la app apagada, 2026-12-14; 1.6: la posición del repartidor también sirve al seguimiento por enlace de WhatsApp, spec 043, 2026-12-14; 1.7: tarifa nocturna, spec 045, 2026-12-15; 1.8: la sesión de Places caduca a los 3 minutos sin teclear, 2026-12-17; 1.9: programar solo hoy o mañana, de 15 en 15 y con 15 minutos de anticipación, spec 006 versión 2026-12-20; 1.10: sin saldo no se crean pedidos, spec 051, 2026-12-22) |
 | Depende de | SPEC-005 (multi-tenant), SPEC-006 (pedidos, tarifa y máquina de estados), SPEC-015 (tarifas y saldo, RN-C5), SPEC-016 (geocerca), SPEC-020 (oferta y aceptación), SPEC-021 (live tracking), SPEC-024 (publicación), SPEC-025 (TEST/LIVE), SPEC-026 (cola), SPEC-028 (microservicio GPS), SPEC-031 (pedidos por WhatsApp), SPEC-034 (modo automático) |
 | Plan de implementación | [`035-app-clientes-plan.md`](035-app-clientes-plan.md) |
 
@@ -163,7 +163,7 @@ modo automático, y el conductor lo atiende en `panda_express` sin ningún cambi
 | D15 | El seguimiento usa Reverb, se reconecta solo y, mientras la conexión está cortada, consulta al servidor cada 15 segundos |
 | D16 | El dueño solo sube logo y banner. Nombre y contacto salen de lo que la flotilla ya tiene. Los colores son fijos (morado, amarillo y blanco). Sin logo o banner, se usan los de MotoPanda |
 | D17 | Interruptores por flotilla, apagados por defecto: `app_clientes` (toda la app) y `app_push` (avisos push). Con `app_clientes` apagado, nada del sistema cambia para esa flotilla |
-| D18 | Se conserva la regla de saldo actual (spec 015, RN-C5): el saldo de viajes puede quedar negativo y nada se bloquea por él |
+| D18 | ~~Se conserva la regla de saldo actual (spec 015, RN-C5): el saldo de viajes puede quedar negativo y nada se bloquea por él~~ *Reemplazada en 1.10 (spec 051): con saldo `<= 0` no se crean pedidos* |
 | D19 | Se conserva el modo TEST actual. Igual que WhatsApp (spec 031, D3), la app no crea pedidos con la flotilla en TEST. El ciclo completo se prueba en producción con una flotilla de prueba en LIVE (sección 15) |
 | D22 | No hay entorno staging por ahora (decisión del 2026-11-26). Cada fase se despliega a producción con sus interruptores apagados, y solo con autorización expresa |
 | D23 | En la app, la identidad del cliente es su correo verificado. El teléfono se pide al registrarse para que el repartidor y la flotilla puedan llamarle, pero **no está verificado**: no sirve para entrar ni para unirse a otro cliente |
@@ -943,3 +943,11 @@ No hay staging por ahora (D22). El ciclo completo (registro, código, pedido, of
 - **Memoria del droplet:** 2 GB sin swap y unos 640 MB libres (revisado el 2026-11-26). La app suma
   conexiones a Reverb y trabajos de push. Se recomienda agregar swap antes de prender la app en
   flotillas reales.
+
+## Versión 1.10 (2026-12-22): sin saldo no se piden envíos (spec 051)
+
+Sin implementar.
+
+- **D18 queda reemplazada:** con saldo de la flotilla `<= 0` la app no crea el pedido (spec 051,
+  D-04, RN-20). La API responde 422 `sin_saldo` y la app muestra "Por ahora no podemos tomar tu
+  pedido. Intenta más tarde", sin hablar de saldo.

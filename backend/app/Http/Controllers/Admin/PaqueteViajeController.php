@@ -17,7 +17,11 @@ class PaqueteViajeController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = PaqueteViaje::query()->orderByDesc('id_paquete');
+        // spec 051, §11.3: el paquete de la prueba gratis no es del catálogo; solo lo acredita la
+        // creación de una flotilla de prueba.
+        $query = PaqueteViaje::query()
+            ->where('codigo_paquete', '!=', config('prueba.paquete'))
+            ->orderByDesc('id_paquete');
 
         if ($search = $request->query('search')) {
             $query->where('nombre', 'like', "%{$search}%");

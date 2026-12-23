@@ -164,6 +164,23 @@ it('dos confirmaciones crean un solo pedido', function () {
         ->and($otra->texto)->toContain('ya quedó confirmado como PED-000001');
 });
 
+it('sin saldo de envíos no crea el pedido y pasa a una persona (spec 051, RN-21)', function () {
+    config(['prueba.bloquear_sin_saldo' => true]);
+    iaDevuelve(pedidoCompleto(), ['nombre_cliente' => 'Abdias']);
+    clienteEscribe($this->conversacion, ['texto' => 'Todo el pedido']);
+    clienteEscribe($this->conversacion, ['texto' => 'Abdias']);
+
+    $respuesta = pulsa($this->conversacion, 'confirmar');
+    $conversacion = $this->conversacion->fresh();
+
+    expect(Pedido::withoutGlobalScopes()->count())->toBe(0)
+        ->and($respuesta->texto)->toContain('En un momento alguien de la flotilla te atiende')
+        ->and($conversacion->pide_persona_en)->not->toBeNull()
+        ->and($conversacion->motivo_persona)->toBe(WhatsappConversacion::MOTIVO_SIN_SALDO)
+        // La hoja se queda en el resumen para confirmarla cuando haya saldo.
+        ->and(solicitud()->estado)->toBe(WhatsappSolicitud::CONFIRMANDO);
+});
+
 it('sin ruta real por calles no da precio ni resumen', function () {
     googleResponde(lugaresDeCelaya(), metros: null);
     Cliente::create(['nombre' => 'Abdias', 'telefono' => '461 358 1090', 'estado' => 'Activo']);

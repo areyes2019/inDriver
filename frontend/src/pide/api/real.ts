@@ -293,6 +293,8 @@ export const apiReal: ApiCliente = {
       }
       if (estado === 429) return { ok: false, motivo: 'LIMITE' }
       if (estado === 403) return { ok: false, motivo: 'NO_DISPONIBLE' }
+      // spec 051, RN-20: la flotilla se quedó sin envíos disponibles.
+      if (error?.motivo === 'SIN_SALDO') return { ok: false, motivo: 'SIN_SALDO' }
       if (error?.motivo === 'SIN_SERVICIO' || error?.motivo === 'FUERA_DE_HORARIO') {
         return { ok: false, motivo: error.motivo }
       }

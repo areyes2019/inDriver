@@ -38,6 +38,12 @@ export interface UsuarioTenant {
   espectador?: boolean
   /** spec tenant/047, D-03 y D-08: nombre y ciudad de la flotilla para la barra superior. */
   flotilla?: { nombre: string; ciudad: string | null }
+  /** spec 051: flotilla de prueba (primeros pasos, T-05). */
+  prueba?: boolean
+  /** spec 051, D-07: WhatsApp de soporte; `null` si no está configurado. */
+  soporte?: { visible: string | null; ayuda: string | null; comprar: string | null }
+  /** spec 051: enlace para instalar la app de repartidores. */
+  enlace_app?: string
 }
 
 interface ResetPasswordPayload {
@@ -113,6 +119,19 @@ export const useTenantAuthStore = defineStore('tenantAuth', () => {
     checked.value = true
   }
 
+  /** spec 051, RN-13: entrada única al Panel recién creado de una prueba. */
+  async function entrarPrueba(currentSlug: string, id: string, entrada: string): Promise<void> {
+    slug.value = currentSlug
+    await ensureCsrfCookie()
+    const { data } = await http.post<UsuarioTenant>(`/t/${currentSlug}/prueba/entrar`, {
+      id,
+      entrada,
+    })
+    usuario.value = data
+    checked.value = true
+    tenantExiste.value = true
+  }
+
   async function logout(): Promise<void> {
     await http.post(`/t/${slug.value}/logout`)
     usuario.value = null
@@ -145,6 +164,7 @@ export const useTenantAuthStore = defineStore('tenantAuth', () => {
     esOperativo,
     fetchMe,
     login,
+    entrarPrueba,
     logout,
     forgotPassword,
     resetPassword,

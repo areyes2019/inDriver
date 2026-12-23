@@ -598,7 +598,7 @@ Reemplazan o complementan las reglas 1 y 2 de arriba:
 - **RN-C3**: cancelaciones, incidencias y devoluciones del conductor no consumen ni devuelven. Un envío TEST no consume.
 - **RN-C4** *(RN-1 se mantiene)*: la venta a un conductor se rechaza si la cantidad resultante
   excede el saldo actual del tenant (RN-C1). La venta no modifica ese saldo.
-- **RN-C5**: ningún saldo del tenant `<= 0` bloquea operación alguna.
+- ~~**RN-C5**: ningún saldo del tenant `<= 0` bloquea operación alguna.~~ *Reemplazada el 2026-12-22 por la spec 051 (D-04): con saldo `<= 0` no se crean envíos. Ver "Cambios por la spec 051" al final.*
 - **RN-C6**: no hay relleno retroactivo; el consumo empieza con el primer envío entregado después
   de desplegar la corrección.
 
@@ -679,3 +679,15 @@ Reemplazan o complementan las reglas 1 y 2 de arriba:
   sean distintos; apagada, no exige nada y conserva lo escrito. `GET /configuracion` devuelve las
   cinco claves también al `Despachador`, que no puede cambiarlas.
 - Las tres tarifas de día y su bloqueo (spec 006) no cambian.
+
+## Cambios por la spec 051 (prueba gratis, 2026-12-22)
+
+Sin implementar. El detalle vive en `../051-prueba-gratis.md` §9.
+
+- **RN-C5 queda reemplazada** (D-04): con saldo del tenant `<= 0` no se crea ningún envío nuevo, venga
+  del Panel, la app de clientes o WhatsApp. La revisión es al crear; los envíos ya creados terminan y
+  pueden dejar el saldo negativo (RN-18).
+- El Panel y la app de clientes reciben 422 `sin_saldo` (RN-19, RN-20). En WhatsApp el pedido no se
+  crea y pasa a una persona (RN-21).
+- Acreditar un paquete levanta el bloqueo al instante (RN-22).
+- `SaldoViajesTenant::actual()` es la única fuente para decidir el bloqueo.

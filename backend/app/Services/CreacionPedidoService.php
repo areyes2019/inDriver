@@ -8,6 +8,7 @@ use App\Events\Tenant\PedidoCreado;
 use App\Models\Tenant\Auditoria;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\WhatsappSolicitud;
+use App\Support\SinSaldoDeEnvios;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -51,9 +52,13 @@ class CreacionPedidoService
      * @param  int|null  $idUsuario  Quien lo da de alta; `null` cuando no hay un usuario detrás, como en WhatsApp.
      * @param  (\Closure(Pedido): void)|null  $alInsertar  Corre dentro de la transacción del alta, antes de publicar.
      *                                                     Si lanza, el pedido no se crea (spec tenant/044, RN-20).
+     *
+     * @throws SinSaldoDeEnvios Con el saldo de la flotilla en cero o menos (spec 051, D-04 y RN-18).
      */
     public function crear(array $data, ?int $idUsuario, ?\Closure $alInsertar = null): Pedido
     {
+        SinSaldoDeEnvios::exigir();
+
         $pedido = $this->insertar($data, $alInsertar);
 
         $pedido->load(['cliente', 'despachador.usuario', 'conductor.usuario', 'vehiculo']);

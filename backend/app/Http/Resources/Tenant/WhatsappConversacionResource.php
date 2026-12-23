@@ -47,6 +47,8 @@ class WhatsappConversacionResource extends JsonResource
             ),
             'pide_persona' => $this->pide_persona_en !== null,
             'pide_persona_en' => $this->pide_persona_en,
+            // spec 051, RN-21: por qué pasó a una persona sin que el cliente lo pidiera.
+            'motivo_persona' => $this->pide_persona_en !== null ? $this->motivo_persona : null,
             // spec tenant/031 v1.9, RN-111: "Pide llamada" en la bandeja.
             'pide_llamada' => $this->pide_llamada_en !== null,
             'pide_llamada_en' => $this->pide_llamada_en,

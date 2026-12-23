@@ -1,0 +1,199 @@
+<!doctype html>
+<!--
+  spec 051 (§8.7, D-06; spec 013 v1.1): términos de la prueba gratis. Página fija, como
+  /privacidad: Vite la copia de public/ a dist/ y nginx la sirve antes que el SPA. Texto a revisión
+  del dueño (PD-04).
+-->
+<html lang="es-MX">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Términos de la prueba gratis</title>
+    <meta
+      name="description"
+      content="Términos de la prueba gratis de Vlyyt: 100 envíos sin costo y hasta 10 repartidores."
+    />
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --heading: #0f172a;
+        --texto: #475569;
+        --tenue: #64748b;
+        --borde: #e2e8f0;
+        --acento: #4f46e5;
+        --acento-suave: #eef0ff;
+        --fondo: #f8fafc;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--fondo);
+        color: var(--texto);
+        font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+        font-size: 16px;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 48px 16px 64px;
+      }
+
+      article {
+        background: #fff;
+        border: 1px solid var(--borde);
+        border-radius: 16px;
+        padding: 40px 32px;
+      }
+
+      h1,
+      h2 {
+        color: var(--heading);
+        font-family: 'Outfit', sans-serif;
+        line-height: 1.25;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 2rem;
+      }
+
+      h2 {
+        margin: 40px 0 12px;
+        font-size: 1.25rem;
+      }
+
+      p,
+      ul {
+        margin: 0 0 14px;
+      }
+
+      ul {
+        padding-left: 22px;
+      }
+
+      li {
+        margin-bottom: 6px;
+      }
+
+      strong {
+        color: var(--heading);
+        font-weight: 600;
+      }
+
+      a {
+        color: var(--acento);
+        overflow-wrap: anywhere;
+      }
+
+      .fecha {
+        margin-bottom: 28px;
+        color: var(--tenue);
+        font-size: 0.875rem;
+      }
+
+      .responsable {
+        margin: 0 0 14px;
+        padding: 16px 20px;
+        border-radius: 10px;
+        background: var(--acento-suave);
+        color: var(--heading);
+      }
+
+      footer {
+        margin-top: 24px;
+        color: var(--tenue);
+        font-size: 0.875rem;
+        text-align: center;
+      }
+
+      @media (max-width: 600px) {
+        main {
+          padding-top: 24px;
+        }
+
+        article {
+          padding: 28px 20px;
+        }
+
+        h1 {
+          font-size: 1.625rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <article>
+        <h1>Términos de la prueba gratis</h1>
+        <p class="fecha">Última actualización: 22 de diciembre de 2026</p>
+
+        <p>
+          Estos términos aplican a quien crea una flotilla de prueba en
+          <a href="https://vlyyt.mx/prueba">vlyyt.mx/prueba</a>. Al marcar la casilla del formulario
+          los aceptas junto con el <a href="/privacidad/">aviso de privacidad</a>.
+        </p>
+
+        <h2>1. Qué incluye la prueba</h2>
+        <ul>
+          <li>Un Panel de control para tu flotilla.</li>
+          <li><strong>100 envíos sin costo.</strong> Se descuenta uno cada vez que un envío se entrega; un envío cancelado no se descuenta.</li>
+          <li>Hasta <strong>10 repartidores</strong> registrados en la app.</li>
+        </ul>
+
+        <h2>2. Cuánto dura</h2>
+        <p>
+          La prueba no tiene fecha de vencimiento: dura hasta que se usen los 100 envíos. Cuando se
+          acaban, el sistema ya no deja crear envíos nuevos; los que ya estaban en camino terminan
+          normalmente.
+        </p>
+
+        <h2>3. Para seguir usando Vlyyt</h2>
+        <p>
+          Para seguir creando envíos compras un paquete de envíos. Al comprarlo tu flotilla deja de
+          ser de prueba y ya no tiene el límite de 10 repartidores.
+        </p>
+
+        <h2>4. Una prueba por persona</h2>
+        <p>
+          Se permite una prueba por número de celular y una por correo. Vlyyt puede cancelar pruebas
+          creadas con datos falsos o repetidas.
+        </p>
+
+        <h2>5. Sin garantía durante la prueba</h2>
+        <p>
+          Durante la prueba el servicio se ofrece tal cual, sin garantía de disponibilidad. Hacemos
+          lo posible por que funcione bien, pero no nos hacemos responsables por pérdidas derivadas
+          de usar la prueba.
+        </p>
+
+        <h2>6. Tus datos</h2>
+        <p>
+          Tratamos los datos que nos das (tuyos, de tus repartidores y de tus envíos) según el
+          <a href="/privacidad/">aviso de privacidad</a>.
+        </p>
+
+        <h2>7. Cambios a estos términos</h2>
+        <p>
+          Publicaremos cualquier cambio en esta misma página,
+          <a href="https://vlyyt.mx/terminos">vlyyt.mx/terminos</a>, con la fecha de la última
+          actualización.
+        </p>
+      </article>
+
+      <footer>vlyyt.mx</footer>
+    </main>
+  </body>
+</html>

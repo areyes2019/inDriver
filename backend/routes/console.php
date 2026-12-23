@@ -64,3 +64,6 @@ Schedule::command('clientes:purgar-codigos')->daily();
 
 // spec tenant/034, RN-28: sin `LATIDO_URL` el job no hace nada.
 Schedule::job(new EnviarLatido)->everyMinute();
+
+// spec 051, RN-01: lo que alguien dejó a medias en "Quiero una prueba" no se guarda.
+Schedule::command('prueba:purgar-verificaciones')->daily();

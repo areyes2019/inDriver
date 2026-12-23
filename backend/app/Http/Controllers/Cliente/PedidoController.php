@@ -17,6 +17,7 @@ use App\Services\PedidoEstadoService;
 use App\Services\TarifaService;
 use App\Support\HoraOperacion;
 use App\Support\Programacion;
+use App\Support\SinSaldoDeEnvios;
 use App\Support\TelefonoMexicano;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -164,8 +165,19 @@ class PedidoController extends Controller
             }
         }
 
+        try {
+            $resultado = $this->solicitudes->crear($cliente, $llave, $huella, $this->datosDelPedido($cliente, $datos, $sello['importe_envio'], $sello['nocturna']));
+        } catch (SinSaldoDeEnvios) {
+            // spec 051, RN-20: al cliente final no se le habla de saldo.
+            return response()->json([
+                'motivo' => 'SIN_SALDO',
+                'codigo' => SinSaldoDeEnvios::CODIGO,
+                'message' => SinSaldoDeEnvios::MENSAJE_CLIENTE,
+            ], 422);
+        }
+
         return $this->respuestaDeSolicitud(
-            $this->solicitudes->crear($cliente, $llave, $huella, $this->datosDelPedido($cliente, $datos, $sello['importe_envio'], $sello['nocturna'])),
+            $resultado,
             201,
         );
     }

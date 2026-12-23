@@ -408,6 +408,10 @@ class FrasesBot
             'Claro, ya le aviso a alguien de la flotilla para que te conteste por aquí.',
             'Va, en un momento te escribe una persona de la flotilla por aquí.',
         ],
+        // spec 051, RN-21 (031 RN-178): sin envíos disponibles, el pedido lo atiende una persona.
+        'sin_saldo' => [
+            'En un momento alguien de la flotilla te atiende por aquí para tu envío.',
+        ],
         'persona_urgente' => [
             ' Si es urgente, llama al {telefono}.',
         ],

@@ -233,3 +233,11 @@ concepto distinto (cobertura operativa, no encuadre de mapa).
     por ciudades es el mismo para ambos roles (unión de ciudades de todos los AdminCliente del
     tenant), en vez de ser una vista personalizada por usuario — decisión tomada durante la
     implementación al descubrir que AdminCliente no tenía antes ninguna forma de llegar al mapa.
+
+## Versión 2026-12-22: ciudad de una flotilla de prueba (spec 051)
+
+Sin implementar. El detalle vive en `051-prueba-gratis.md` §11.4.
+
+- En una flotilla de prueba la ciudad no la asigna ADMIN_CENTRAL: se toma de la que elige el
+  prospecto en el paso 2, de una lista cerrada en `config/prueba.php` (nombre y `place_id`), y se
+  asigna al AdminCliente al crear la flotilla. Después ADMIN_CENTRAL la puede cambiar como hoy.

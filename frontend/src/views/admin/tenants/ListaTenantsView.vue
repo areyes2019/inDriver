@@ -17,10 +17,41 @@ interface Tenant {
   estado: string
   modo_estado: string
   created_at: string
+  /** spec 051, §8.6 */
+  tipo?: 'Cliente' | 'Prueba'
+  origen_registro?: string | null
+  utm_campaign?: string | null
+  prueba_repartidores_hoy?: string | null
+  prueba_numero_exclusivo?: string | null
+  prueba_quien_despacha?: string | null
+  creditos_restantes?: number | null
+}
+
+// spec 051, §6: las respuestas del paso 2 se guardan por clave.
+const REPARTIDORES_HOY: Record<string, string> = {
+  ninguno: 'Ninguno',
+  '1-5': '1 a 5',
+  '6-10': '6 a 10',
+  'mas-10': 'Más de 10',
+}
+const NUMERO_EXCLUSIVO: Record<string, string> = {
+  'ya-lo-tengo': 'Ya lo tiene',
+  'puedo-conseguirlo': 'Puede conseguirlo',
+  no: 'No',
+}
+const QUIEN_DESPACHA: Record<string, string> = {
+  despachador: 'Despachador dedicado',
+  'yo-en-la-calle': 'Él, desde la calle',
+  'sin-repartidores': 'Sin repartidores',
+}
+
+function texto(opciones: Record<string, string>, clave?: string | null) {
+  return clave ? (opciones[clave] ?? clave) : '—'
 }
 
 const tenants = ref<Tenant[]>([])
 const search = ref('')
+const soloPruebas = ref(false)
 const page = ref(1)
 const lastPage = ref(1)
 const loading = ref(false)
@@ -43,7 +74,11 @@ async function fetchTenants() {
 
   try {
     const { data } = await http.get('/admin/tenants', {
-      params: { search: search.value || undefined, page: page.value },
+      params: {
+        search: search.value || undefined,
+        tipo: soloPruebas.value ? 'Prueba' : undefined,
+        page: page.value,
+      },
     })
     tenants.value = data.data
     lastPage.value = data.meta?.last_page ?? 1
@@ -124,6 +159,10 @@ watch(search, () => {
 })
 
 watch(page, () => fetchTenants())
+watch(soloPruebas, () => {
+  page.value = 1
+  fetchTenants()
+})
 
 onMounted(fetchTenants)
 </script>
@@ -131,13 +170,17 @@ onMounted(fetchTenants)
 <template>
   <AdminLayout>
     <UiCard title="Tenants">
-      <div class="mb-4">
+      <div class="mb-4 flex flex-wrap items-center gap-4">
         <input
           v-model="search"
           type="search"
           placeholder="Buscar por nombre comercial..."
           class="w-full max-w-sm rounded-lg border border-gray-300 px-3 py-2 text-sm text-heading placeholder:text-gray-400 focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
         />
+        <label class="flex items-center gap-2 text-sm text-heading">
+          <input v-model="soloPruebas" type="checkbox" class="size-4 accent-accent" />
+          Solo pruebas
+        </label>
       </div>
 
       <p v-if="error" role="alert" class="mb-4 text-sm text-red-600">{{ error }}</p>
@@ -149,6 +192,14 @@ onMounted(fetchTenants)
               class="border-b border-gray-200 text-xs font-semibold tracking-wide text-black/50 uppercase"
             >
               <th class="py-2 pr-4">Nombre comercial</th>
+              <th class="py-2 pr-4">Tipo</th>
+              <template v-if="soloPruebas">
+                <th class="py-2 pr-4">Créditos restantes</th>
+                <th class="py-2 pr-4">Llegó por</th>
+                <th class="py-2 pr-4">Repartidores hoy</th>
+                <th class="py-2 pr-4">Número exclusivo</th>
+                <th class="py-2 pr-4">Quién despacha</th>
+              </template>
               <th class="py-2 pr-4">RFC</th>
               <th class="py-2 pr-4">Email</th>
               <th class="py-2 pr-4">Teléfono</th>
@@ -159,10 +210,14 @@ onMounted(fetchTenants)
           </thead>
           <tbody>
             <tr v-if="loading">
-              <td colspan="7" class="py-6 text-center text-black/50">Cargando...</td>
+              <td :colspan="soloPruebas ? 13 : 8" class="py-6 text-center text-black/50">
+                Cargando...
+              </td>
             </tr>
             <tr v-else-if="tenants.length === 0">
-              <td colspan="7" class="py-6 text-center text-black/50">No hay tenants.</td>
+              <td :colspan="soloPruebas ? 13 : 8" class="py-6 text-center text-black/50">
+                No hay tenants.
+              </td>
             </tr>
             <tr
               v-for="tenant in tenants"
@@ -171,6 +226,28 @@ onMounted(fetchTenants)
               class="border-b border-gray-100 text-heading"
             >
               <td class="py-2 pr-4 font-medium">{{ tenant.nombre_comercial }}</td>
+              <td class="py-2 pr-4">
+                <UiBadge
+                  :text="tenant.tipo ?? 'Cliente'"
+                  :color="tenant.tipo === 'Prueba' ? 'orange' : 'blue'"
+                />
+              </td>
+              <template v-if="soloPruebas">
+                <td class="py-2 pr-4">{{ tenant.creditos_restantes ?? '—' }}</td>
+                <td class="py-2 pr-4">
+                  {{ tenant.origen_registro ?? '—'
+                  }}<span v-if="tenant.utm_campaign" class="text-black/50">
+                    · {{ tenant.utm_campaign }}</span
+                  >
+                </td>
+                <td class="py-2 pr-4">
+                  {{ texto(REPARTIDORES_HOY, tenant.prueba_repartidores_hoy) }}
+                </td>
+                <td class="py-2 pr-4">
+                  {{ texto(NUMERO_EXCLUSIVO, tenant.prueba_numero_exclusivo) }}
+                </td>
+                <td class="py-2 pr-4">{{ texto(QUIEN_DESPACHA, tenant.prueba_quien_despacha) }}</td>
+              </template>
               <td class="py-2 pr-4">{{ tenant.rfc ?? '—' }}</td>
               <td class="py-2 pr-4">{{ tenant.email ?? '—' }}</td>
               <td class="py-2 pr-4">{{ tenant.telefono ?? '—' }}</td>

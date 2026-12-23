@@ -16,6 +16,24 @@ import FormularioContacto from './components/FormularioContacto.vue'
  */
 const PRECIO_POR_VIAJE = 3
 
+/**
+ * spec 051, A-01 y T-04: "Quiero una prueba" lleva a `/prueba` con los `utm_*` de la URL y el sitio
+ * de donde llegó la visita, para saber por dónde llegó cada prospecto.
+ */
+const enlacePrueba = computed(() => {
+  const query: Record<string, string> = {}
+  if (typeof window === 'undefined') return { name: 'prueba', query }
+  const params = new URLSearchParams(window.location.search)
+  for (const clave of ['utm_source', 'utm_campaign']) {
+    const valor = params.get(clave)
+    if (valor) query[clave] = valor
+  }
+  if (document.referrer && !document.referrer.startsWith(window.location.origin)) {
+    query.ref = document.referrer
+  }
+  return { name: 'prueba', query }
+})
+
 interface ImagenLanding {
   src: string
   srcset: string
@@ -352,12 +370,12 @@ const preguntas = [
             <strong class="text-white">$3 por viaje entregado</strong>.
           </p>
           <div class="mt-9 flex flex-col gap-3 sm:flex-row">
-            <a
-              href="#contacto"
+            <RouterLink
+              :to="enlacePrueba"
               class="inline-flex items-center justify-center gap-2 rounded-2xl bg-sol-500 px-7 py-4 font-bold text-panda-950 shadow-xl shadow-sol-500/25 transition hover:-translate-y-0.5 hover:bg-sol-400"
             >
-              Quiero probarlo <Icon icon="tabler:arrow-right" class="size-5" />
-            </a>
+              Quiero una prueba <Icon icon="tabler:arrow-right" class="size-5" />
+            </RouterLink>
             <a
               href="#beneficios"
               class="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/25 px-7 py-4 font-semibold text-white transition hover:bg-white/10"
@@ -736,6 +754,16 @@ const preguntas = [
             Cuéntanos de tu operación y te contactamos para darte de alta. Sin costo de instalación
             y sin compromiso.
           </p>
+          <!-- spec 051, A-01: el botón se repite al final de la página. -->
+          <RouterLink
+            :to="enlacePrueba"
+            class="mt-6 inline-flex items-center justify-center gap-2 rounded-2xl bg-panda-700 px-7 py-4 font-bold text-white shadow-lg shadow-panda-900/20 transition hover:-translate-y-0.5 hover:bg-panda-800"
+          >
+            Quiero una prueba <Icon icon="tabler:arrow-right" class="size-5" />
+          </RouterLink>
+          <p class="mt-2 text-sm text-tinta/55">
+            100 envíos gratis y tu Panel en un par de minutos.
+          </p>
           <div class="mt-8 space-y-4">
             <a
               href="mailto:contacto@motopanda.mx"
@@ -755,7 +783,10 @@ const preguntas = [
           </div>
           <img
             src="/landing/repartidor-vlyyt-960.webp"
-            srcset="/landing/repartidor-vlyyt-960.webp 960w, /landing/repartidor-vlyyt-1600.webp 1600w"
+            srcset="
+              /landing/repartidor-vlyyt-960.webp   960w,
+              /landing/repartidor-vlyyt-1600.webp 1600w
+            "
             sizes="(min-width: 1024px) 26rem, 100vw"
             width="1600"
             height="900"
@@ -794,6 +825,7 @@ const preguntas = [
           <a href="#precio" class="hover:text-white">Precio</a>
           <a href="#contacto" class="hover:text-white">Contacto</a>
           <a href="/privacidad/" class="hover:text-white">Aviso de privacidad</a>
+          <a href="/terminos/" class="hover:text-white">Términos de la prueba</a>
         </div>
         <p class="text-sm">© {{ new Date().getFullYear() }} Vlyyt</p>
       </div>

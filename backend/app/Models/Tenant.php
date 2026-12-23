@@ -28,6 +28,12 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         });
     }
 
+    /** spec 051: una flotilla de prueba tiene tope de repartidores (RN-15). */
+    public function esPrueba(): bool
+    {
+        return $this->tipo === 'Prueba';
+    }
+
     public function getTenantKeyName(): string
     {
         return 'id_tenant';
@@ -58,6 +64,13 @@ class Tenant extends BaseTenant implements TenantWithDatabase
             'pais',
             'estado',
             'modo_estado',
+            // spec 051, §11.1.
+            'tipo',
+            'origen_registro',
+            'utm_campaign',
+            'prueba_repartidores_hoy',
+            'prueba_numero_exclusivo',
+            'prueba_quien_despacha',
             'fecha_inicio',
             'fecha_vencimiento',
             'database_nombre',

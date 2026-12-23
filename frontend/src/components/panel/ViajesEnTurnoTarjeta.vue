@@ -6,6 +6,8 @@ import { useOrdenEstable } from '@/composables/useOrdenEstable'
 import { coloniaOTramo } from '@/lib/colonia'
 import { precioDe, quienEnvia } from '@/lib/textoViaje'
 import UiEstadoConexion from '@/components/ui/UiEstadoConexion.vue'
+import PrimerosPasos from '@/components/panel/PrimerosPasos.vue'
+import { useTenantAuthStore } from '@/stores/tenantAuth'
 
 /**
  * Tarjeta "Viajes en turno" del Panel de Despacho (spec tenant/047, D-20 a D-28; spec tenant/008,
@@ -30,6 +32,19 @@ const emit = defineEmits<{
 }>()
 
 const panel = usePanelStore()
+const auth = useTenantAuthStore()
+
+// spec 051, D-04 y §8.5: con el saldo en cero o menos ya no se crean envíos.
+const sinSaldo = computed(() => panel.saldoViajesTenant !== null && panel.saldoViajesTenant <= 0)
+const avisoSinSaldo = ref(false)
+
+function nuevoEnvio() {
+  if (sinSaldo.value) {
+    avisoSinSaldo.value = !avisoSinSaldo.value
+    return
+  }
+  emit('nuevoEnvio')
+}
 
 // RN-06: el lado se deriva del estado cada vez que se pinta.
 function sinTomar(viaje: ViajeEnTurno): boolean {
@@ -113,13 +128,46 @@ function cuando(viaje: ViajeEnTurno): string {
       <button
         v-if="puedeCrear"
         type="button"
-        class="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-sidebar-activo px-3 py-1.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-violet-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-activo focus-visible:ring-offset-2"
-        @click="emit('nuevoEnvio')"
+        class="ml-auto flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-activo focus-visible:ring-offset-2"
+        :class="
+          sinSaldo
+            ? 'bg-slate-200 text-slate-500'
+            : 'bg-sidebar-activo text-white hover:bg-violet-800'
+        "
+        :aria-disabled="sinSaldo"
+        :aria-expanded="sinSaldo ? avisoSinSaldo : undefined"
+        @click="nuevoEnvio"
       >
-        <Icon icon="tabler:plus" width="16" height="16" aria-hidden="true" />
-        Nuevo envío
+        <Icon
+          :icon="sinSaldo ? 'tabler:ban' : 'tabler:plus'"
+          width="16"
+          height="16"
+          aria-hidden="true"
+        />
+        {{ sinSaldo ? 'Sin envíos disponibles' : 'Nuevo envío' }}
       </button>
     </header>
+
+    <!-- spec 051, §8.5 y RN-29 -->
+    <div
+      v-if="puedeCrear && sinSaldo && avisoSinSaldo"
+      class="mx-3 mb-2 rounded-xl bg-red-50 p-3 text-sm text-red-700 ring-1 ring-red-100"
+      role="status"
+    >
+      <p>Se acabaron tus envíos. Para seguir, compra un paquete.</p>
+      <a
+        v-if="auth.usuario?.soporte?.comprar"
+        :href="auth.usuario.soporte.comprar"
+        target="_blank"
+        rel="noopener"
+        class="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white"
+      >
+        <Icon icon="tabler:brand-whatsapp" width="14" height="14" aria-hidden="true" />
+        Comprar envíos
+      </a>
+    </div>
+
+    <PrimerosPasos />
 
     <UiEstadoConexion
       :estado="panel.conexion"

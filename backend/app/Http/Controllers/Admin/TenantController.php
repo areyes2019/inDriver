@@ -33,6 +33,11 @@ class TenantController extends Controller
             $query->where('nombre_comercial', 'like', "%{$search}%");
         }
 
+        // spec 051, §8.6: "Solo pruebas".
+        if ($request->query('tipo') === 'Prueba') {
+            $query->where('tipo', 'Prueba');
+        }
+
         return TenantResource::collection($query->paginate(15));
     }
 
@@ -87,7 +92,7 @@ class TenantController extends Controller
         $tenant = new Tenant(collect($data)->only([
             'nombre_comercial', 'razon_social', 'rfc', 'telefono', 'email',
         ])->all());
-        $tenant->slug = $this->generarSlugUnico($data['nombre_comercial']);
+        $tenant->slug = self::generarSlugUnico($data['nombre_comercial']);
 
         try {
             // Sin DB::transaction: el aprovisionamiento de la base del tenant (stancl/tenancy)
@@ -213,7 +218,10 @@ class TenantController extends Controller
         ]);
     }
 
-    private function generarSlugUnico(string $nombreComercial): string
+    /**
+     * También lo usa la prueba gratis (spec 051, RN-04).
+     */
+    public static function generarSlugUnico(string $nombreComercial): string
     {
         $base = Str::slug($nombreComercial) ?: 'tenant';
         $slug = $base;

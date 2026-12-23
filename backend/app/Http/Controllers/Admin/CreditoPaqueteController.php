@@ -63,6 +63,11 @@ class CreditoPaqueteController extends Controller
             tenancy()->end();
         }
 
+        // spec 051, RN-17: un paquete pagado convierte la prueba en cliente y quita el tope de 10.
+        if ($tenant->esPrueba() && $paquete->codigo_paquete !== config('prueba.paquete')) {
+            $tenant->update(['tipo' => 'Cliente']);
+        }
+
         LogCentral::create([
             'id_tenant' => $tenant->id_tenant,
             'id_admin' => $request->user('admin')->id_admin,

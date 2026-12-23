@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-037 |
 | Módulo | App de conductor (panda_express) — registro; Panel — Solicitudes de registro; Admin central — código de flotilla |
-| Versión | 1.1 |
-| Estado | 1.0 implementada el 2026-11-28 (backend, Panel y app), sin desplegar. **1.1 del 2026-11-28, implementada en local, sin desplegar:** registro en 3 pasos con la moto del repartidor, autorizar con un clic, licencia suspendida (D13 a D18, RN-25 a RN-36). Asunciones y adiciones de las dos versiones aprobadas sin cambios |
+| Versión | 1.2 |
+| Estado | 1.0 implementada el 2026-11-28 (backend, Panel y app), sin desplegar. **1.1 del 2026-11-28, implementada en local, sin desplegar:** registro en 3 pasos con la moto del repartidor, autorizar con un clic, licencia suspendida (D13 a D18, RN-25 a RN-36). Asunciones y adiciones de las dos versiones aprobadas sin cambios. **1.2 del 2026-12-22, sin implementar:** tope de 10 repartidores en flotillas de prueba (spec 051) |
 | Depende de | SPEC tenant/036 (APK única, correo del conductor), tenant/013 (Login de conductor), tenant/019 (Disponibilidad), tenant/028 (Permiso GPS), tenant/031 (Canal del Panel y contador de la bandeja), tenant/035 (Logo de la flotilla, RN-60), tenant/003 (Perfil de conductor), 008 (Alta de flotillas) |
 | Reemplaza | SPEC tenant/036: **D1** (el código de flotilla es el slug) y la parte de **RN-16** que dice que todo alta con rol `Conductor` manda la bienvenida (ver §13) |
 
@@ -659,3 +659,14 @@ producción se hace sin autorización expresa.
 - Consulta previa de RN-20 en producción (conductores `Activo` sin perfil `ACTIVO`).
 - ~~Ubicación de la tarjeta del código~~: quedó en Configuración → "Registro de repartidores".
 - (1.1) Cuándo se vuelve a pedir la licencia, y si entonces también la pide el registro de la app.
+
+## Versión 1.2 (2026-12-22): tope de 10 repartidores en prueba (spec 051)
+
+Sin implementar.
+
+- En una flotilla con `tipo = Prueba`, el registro desde la app se rechaza si ya hay 10 repartidores
+  que no están dados de baja, incluidos los que esperan autorización (spec 051, RN-15). El mensaje
+  "Esta flotilla está en prueba y ya tiene 10 repartidores" sale en el campo correo del paso 1
+  (`revisar-correo` y el registro final responden 422 en `email`), que la app publicada ya pinta.
+- El código de flotilla de una prueba se genera antes de crear la flotilla, para mostrarlo en la
+  pantalla de espera (spec 051, RN-05). Mismo formato de D2.

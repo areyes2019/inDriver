@@ -683,3 +683,16 @@ Cada BD Tenant tendrá exactamente el mismo esquema.
 - Un despachador ve y puede operar sobre todos los pedidos y conductores del tenant por igual — no hay segmentación de despachadores por zona ni por sub-flotilla.
 - `compras_paquetes` no lleva `id_tenant`: como cada tenant ya vive en su propia base de datos, esa columna sería redundante. `codigo_paquete` es un identificador libre (no hay tabla `paquetes` formal todavía — los paquetes se definen en configuración/código).
 
+
+## Cambios por la spec 051 (prueba gratis, 2026-12-22)
+
+Sin implementar. El detalle vive en `specs/051-prueba-gratis.md` §11.
+
+- `tenants` (central): `tipo` enum `Cliente`/`Prueba` (default `Cliente`), `origen_registro`,
+  `utm_campaign`, `prueba_repartidores_hoy`, `prueba_numero_exclusivo`, `prueba_quien_despacha`.
+- `verificaciones_prueba` (central, nueva): solicitudes de código por WhatsApp del formulario de
+  prueba; se borran a las 24 h si no se verifican.
+- `paquetes_viajes` (central): fila `PRUEBA-100`, 100 viajes, precio 0, `Inactivo`.
+- Tablas 15 y 15b: el saldo sigue siendo `SUM(compras_paquetes.cantidad_viajes) -
+  COUNT(consumos_viajes_tenant)`, pero desde la spec 051 (D-04) con saldo `<= 0` no se crean envíos
+  nuevos en ninguna flotilla.

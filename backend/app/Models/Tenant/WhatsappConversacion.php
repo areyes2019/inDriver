@@ -14,13 +14,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
-    'usuario_whatsapp', 'telefono', 'nombre_perfil', 'id_cliente', 'ultimo_mensaje_en', 'pide_persona_en', 'bot_pausado_hasta', 'visitas', 'aviso_numero_en', 'pide_llamada_en',
+    'usuario_whatsapp', 'telefono', 'nombre_perfil', 'id_cliente', 'ultimo_mensaje_en', 'pide_persona_en', 'motivo_persona', 'bot_pausado_hasta', 'visitas', 'aviso_numero_en', 'pide_llamada_en',
     'estado_comercial', 'paso_comercial', 'nombre_contacto', 'nombre_negocio', 'tipo_cliente', 'recogida_direccion', 'recogida_lat', 'recogida_lng',
     'pruebas_completadas', 'cotizaciones', 'acepta_comerciales',
 ])]
 #[ObservedBy([WhatsappBandejaObserver::class])]
 class WhatsappConversacion extends Model
 {
+    /** spec 051, RN-21: pasó a una persona porque la flotilla no tiene envíos disponibles. */
+    public const MOTIVO_SIN_SALDO = 'sin_saldo';
+
     protected $table = 'whatsapp_conversaciones';
 
     protected $primaryKey = 'id_conversacion';

@@ -259,3 +259,11 @@ cuenta ya creada en Usuarios, que es donde va el celular. Un conductor sin celul
     `conductores` ni se agrega captura en "Nuevo conductor"/"Editar conductor". Al 2026-12-13 los
     10 conductores de moto-panda en producción tienen celular, porque los 10 se autorregistraron
     desde la app.
+
+## Versión 2026-12-22: tope de 10 repartidores en prueba (spec 051)
+
+Sin implementar. El detalle vive en `../051-prueba-gratis.md`, RN-15.
+
+- En una flotilla con `tipo = Prueba`, "Nuevo conductor" rechaza el alta número 11 con "Esta flotilla
+  está en prueba y ya tiene 10 repartidores". Cuentan los que no están dados de baja, incluidos los
+  que esperan autorización. Con `tipo = Cliente` no hay tope.

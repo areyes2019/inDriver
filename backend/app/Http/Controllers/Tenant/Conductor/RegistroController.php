@@ -10,6 +10,7 @@ use App\Models\Tenant\Usuario;
 use App\Services\AltaPerfilConductor;
 use App\Support\CodigoRegistro;
 use App\Support\TelefonoMexicano;
+use App\Support\TopeRepartidoresPrueba;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,6 +48,9 @@ class RegistroController extends Controller
         ]);
 
         $this->asegurarCodigoDeEstaFlotilla($data['codigo']);
+        // spec 051, RN-15 (tenant/037 v1.2): la flotilla de prueba ya tiene sus 10 repartidores. Va en
+        // `email` porque la app publicada solo pinta los errores de los campos del paso 1.
+        TopeRepartidoresPrueba::exigir('email');
 
         $telefono = TelefonoMexicano::nacional($data['telefono']);
         if ($telefono === null) {
@@ -108,6 +112,8 @@ class RegistroController extends Controller
         ]);
 
         $this->asegurarCodigoDeEstaFlotilla($data['codigo']);
+        // spec 051, RN-15: se avisa al terminar el paso 1, no hasta el final.
+        TopeRepartidoresPrueba::exigir('email');
 
         return response()->json([
             'disponible' => ! Usuario::where('email', mb_strtolower(trim($data['email'])))->exists(),

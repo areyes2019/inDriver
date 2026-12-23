@@ -19,6 +19,12 @@ const router = createRouter({
       component: () => import('../views/landing/LandingView.vue'),
     },
     {
+      // spec 051: "Quiero una prueba". Va antes de `/:slug`; `prueba` es slug reservado.
+      path: '/prueba',
+      name: 'prueba',
+      component: () => import('../views/prueba/PruebaView.vue'),
+    },
+    {
       path: '/admin/login',
       name: 'admin-login',
       component: () => import('../views/admin/LoginView.vue'),

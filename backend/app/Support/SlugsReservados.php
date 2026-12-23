@@ -21,6 +21,9 @@ namespace App\Support;
  * - `assets`: la carpeta del build de Vite.
  * - `privacidad`: página fija del aviso de privacidad (spec 013), servida por nginx antes que el SPA.
  * - `eliminar-cuenta`: página fija para pedir que se borre una cuenta (requisito de Google Play).
+ * - `prueba`, `terminos`: el formulario "Quiero una prueba" (ruta de Vue Router) y la página fija
+ *   de sus términos (spec 051; spec 013 v1.1).
+ * - `whatsapp`, `pidemotopanda`: enlaces cortos que nginx redirige a WhatsApp.
  * - `index`, `login`, `panel`: para que `/{slug}` y `/{slug}/panel` nunca sean ambiguos.
  */
 class SlugsReservados
@@ -39,6 +42,10 @@ class SlugsReservados
         'assets',
         'privacidad',
         'eliminar-cuenta',
+        'prueba',
+        'terminos',
+        'whatsapp',
+        'pidemotopanda',
         'index',
         'login',
         'panel',

@@ -18,6 +18,7 @@ use App\Http\Controllers\Cliente\PedidoController as ClientePedidoController;
 use App\Http\Controllers\Cliente\PerfilController as ClientePerfilController;
 use App\Http\Controllers\ContactoController;
 use App\Http\Controllers\FlotillaCodigoController;
+use App\Http\Controllers\Prueba\PruebaController;
 use App\Http\Controllers\SeguimientoPublicoController;
 use App\Http\Controllers\Tenant\AgenteAvisoController;
 use App\Http\Controllers\Tenant\AuthController as TenantAuthController;
@@ -44,6 +45,7 @@ use App\Http\Controllers\Tenant\DireccionClienteController;
 use App\Http\Controllers\Tenant\MarcaAppController;
 use App\Http\Controllers\Tenant\ModificacionRutaController;
 use App\Http\Controllers\Tenant\PedidoController;
+use App\Http\Controllers\Tenant\PrimerosPasosController;
 use App\Http\Controllers\Tenant\PromocionController;
 use App\Http\Controllers\Tenant\SaldoConductorController;
 use App\Http\Controllers\Tenant\SolicitudRegistroController;
@@ -67,6 +69,15 @@ Route::post('/flotillas/validar-codigo', [FlotillaCodigoController::class, 'vali
 
 // Formulario de contacto de la página pública (vlyyt.mx).
 Route::post('/contacto', [ContactoController::class, 'store'])->middleware('throttle:contacto');
+
+// spec 051: "Quiero una prueba". Público; lo protegen el freno contra robots y los límites.
+Route::prefix('prueba')->middleware('throttle:prueba')->group(function () {
+    Route::get('/opciones', [PruebaController::class, 'opciones']);
+    Route::post('/codigo', [PruebaController::class, 'codigo'])->middleware('throttle:prueba-codigo');
+    Route::post('/codigo/{uuid}/reenviar', [PruebaController::class, 'reenviar'])->middleware('throttle:prueba-codigo');
+    Route::post('/codigo/{uuid}/confirmar', [PruebaController::class, 'confirmar']);
+    Route::post('/{uuid}/crear', [PruebaController::class, 'crear']);
+});
 
 Route::prefix('admin')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:admin-login');
@@ -118,6 +129,8 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
     });
 
     Route::post('/login', [TenantAuthController::class, 'login'])->middleware('throttle:tenant-login');
+    // spec 051, RN-13: entrada única al Panel recién creado de una prueba.
+    Route::post('/prueba/entrar', [TenantAuthController::class, 'entrarPrueba'])->middleware('throttle:tenant-login');
     Route::post('/forgot-password', [TenantAuthController::class, 'forgotPassword']);
     Route::post('/reset-password', [TenantAuthController::class, 'resetPassword']);
 
@@ -174,6 +187,10 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
                 // piden al pintar la conversación, así que van en el bucket de lectura.
                 Route::get('/whatsapp/archivos/{mensaje}', [WhatsappBandejaController::class, 'archivo']);
             });
+
+        // spec 051, T-05: lectura del Panel, en el bucket de lecturas.
+        Route::middleware(['throttle:tenant-panel-lectura', 'rol.tenant:AdminCliente'])
+            ->get('/primeros-pasos', [PrimerosPasosController::class, 'show']);
 
         Route::middleware(['throttle:tenant-usuarios', 'rol.tenant:AdminCliente'])->group(function () {
             Route::get('/usuarios', [UsuarioController::class, 'index']);

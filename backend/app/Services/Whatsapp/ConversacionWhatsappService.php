@@ -34,6 +34,7 @@ use App\Services\TarifaService;
 use App\Support\HoraOperacion;
 use App\Support\HorarioAtencion;
 use App\Support\Programacion;
+use App\Support\SinSaldoDeEnvios;
 use App\Support\TelefonoMexicano;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -2979,6 +2980,14 @@ class ConversacionWhatsappService
             );
         }
 
+        // spec 051, RN-21 (031 RN-178): sin envíos disponibles no se crea el pedido; lo atiende una
+        // persona. La hoja se queda en el resumen para que, con saldo, se pueda confirmar después.
+        if (! $solicitud->esPrueba() && $solicitud->estado === WhatsappSolicitud::CONFIRMANDO && ! SinSaldoDeEnvios::hay()) {
+            $conversacion->motivo_persona = WhatsappConversacion::MOTIVO_SIN_SALDO;
+
+            return $this->pedirPersona($conversacion, 'sin_saldo');
+        }
+
         $tomada = WhatsappSolicitud::whereKey($solicitud->id_solicitud)
             ->where('estado', WhatsappSolicitud::CONFIRMANDO)
             ->whereNull('id_pedido')
@@ -3017,6 +3026,12 @@ class ConversacionWhatsappService
         try {
             // spec tenant/049, RN-32: la creación vuelve a revisar que la hoja sea de un envío real.
             $pedido = $this->creacion->crearDesdeWhatsapp($solicitud, $this->datosDelPedido($solicitud, $cliente), $apartar);
+        } catch (SinSaldoDeEnvios) {
+            // spec 051, RN-21: el saldo se acabó entre la revisión de arriba y el alta.
+            WhatsappSolicitud::whereKey($solicitud->id_solicitud)->update(['estado' => WhatsappSolicitud::CONFIRMANDO]);
+            $conversacion->motivo_persona = WhatsappConversacion::MOTIVO_SIN_SALDO;
+
+            return $this->pedirPersona($conversacion, 'sin_saldo');
         } catch (PromocionNoDisponible) {
             // Ya no queda: sin pedido, de vuelta al resumen con lo que toque ahora.
             $vista = Promocion::find($idPromocion);

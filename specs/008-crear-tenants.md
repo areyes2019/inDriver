@@ -223,3 +223,15 @@ así que se exige reingresar la contraseña del ADMIN_CENTRAL como confirmación
 19. (Corrección) La baja se registra en `logs_centrales` (`tipo = 'TENANT'`, `accion = 'BAJA'`)
     antes de ejecutar el borrado físico, siguiendo el mismo patrón de auditoría que ya usan alta,
     edición y cambio de estado.
+
+## Versión 2026-12-22: alta de flotillas de prueba (spec 051)
+
+Sin implementar. El detalle vive en `051-prueba-gratis.md`.
+
+- Además del alta desde el panel de ADMIN_CENTRAL, una flotilla se puede crear sola desde
+  `vlyyt.mx/prueba`, con el mismo proceso (registro en `tenants`, base propia, rollback a mano si
+  falla) y sin `id_admin` (spec 051, RN-10 a RN-14).
+- `tenants` suma `tipo` (`Cliente`/`Prueba`, default `Cliente`), `origen_registro`, `utm_campaign` y
+  las tres respuestas del paso 2 (spec 051 §11.1). El alta central sigue creando `Cliente`.
+- En el alta de prueba, `razon_social` toma el nombre del negocio y `rfc` queda vacío.
+- Log nuevo `accion = 'ALTA_PRUEBA'`.

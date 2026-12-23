@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-013 |
 | Módulo | Sitio público |
-| Versión | 1.0 |
-| Estado | Aprobada el 2026-11-08 |
+| Versión | 1.1 |
+| Estado | Aprobada el 2026-11-08. 1.1 del 2026-12-22 (sin implementar): `/terminos` y slugs `prueba` y `terminos`, por la spec 051 |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-031 (pedidos por WhatsApp) |
 
@@ -106,3 +106,13 @@ Cada apartado de la página:
 2. Ver el código fuente de la página: el texto está ahí, sin depender de JavaScript.
 3. Intentar crear una flotilla con slug `privacidad`: se rechaza.
 4. Pegar la URL en **Configuración de la app > Básica > URL de la política de privacidad** en Meta y publicar la app.
+
+## Versión 1.1 (2026-12-22): términos de la prueba y slugs nuevos (spec 051)
+
+Sin implementar.
+
+- Página pública nueva `/terminos` con los términos de la prueba gratis, estática y sin sesión, como
+  `/privacidad` (spec 051 §8.7, D-06). Los términos completos del servicio siguen fuera.
+- El formulario de prueba pide aceptar el aviso de privacidad y esos términos en una sola casilla.
+- Slugs reservados: se suman `prueba` y `terminos`. Antes de programar se revisa que ninguna
+  flotilla los use.

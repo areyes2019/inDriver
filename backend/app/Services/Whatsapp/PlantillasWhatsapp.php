@@ -36,6 +36,12 @@ final class PlantillasWhatsapp
     public const RECIBE_EN_CAMINO = 'recibe_en_camino_v1';
 
     /**
+     * El código del formulario "Quiero una prueba" (spec 051, D-02; tenant/031 RN-179). Es de
+     * Autenticación, no de utilidad: no va en `PLANTILLAS` y la da de alta `whatsapp:plantilla-codigo-prueba`.
+     */
+    public const CODIGO_PRUEBA = 'vlyyt_codigo_prueba';
+
+    /**
      * nombre => [texto con {{n}}, ejemplo de cada variable, y los botones de respuesta rápida si los
      * lleva]. Meta exige un ejemplo por variable. Los botones se mandan con un `payload` propio de
      * cada envío (spec tenant/046, RN-37), en el mismo orden que aquí.

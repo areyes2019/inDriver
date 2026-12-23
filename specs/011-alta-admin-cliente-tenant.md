@@ -269,3 +269,13 @@ Ninguno.
 2. Helper `App\Support\UrlPanelTenant::login()` compartido por los dos correos de credenciales.
 3. Prueba del contenido renderizado del correo en `TenantTest`.
 4. Esta enmienda, al final de la spec, en vez de reescribirla.
+
+## Versión 2026-12-22: AdminCliente de una flotilla de prueba (spec 051)
+
+Sin implementar. El detalle vive en `051-prueba-gratis.md`.
+
+- En una flotilla de prueba la contraseña no se genera al azar: la elige el prospecto en el paso 3
+  del formulario y llega ya con hash.
+- No se manda el correo de credenciales. En su lugar va el correo de bienvenida de la prueba (enlace
+  al Panel, código de la flotilla y enlace de la app, sin contraseña; spec 051, RN-23).
+- La creación devuelve la sesión del AdminCliente y el navegador entra directo al Panel (RN-13).

@@ -261,6 +261,56 @@ class WhatsappClient
     }
 
     /**
+     * El código de la prueba gratis, con la plantilla de Autenticación (spec 051, D-02 y RN-06). Meta
+     * exige el código dos veces: en el texto y en el botón "Copiar código".
+     *
+     * @return string El id que Meta le asignó al mensaje.
+     *
+     * @throws RequestException
+     */
+    public function enviarCodigo(WhatsappNumero $numero, string $telefono, string $codigo): string
+    {
+        return $this->enviar($numero, ['to' => $telefono], [
+            'type' => 'template',
+            'template' => [
+                'name' => PlantillasWhatsapp::CODIGO_PRUEBA,
+                'language' => ['code' => PlantillasWhatsapp::IDIOMA],
+                'components' => [
+                    ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $codigo]]],
+                    ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $codigo]]],
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * Da de alta la plantilla de Autenticación del código de la prueba (spec 051, PD-01; tenant/031
+     * RN-179). El texto lo pone Meta; solo se elige la recomendación de seguridad, la vigencia y el
+     * botón de copiar.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws RequestException
+     */
+    public function crearPlantillaCodigo(WhatsappNumero $numero): array
+    {
+        return Http::withToken($numero->access_token)
+            ->timeout(15)
+            ->post($this->urlGraph("{$numero->waba_id}/message_templates"), [
+                'name' => PlantillasWhatsapp::CODIGO_PRUEBA,
+                'language' => PlantillasWhatsapp::IDIOMA,
+                'category' => 'AUTHENTICATION',
+                'components' => [
+                    ['type' => 'BODY', 'add_security_recommendation' => true],
+                    ['type' => 'FOOTER', 'code_expiration_minutes' => (int) config('prueba.codigo.vence_minutos')],
+                    ['type' => 'BUTTONS', 'buttons' => [['type' => 'OTP', 'otp_type' => 'COPY_CODE', 'text' => 'Copiar código']]],
+                ],
+            ])
+            ->throw()
+            ->json();
+    }
+
+    /**
      * Da de alta una plantilla de utilidad en la cuenta de WhatsApp (RN-53).
      *
      * @param  list<string>  $ejemplo
