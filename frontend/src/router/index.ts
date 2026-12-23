@@ -13,7 +13,7 @@ const router = createRouter({
   },
   routes: [
     {
-      // Página pública de motopanda.mx: lo que hace el sistema, el precio y el contacto.
+      // Página pública de vlyyt.mx: lo que hace el sistema, el precio y el contacto.
       path: '/',
       name: 'landing',
       component: () => import('../views/landing/LandingView.vue'),

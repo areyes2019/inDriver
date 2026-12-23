@@ -1,4 +1,4 @@
-Nuevo contacto desde motopanda.mx
+Nuevo contacto desde vlyyt.mx
 
 Nombre: {{ $contacto->nombre }}
 Flotilla o empresa: {{ $contacto->empresa ?: '—' }}

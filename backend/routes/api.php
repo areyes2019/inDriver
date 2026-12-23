@@ -65,7 +65,7 @@ Route::post('/webhooks/whatsapp', [WhatsappWebhookController::class, 'recibir'])
 Route::post('/flotillas/validar-codigo', [FlotillaCodigoController::class, 'validar'])
     ->middleware('throttle:codigo-flotilla');
 
-// Formulario de contacto de la página pública (motopanda.mx).
+// Formulario de contacto de la página pública (vlyyt.mx).
 Route::post('/contacto', [ContactoController::class, 'store'])->middleware('throttle:contacto');
 
 Route::prefix('admin')->group(function () {

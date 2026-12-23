@@ -30,7 +30,7 @@ const POLILINEA_DE_PRUEBA = '_p~iF~ps|U_ulLnnqC_mqNvxq`@';
 
 beforeEach(function () {
     $this->withoutMiddleware(ValidateCsrfToken::class);
-    config(['services.google_maps.key' => 'llave-de-prueba', 'app.frontend_url' => 'https://motopanda.mx']);
+    config(['services.google_maps.key' => 'llave-de-prueba', 'app.frontend_url' => 'https://vlyyt.mx']);
 
     gc_collect_cycles();
     foreach (glob(database_path('delivery_tenant_*')) as $file) {
@@ -225,7 +225,7 @@ it('"Avísale a quien recibe" abre su chat con el mensaje ya escrito', function 
 
     expect($destino)->toStartWith('https://wa.me/524611234567?text=')
         ->and(rawurldecode(substr($destino, strpos($destino, '=') + 1)))
-        ->toBe("Hola, te mandé un envío con Moto Uno, folio PED-000012. Lo lleva Juan. Puedes seguirlo aquí: https://motopanda.mx/envio/moto-uno/{$clave}");
+        ->toBe("Hola, te mandé un envío con Moto Uno, folio PED-000012. Lo lleva Juan. Puedes seguirlo aquí: https://vlyyt.mx/envio/moto-uno/{$clave}");
 });
 
 it('reenvía la posición a la página solo con enlace activo y sin repetir', function () {

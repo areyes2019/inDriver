@@ -51,7 +51,7 @@ const animar =
       <span class="size-2.5 rounded-full bg-amber-400" />
       <span class="size-2.5 rounded-full bg-green-400" />
       <span class="ml-3 rounded-md bg-white px-3 py-0.5 text-[10px] text-gray-400">
-        motopanda.mx/tu-flotilla/panel
+        vlyyt.mx/tu-flotilla/panel
       </span>
     </div>
 

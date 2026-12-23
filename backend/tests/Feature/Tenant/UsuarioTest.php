@@ -248,10 +248,10 @@ it('brands the conductor welcome email as Moto Panda and signs it with the floti
 });
 
 it('shows the flotilla logo in the conductor email, or its initial when there is none', function () {
-    $conLogo = correoConductor(logoUrl: 'https://motopanda.mx/logo-abc.png')['html'];
+    $conLogo = correoConductor(logoUrl: 'https://vlyyt.mx/logo-abc.png')['html'];
     $sinLogo = correoConductor()['html'];
 
-    expect($conLogo)->toContain('<img src="https://motopanda.mx/logo-abc.png" alt="Moto Celaya"')
+    expect($conLogo)->toContain('<img src="https://vlyyt.mx/logo-abc.png" alt="Moto Celaya"')
         ->and($sinLogo)->not->toContain('<img')
         ->and(preg_match('/line-height:96px;">M</', $sinLogo))->toBe(1);
 });

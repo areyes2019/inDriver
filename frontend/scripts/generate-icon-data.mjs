@@ -103,7 +103,7 @@ const TABLER_ICON_NAMES = [
   'mail',
   'sparkles',
   'route',
-  // Página pública de motopanda.mx.
+  // Página pública de vlyyt.mx.
   'robot',
   'robot-off',
   'device-mobile',

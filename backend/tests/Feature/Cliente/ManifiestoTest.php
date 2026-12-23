@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\File;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    config(['app.frontend_url' => 'https://motopanda.mx']);
+    config(['app.frontend_url' => 'https://vlyyt.mx']);
 
     gc_collect_cycles();
     foreach (glob(database_path('delivery_tenant_*')) as $file) {
@@ -46,9 +46,9 @@ it('serves a manifest with the fleet name, its own id and scope, and the icons',
         ->assertOk()
         ->assertHeader('Content-Type', 'application/manifest+json')
         ->assertJsonPath('name', 'Moto Celaya')
-        ->assertJsonPath('id', 'https://motopanda.mx/pide/moto-celaya/')
-        ->assertJsonPath('start_url', 'https://motopanda.mx/pide/moto-celaya/')
-        ->assertJsonPath('scope', 'https://motopanda.mx/pide/moto-celaya/')
+        ->assertJsonPath('id', 'https://vlyyt.mx/pide/moto-celaya/')
+        ->assertJsonPath('start_url', 'https://vlyyt.mx/pide/moto-celaya/')
+        ->assertJsonPath('scope', 'https://vlyyt.mx/pide/moto-celaya/')
         ->assertJsonPath('display', 'standalone')
         ->assertJsonPath('icons.2.purpose', 'maskable');
 });

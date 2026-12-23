@@ -7,7 +7,7 @@ import MaquetaWhatsapp from './components/MaquetaWhatsapp.vue'
 import FormularioContacto from './components/FormularioContacto.vue'
 
 /**
- * Página pública de motopanda.mx: qué hace el sistema para una flotilla de motos, cuánto cuesta y
+ * Página pública de vlyyt.mx: qué hace el sistema para una flotilla de motos, cuánto cuesta y
  * cómo contactarnos. Todo lo que promete existe hoy en el sistema.
  *
  * Las imágenes viven en `public/landing/` en WebP, en dos anchos: el navegador elige con `srcset`

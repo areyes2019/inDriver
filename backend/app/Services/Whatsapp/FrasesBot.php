@@ -37,7 +37,7 @@ class FrasesBot
         ],
         // RN-140: el texto por omisión del aviso del número nuevo.
         'aviso_numero_nuevo' => [
-            '¿Buscabas a Moto Panda? Ahora estamos en el 461 299 7765 👉 motopanda.mx/whatsapp',
+            '¿Buscabas a Moto Panda? Ahora estamos en el 461 299 7765 👉 vlyyt.mx/whatsapp',
         ],
         // RN-77: cuando el cliente se despide y la IA no dio reacción.
         'despedida' => [

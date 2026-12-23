@@ -902,7 +902,7 @@ it('a "¿dónde va mi envío?" sin repartidor todavía promete el enlace', funct
 });
 
 it('a "¿dónde va mi envío?" contesta con el enlace y el botón, aunque haya escrito BAJA', function () {
-    config(['app.frontend_url' => 'https://motopanda.mx']);
+    config(['app.frontend_url' => 'https://vlyyt.mx']);
     $cliente = Cliente::create(['nombre' => 'Abdias', 'telefono' => '4613581090', 'estado' => 'Activo']);
     $cliente->cambiarAvisosWhatsapp(false, 'prueba');
     $this->conversacion->update(['id_cliente' => $cliente->id_cliente]);
@@ -910,7 +910,7 @@ it('a "¿dónde va mi envío?" contesta con el enlace y el botón, aunque haya e
     iaDevuelve(['intencion' => 'otra', 'pregunta_frecuente' => 'donde_va_mi_envio']);
 
     $respuesta = clienteEscribe($this->conversacion, ['texto' => 'Pásame el link de mi envío']);
-    $enlace = 'https://motopanda.mx/envio/moto-uno/'.PedidoSeguimiento::sole()->clave;
+    $enlace = 'https://vlyyt.mx/envio/moto-uno/'.PedidoSeguimiento::sole()->clave;
 
     expect($respuesta->texto)->toContain("Tu envío PED-000001 lo puedes seguir aquí, en el mapa: {$enlace}")
         ->and($respuesta->enlace)->toBe($enlace);

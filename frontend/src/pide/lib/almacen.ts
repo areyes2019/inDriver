@@ -1,6 +1,6 @@
 /**
  * Almacenamiento en el teléfono por flotilla (spec tenant/035, RN-09). Todas las llaves llevan el
- * slug, así que dos flotillas instaladas desde motopanda.mx nunca leen ni borran lo de la otra.
+ * slug, así que dos flotillas instaladas desde vlyyt.mx nunca leen ni borran lo de la otra.
  *
  * Cada acceso va protegido: en modo privado o con el sitio bloqueado el navegador lanza error, y la
  * app debe seguir funcionando, solo sin recordar.

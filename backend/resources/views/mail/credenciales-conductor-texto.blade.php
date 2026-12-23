@@ -31,4 +31,4 @@ Saludos,
 El equipo de {!! $flotilla !!}
 
 --
-Enviado por Moto Panda · motopanda.mx
+Enviado por Moto Panda · vlyyt.mx

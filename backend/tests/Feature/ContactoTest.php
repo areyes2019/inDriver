@@ -7,7 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Formulario de contacto de la página pública (motopanda.mx).
+ * Formulario de contacto de la página pública (vlyyt.mx).
  */
 uses(RefreshDatabase::class);
 

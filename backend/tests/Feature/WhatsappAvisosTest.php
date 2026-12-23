@@ -128,7 +128,7 @@ it('encola el aviso cuando el pedido cambia a un estado que se avisa', function 
 });
 
 it('avisa al cliente de un pedido de WhatsApp con el enlace de seguimiento, una sola vez', function () {
-    config(['app.frontend_url' => 'https://motopanda.mx']);
+    config(['app.frontend_url' => 'https://vlyyt.mx']);
     fingirMetaParaAvisos();
     $pedido = pedidoDeWhatsapp();
 
@@ -137,7 +137,7 @@ it('avisa al cliente de un pedido de WhatsApp con el enlace de seguimiento, una 
 
     // spec tenant/043, §7 y criterio 1: botón "Ver mi envío", enlace escrito y "Avísale a…".
     $clave = PedidoSeguimiento::sole()->clave;
-    $enlace = "https://motopanda.mx/envio/moto-uno/{$clave}";
+    $enlace = "https://vlyyt.mx/envio/moto-uno/{$clave}";
 
     Http::assertSentCount(1);
     Http::assertSent(fn (PeticionHttp $p) => $p['to'] === '5214619998877'

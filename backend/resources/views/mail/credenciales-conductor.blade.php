@@ -75,7 +75,7 @@
                         </td>
                     </tr>
                     <tr>
-                        <td align="center" style="padding:16px 28px;border-top:1px solid #e9e6f2;font-size:12px;color:#8a8699;">Enviado por Moto Panda · motopanda.mx</td>
+                        <td align="center" style="padding:16px 28px;border-top:1px solid #e9e6f2;font-size:12px;color:#8a8699;">Enviado por Moto Panda · vlyyt.mx</td>
                     </tr>
                 </table>
             </td>

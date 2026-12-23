@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Formulario de contacto de la página pública (motopanda.mx). Guarda el mensaje y avisa por correo a
+ * Formulario de contacto de la página pública (vlyyt.mx). Guarda el mensaje y avisa por correo a
  * `contacto@motopanda.mx`. Si el correo falla, el mensaje ya quedó guardado y el interesado no ve
  * ningún error: no es su culpa.
  *
