@@ -409,7 +409,7 @@ it('BAJA apaga los avisos y ALTA los enciende, sin pasar por la IA', function ()
     $this->mock(ExtractorPedidoIA::class)->shouldNotReceive('extraer');
 
     $baja = clienteEscribe($this->conversacion, ['texto' => ' baja. ']);
-    expect($baja->texto)->toContain('ya no te mandaremos avisos')
+    expect($baja->texto)->toContain('ya no te escribiremos')
         ->and($cliente->fresh()->avisos_whatsapp)->toBeFalse()
         ->and($cliente->fresh()->avisos_whatsapp_por)->toContain('BAJA');
 
@@ -519,7 +519,7 @@ it('con el bot pausado no contesta, pero BAJA sí', function () {
     );
 
     expect($atender('¿ya viene?'))->toBeNull()
-        ->and($atender('BAJA')?->texto)->toContain('ya no te mandaremos avisos');
+        ->and($atender('BAJA')?->texto)->toContain('ya no te escribiremos');
 
     $this->travel(121)->minutes();
     expect($this->conversacion->fresh()->botPausado())->toBeFalse();

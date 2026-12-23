@@ -486,7 +486,7 @@ class FrasesBot
             'Te aviso por aquí cómo va tu envío. Si no quieres avisos, escribe BAJA.',
         ],
         'baja' => [
-            'Listo, ya no te mandaremos avisos de tus envíos. Si los quieres de nuevo, escribe ALTA.',
+            'Listo, ya no te escribiremos para avisos ni promociones. Si cambias de opinión, escribe ALTA.',
         ],
         'alta' => [
             '¡Listo! Te volveremos a avisar por aquí cómo van tus envíos.',
