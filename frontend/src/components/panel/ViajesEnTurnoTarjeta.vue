@@ -121,30 +121,32 @@ function cuando(viaje: ViajeEnTurno): string {
         class="text-heading"
         aria-hidden="true"
       />
-      <h2 class="text-base font-bold text-heading">
+      <h2 class="truncate text-base font-bold text-heading">
         Viajes en turno <span class="text-sidebar-activo">({{ viajes.length }})</span>
       </h2>
       <UiEstadoConexion punto :estado="panel.conexion" :desincronizado="panel.desincronizado" />
+      <!-- spec tenant/047 v1.9, D-55: botón redondo solo con "+"; el texto va en el tooltip. -->
       <button
         v-if="puedeCrear"
         type="button"
-        class="ml-auto flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-activo focus-visible:ring-offset-2"
+        class="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-activo focus-visible:ring-offset-2"
         :class="
           sinSaldo
             ? 'bg-slate-200 text-slate-500'
             : 'bg-sidebar-activo text-white hover:bg-violet-800'
         "
+        :title="sinSaldo ? 'Sin envíos disponibles' : 'Nuevo envío'"
+        :aria-label="sinSaldo ? 'Sin envíos disponibles' : 'Nuevo envío'"
         :aria-disabled="sinSaldo"
         :aria-expanded="sinSaldo ? avisoSinSaldo : undefined"
         @click="nuevoEnvio"
       >
         <Icon
           :icon="sinSaldo ? 'tabler:ban' : 'tabler:plus'"
-          width="16"
-          height="16"
+          width="20"
+          height="20"
           aria-hidden="true"
         />
-        {{ sinSaldo ? 'Sin envíos disponibles' : 'Nuevo envío' }}
       </button>
     </header>
 
@@ -257,7 +259,11 @@ function cuando(viaje: ViajeEnTurno): string {
                   }}</span>
                   <span class="shrink-0 text-xs text-body">{{ cuando(viaje) }}</span>
                 </span>
-                <span class="block truncate text-sm text-body">
+                <!-- spec tenant/047 v1.9, D-56: una línea con "…"; completa al pasar el mouse. -->
+                <span
+                  class="block truncate text-sm text-body"
+                  :title="viaje.direccion_entrega || undefined"
+                >
                   → {{ coloniaOTramo(viaje.direccion_entrega) }}
                 </span>
               </span>

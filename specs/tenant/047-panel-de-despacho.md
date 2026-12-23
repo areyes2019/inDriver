@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-047 |
 | Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
-| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) · 1.7 (2026-12-22: avisos del agente por eventos, por la spec 050 §5.8; implementada, sin desplegar) · 1.8 (2026-12-22: primeros pasos y sin saldo, por la spec 051; sin implementar) |
+| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) · 1.7 (2026-12-22: avisos del agente por eventos, por la spec 050 §5.8; implementada, sin desplegar) · 1.8 (2026-12-22: primeros pasos y sin saldo, por la spec 051; sin implementar) · 1.9 (2026-12-23: Viajes en turno más angosta y "+" redondo; implementada) |
 | Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
 | Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
 | Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
@@ -580,3 +580,30 @@ Sin implementar.
   paquete (evento de saldo en vivo).
 - Bandeja: motivo nuevo "Sin saldo de envíos" cuando WhatsApp pasa a una persona por falta de saldo
   (tenant/031 RN-178).
+
+## Versión 1.9 (2026-12-23): Viajes en turno más angosta
+
+Implementada el 2026-12-23. Cambia la sección 6 y agrega criterios a la sección 12.
+
+| # | Decisión |
+|---|---|
+| D-54 | En computadora, la tarjeta Viajes en turno baja de 22rem (352 px) a **17rem (272 px)**. El ancho que libera se lo queda el mapa. En celular no cambia: sigue a todo lo ancho, arriba del mapa (sección 9) |
+| D-55 | "+ Nuevo envío" del encabezado se vuelve un **botón redondo solo con "+"**, morado. Al pasar el mouse dice "Nuevo envío" (tooltip y `aria-label`). Sin saldo (versión 1.8) es el mismo círculo, gris, con el ícono de prohibido; tooltip "Sin envíos disponibles" y al tocarlo abre el mismo aviso con "Comprar envíos". Reemplaza el texto del botón de D-22 y de la versión 1.8 |
+| D-56 | En cada renglón, la dirección de destino va en **una sola línea y se corta con "…"** si no cabe; la dirección completa aparece al pasar el mouse. El precio y "Hace X min" siguen a la derecha |
+| D-57 | La maqueta del Panel de la página de inicio (landing) **no cambia** |
+
+- **Sección 6:** Viajes en turno mide 17rem de ancho fijo; el mapa ocupa el resto de la fila.
+- **Primeros pasos** y el aviso "Se acabaron tus envíos" se quedan dentro de la tarjeta; con menos
+  ancho pueden ocupar más líneas.
+- El centrado del mapa con los paneles (`enfoqueConPaneles`) mide el ancho real de la tarjeta; no
+  necesita cambios.
+
+**Criterios de aceptación (agregados a la sección 12):**
+
+- En computadora, la tarjeta Viajes en turno mide 17rem y el mapa es 5rem más ancho que antes.
+- El encabezado (ícono, "Viajes en turno (N)", punto de conexión y "+") cabe en una sola línea, con
+  saldo y sin saldo, con N de hasta 3 cifras.
+- El "+" muestra "Nuevo envío" al pasar el mouse y lo anuncia el lector de pantalla; el espectador
+  sigue sin verlo (D-22).
+- Una dirección larga se corta con "…" sin empujar el precio ni la hora fuera de la tarjeta.
+- En celular la tarjeta se ve igual que antes, salvo el botón "+".

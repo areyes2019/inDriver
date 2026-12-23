@@ -162,9 +162,9 @@ const puedeCrear = computed(() => auth.esOperativo && !auth.esEspectador)
       <div class="flex min-w-0 flex-1 flex-col gap-3">
         <!-- En el teléfono se apilan: Viajes en turno, mapa, Viajes tomados (spec 047, sección 9) -->
         <div class="flex min-h-0 flex-1 flex-col gap-3 md:flex-row">
-          <!-- Viajes en turno, tarjeta fija arriba a la izquierda: tenant/047 (parte 3), tenant/008 (versión 2026-12-17) -->
+          <!-- Viajes en turno, tarjeta fija arriba a la izquierda: tenant/047 (parte 3; D-54, 17rem), tenant/008 (versión 2026-12-17) -->
           <ViajesEnTurnoTarjeta
-            class="h-[24rem] w-full shrink-0 md:h-auto md:w-[22rem]"
+            class="h-[24rem] w-full shrink-0 md:h-auto md:w-[17rem]"
             :seleccionado-id="idSeleccionadoEnTurno"
             :puede-crear="puedeCrear"
             @seleccionar="onSeleccionarEnTurno"
