@@ -932,6 +932,20 @@ dos regresiones: por la regla del dueño **no se activa** todavía.
 v5 cotiza siempre, pero se equivoca más en quién entrega y quién recibe (lo que manda al repartidor al
 lugar equivocado). v3 sigue activa; v5 no se activa.
 
+*Separación de causas (2026-12-24, 5 casos × 3, USD 0.18):* v6 = `identidad.v2` + `cliente.v3`; v7 =
+`identidad.v1` + `cliente.v5`.
+
+| Caso | v6 | v7 |
+|---|---|---|
+| real-08 | 3/3 | 3/3 |
+| real-14 | 3/3 | 3/3 |
+| inv-30 | 3/3 | 3/3 |
+| inv-34 | 1/3 | 3/3 |
+| inv-37 | 1/3 | 0/3 |
+
+Ninguna parte sola causa los errores de papeles de v5: aparecen con la combinación de la identidad
+literal y el papel comercial. v7 (identidad corta + papel comercial) es la mejor en estos casos.
+
 **Plan de pruebas reales por WhatsApp (moto-panda, teléfonos de prueba):**
 
 Antes: el agente solo atiende a clientes registrados con un teléfono de la lista de prueba; un
