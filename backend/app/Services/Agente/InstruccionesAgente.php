@@ -50,6 +50,16 @@ class InstruccionesAgente
             self::CLIENTE => ['identidad.v2', 'cliente.v5'],
             self::DESPACHADOR => ['identidad.v2', 'despachador.v2'],
         ],
+        // 2026-12-24, solo para separar causas en la evaluación: la identidad literal con el papel de
+        // v3 (v6) y la identidad corta con el papel comercial de v5 (v7). Ninguna se activa así.
+        'v6' => [
+            self::CLIENTE => ['identidad.v2', 'cliente.v3'],
+            self::DESPACHADOR => ['identidad.v2', 'despachador.v2'],
+        ],
+        'v7' => [
+            self::CLIENTE => ['identidad.v1', 'cliente.v5'],
+            self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
+        ],
     ];
 
     /** Lo que se agrega cuando un aviso pasa a una persona (§5.8). */
