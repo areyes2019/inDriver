@@ -199,4 +199,8 @@ it('la v4 lleva la identidad casi literal y la iniciativa comercial, pero no es 
         ->and($cliente['texto'])->toContain('CLIENTES RECURRENTES')
         ->and($cliente['texto'])->toContain('Iniciativa comercial, sin insistir')
         ->and($despachador['partes'])->toBe('identidad.v2+despachador.v2');
+
+    $instrucciones->usar('v5');
+
+    expect($instrucciones->armar(InstruccionesAgente::CLIENTE)['partes'])->toBe('identidad.v2+cliente.v5');
 });

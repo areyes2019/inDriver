@@ -44,6 +44,12 @@ class InstruccionesAgente
             self::CLIENTE => ['identidad.v2', 'cliente.v4'],
             self::DESPACHADOR => ['identidad.v2', 'despachador.v2'],
         ],
+        // 2026-12-24: v4 sin sus fallas (no repite precios sin consultarlos, cotiza cuando hay dos
+        // lugares y pregunta papeles solo si son ambiguos). En evaluación, sin activar.
+        'v5' => [
+            self::CLIENTE => ['identidad.v2', 'cliente.v5'],
+            self::DESPACHADOR => ['identidad.v2', 'despachador.v2'],
+        ],
     ];
 
     /** Lo que se agrega cuando un aviso pasa a una persona (§5.8). */
