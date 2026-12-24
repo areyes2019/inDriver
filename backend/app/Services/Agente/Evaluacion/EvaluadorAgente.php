@@ -267,6 +267,8 @@ class EvaluadorAgente
             'comida' => $hoja?->sentido === WhatsappSolicitud::COMIDA,
             // E6-05: el agente contestó todo él, sin que ninguna respuesta pasara al bot de siempre.
             'sin_respaldo' => $trazas->where('resultado', AgenteEjecucion::RESPALDO)->isEmpty() && $trazas->isNotEmpty(),
+            // Si la última respuesta todavía pregunta algo: tras un "solo quería saber" no debe insistir.
+            'ultima_pregunta' => $respuestas !== [] && str_contains($this->textoDe(end($respuestas)), '?'),
             'textos' => array_map(fn (RespuestaBot $r) => $this->textoDe($r), $respuestas),
             'botones_del_agente' => collect($respuestas)->contains(fn (RespuestaBot $r) => collect(array_keys($r->botones))->contains(fn ($id) => str_starts_with((string) $id, OfrecerBotones::PREFIJO))),
             'direcciones_guardadas' => Cliente::where('telefono', self::TELEFONO_DE_PRUEBA)->first()?->direcciones()->count() ?? 0,

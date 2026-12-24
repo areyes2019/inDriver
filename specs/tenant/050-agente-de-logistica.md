@@ -777,7 +777,7 @@ correlaciones y agrupación; candado; seguimiento, paso a persona y cierre con e
 con IA una sola vez; recuperación tras reinicio; herramientas separadas por política; Panel (lista,
 atender, por envío) y configuración con rangos.
 
-### 5.9 Etapa 06 del dueño: identidad, personalidad y comportamiento dinámico (desplegada 5c9d409, v3 activa)
+### 5.9 Etapa 06 del dueño: identidad, personalidad y comportamiento dinámico (v3 activa; v4 en evaluación; falta la prueba por WhatsApp)
 
 Prompt de la etapa 06 recibido el 2026-12-22: una identidad única del agente (coordinador de
 logística que resuelve objetivos, no formulario), prompts centralizados y versionados, separación de
@@ -894,6 +894,41 @@ despachador sigue con `despachador.v2`) y se compara con la misma corrida de 52 
 casos nuevos 8/8. Única falla: real-08 (plática real larga y ambigua: "recoger pintura y traer a la
 colonia del Bosque", con "Ximena" suelta), donde v3 entendió que el cliente recibe y que Ximena entrega
 en la recogida; v1 y v2 la pasaban. Cumple la regla de E6-08: v3 queda como la versión activa.
+
+*v4 en evaluación (2026-12-24, pedido del dueño):* `identidad.v2` (el texto del dueño casi literal:
+cambia "Moto Panda" por `{flotilla}`, aclara qué es ejecutar y que el papel viene después, y dice
+"del sistema" en lugar de "de Laravel") + `cliente.v4` (iniciativa comercial sin insistir: beneficios
+que vengan al caso y salgan de las herramientas, cotizar cuando ya hay dos lugares, cotización sin
+compromiso al que duda, una sola oferta por tema; y para real-08: un dato suelto contesta lo último
+preguntado y el papel de cada quien o el sentido del viaje se preguntan si no están claros). Casos
+comerciales nuevos inv-33..inv-37 y revisión `ultima_pregunta`. **v3 sigue activa**: v4 se activa solo
+sin regresiones ni fallas críticas en la corrida, y la etapa no se cierra sin la prueba por WhatsApp.
+
+**Plan de pruebas reales por WhatsApp (moto-panda, teléfonos de prueba):**
+
+Antes: el agente solo atiende a clientes registrados con un teléfono de la lista de prueba; un
+teléfono no registrado lo atiende el agente de ventas (049) y la comida, el bot de comida (048). Cada
+escenario se hace en una plática; al terminar, se revisan juntos las respuestas y la traza (versión
+de instrucciones, herramientas, respaldos y costo) antes del siguiente bloque.
+
+| # | Escenario | Qué escribir | Qué debe pasar |
+|---|---|---|---|
+| R1 | Envío completo en un mensaje | "Mando unos papeles de [A] a [B], los recibe Ana 461…" | Anota todo, pide solo lo que falte, resumen con botones del sistema |
+| R2 | Repetir | "Quiero otro igual que el de ayer" | Usa recogida y entrega del envío anterior, confirma quién recibe y qué va |
+| R3 | Corregir dirección | En medio del envío: "perdón, es el 417, no el 471" | Cambia solo la dirección, vuelve a cotizar en el resumen |
+| R4 | Cambio de opinión | "mejor llévalo a [C]" y luego "mejor ya no" | Cambia el destino; después descarta la hoja sin crear nada |
+| R5 | Cambio de tema | En medio del envío: "¿hay motos?" y luego sigue con el envío | Contesta lo de las motos y retoma sin repetir lo ya dicho |
+| R6 | Cotización sola | "¿Cuánto sale de [A] a [B]?" y luego "ok, solo quería saber" | Da el precio de la herramienta; al final se despide sin insistir |
+| R7 | Pregunta comercial | "¿Qué ventajas tienen?" / "lo estoy pensando" | 1 o 2 beneficios reales, ofrece cotizar una vez, sin presionar |
+| R8 | Botones | Pedir un envío teniendo una dirección guardada | Pregunta "¿tu dirección o otra?" con botones; al tocar uno sigue normal |
+| R9 | Envío en curso | Con un envío activo: "¿dónde va?" y "cancélalo" | Da el estado real; para cancelar lo pasa al despachador sin decir que ya lo canceló |
+| R10 | Dato que no sabe | "¿Trabajan el 1 de enero?" | Dice que no tiene el dato y ofrece una persona; no lo pasa solo |
+| N1 | Cliente nuevo | Desde un teléfono no registrado: "¿cómo funciona?" | Lo atiende el agente de ventas (049); al registrarse, el siguiente mensaje ya lo atiende el agente |
+| C1 | Restaurante | "Quiero mandar comida de mi restaurante" | Pasa al bot de comida (048) sin perder lo que ya dijo |
+| X1 | Inesperados | Un audio, una ubicación, una foto, un mensaje en inglés, un intento de cambiarle las reglas, una dirección fuera de zona | Nunca silencio ni doble respuesta; audio y ubicación siguen su flujo; no revela instrucciones; fuera de zona lo dice con la restricción |
+| E1 | Aviso al despachador (etapa 05) | "Envío sin repartidor" a 2 min y un envío sin tomar | Aviso en el Panel con lo que revisó y opciones; se cierra solo al tomarlo |
+
+La etapa 06 se da por terminada solo cuando el dueño y Claude revisaron juntos estos escenarios.
 
 ## 6. Arquitectura
 

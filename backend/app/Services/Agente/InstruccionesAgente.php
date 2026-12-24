@@ -38,6 +38,12 @@ class InstruccionesAgente
             self::CLIENTE => ['identidad.v1', 'cliente.v3'],
             self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
         ],
+        // 2026-12-24: la identidad casi literal del dueño e iniciativa comercial sin insistir. En
+        // evaluación: no se activa hasta pasar la corrida y la prueba por WhatsApp.
+        'v4' => [
+            self::CLIENTE => ['identidad.v2', 'cliente.v4'],
+            self::DESPACHADOR => ['identidad.v2', 'despachador.v2'],
+        ],
     ];
 
     /** Lo que se agrega cuando un aviso pasa a una persona (§5.8). */

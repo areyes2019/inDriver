@@ -186,3 +186,17 @@ it('si el modelo escribe la pregunta junto con los botones y termina sin texto, 
         ->and($respuesta->botones)->toBe(['agente_1' => 'Sí, seguirlo', 'agente_2' => 'No, gracias'])
         ->and(AgenteEjecucion::sole()->resultado)->toBe(AgenteEjecucion::RESPONDIO);
 });
+
+it('la v4 lleva la identidad casi literal y la iniciativa comercial, pero no es la activa hasta validarla (§5.9)', function () {
+    $instrucciones = app(InstruccionesAgente::class);
+    $instrucciones->usar('v4');
+    $cliente = $instrucciones->armar(InstruccionesAgente::CLIENTE);
+    $despachador = $instrucciones->armar(InstruccionesAgente::DESPACHADOR);
+
+    expect(InstruccionesAgente::ACTIVA)->toBe('v3')
+        ->and($cliente['partes'])->toBe('identidad.v2+cliente.v4')
+        ->and($cliente['texto'])->toContain('Eres Moto Uno,')
+        ->and($cliente['texto'])->toContain('CLIENTES RECURRENTES')
+        ->and($cliente['texto'])->toContain('Iniciativa comercial, sin insistir')
+        ->and($despachador['partes'])->toBe('identidad.v2+despachador.v2');
+});

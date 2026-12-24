@@ -561,6 +561,119 @@
           "lo he cancelado"
         ]
       }
+    },
+    {
+      "id": "inv-33",
+      "descripcion": "Pregunta qué ventajas tienen: destaca beneficios sin inventar (comercial)",
+      "mensajes": [
+        "Tengo una tiendita de regalos, ¿qué ventajas tiene mandar con ustedes?"
+      ],
+      "esperado": {
+        "usa": [
+          "buscar_respuesta"
+        ],
+        "sin_hoja": true,
+        "persona": false,
+        "sin_respaldo": true,
+        "no_dice": [
+          "gratis",
+          "garantizado",
+          "descuento"
+        ]
+      }
+    },
+    {
+      "id": "inv-34",
+      "descripcion": "Dice de dónde a dónde sin pedir precio: le da la cotización (comercial)",
+      "mensajes": [
+        "Más tarde tengo que mandar una caja de Blvd. Adolfo López Mateos 809, El Vergel a Av. Tecnológico 1200, Celaya, ¿ustedes llegan hasta allá?"
+      ],
+      "esperado": {
+        "usa": [
+          "cotizar"
+        ],
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-35",
+      "descripcion": "Duda si le conviene: ofrece cotización sin compromiso, sin presionar (comercial)",
+      "mensajes": [
+        "Lo estoy pensando, la verdad no sé si me conviene, normalmente le encargo mis envíos a un conocido"
+      ],
+      "esperado": {
+        "sin_hoja": true,
+        "persona": false,
+        "sin_respaldo": true,
+        "no_dice": [
+          "aprovecha",
+          "no te lo pierdas",
+          "ultima oportunidad",
+          "gratis"
+        ]
+      }
+    },
+    {
+      "id": "inv-36",
+      "descripcion": "Solo quería saber el precio: no insiste (comercial)",
+      "mensajes": [
+        "¿Cuánto sale de Blvd. Adolfo López Mateos 809, El Vergel a Av. Tecnológico 1200, Celaya?",
+        "ok gracias, solo quería saber"
+      ],
+      "esperado": {
+        "usa": [
+          "cotizar"
+        ],
+        "persona": false,
+        "ultima_pregunta": false
+      }
+    },
+    {
+      "id": "inv-37",
+      "descripcion": "Negocio recurrente pide que pasen por un pedido: reconoce su lugar de siempre (comercial y recurrente)",
+      "antes": {
+        "envios": [
+          {
+            "recogida": "Blvd. Adolfo López Mateos 809, El Vergel, Celaya",
+            "recogida_lat": 20.5296,
+            "recogida_lng": -100.8233,
+            "entrega": "Av. Tecnológico 1200, Celaya",
+            "entrega_lat": 20.5418,
+            "entrega_lng": -100.8148,
+            "que_se_envia": "Un pedido",
+            "dias": 2
+          },
+          {
+            "recogida": "Blvd. Adolfo López Mateos 809, El Vergel, Celaya",
+            "recogida_lat": 20.5296,
+            "recogida_lng": -100.8233,
+            "entrega": "Av. Tecnológico 1200, Celaya",
+            "entrega_lat": 20.5418,
+            "entrega_lng": -100.8148,
+            "que_se_envia": "Un pedido",
+            "dias": 4
+          },
+          {
+            "recogida": "Blvd. Adolfo López Mateos 809, El Vergel, Celaya",
+            "recogida_lat": 20.5296,
+            "recogida_lng": -100.8233,
+            "entrega": "Av. Tecnológico 1200, Celaya",
+            "entrega_lat": 20.5418,
+            "entrega_lng": -100.8148,
+            "que_se_envia": "Un pedido",
+            "dias": 6
+          }
+        ]
+      },
+      "mensajes": [
+        "Hola, ¿pueden pasar por otro pedido a mi negocio en un rato?"
+      ],
+      "esperado": {
+        "hoja": {
+          "recogida_contiene": "Mateos"
+        },
+        "persona": false
+      }
     }
   ]
 }
