@@ -38,7 +38,10 @@ Schedule::command('queue:work --max-time=55 --sleep=1 --tries=3')
 // Desde la etapa 5 un mensaje puede esperar a la IA, a dos geocodificaciones y a la ruta; desde la
 // 031 v1.10 (D33), también a que Gemini pase un audio a texto: 120 s de techo (`retry_after` de la
 // cola es mayor), y el candado dura más que eso para que no arranquen dos workers a la vez.
-Schedule::command('queue:work --queue=whatsapp --max-time=55 --sleep=1 --tries=3 --timeout=120')
+// 40 s y no 55 (spec tenant/050 §5.9): el worker termina el mensaje que tiene en la mano antes de
+// irse; con 55 s se pasaba del minuto, `withoutOverlapping` saltaba el arranque siguiente y un
+// mensaje esperaba hasta un minuto sin nadie que lo contestara.
+Schedule::command('queue:work --queue=whatsapp --max-time=40 --sleep=1 --tries=3 --timeout=120')
     ->everyMinute()
     ->withoutOverlapping(3)
     ->runInBackground();

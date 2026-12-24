@@ -75,7 +75,7 @@ class UbicadorDirecciones
         }
 
         // RN-119: dudosa (no cuadra con el cruce) o imprecisa: se busca en Places, sin las colonias.
-        $encontrados = $this->lugares->buscar($direccion, $cruce ?? $cerca);
+        $encontrados = $this->buscarLugares($direccion, $cruce ?? $cerca);
         $candidatos = $this->sinZonas($this->abiertos($encontrados));
         $soloZonas = $soloZonas || ($encontrados !== [] && $candidatos === [] && $this->abiertos($encontrados) !== []);
 
@@ -115,7 +115,7 @@ class UbicadorDirecciones
     {
         $consulta = trim(implode(' ', array_filter([$lugar, $zona, $direccion])));
         // Con una pista de zona, el sesgo es la cobertura: el punto de la otra dirección la taparía.
-        $encontrados = $this->lugares->buscar($consulta, $cruce ?? ($zona === '' ? $cerca : null));
+        $encontrados = $this->buscarLugares($consulta, $cruce ?? ($zona === '' ? $cerca : null));
         $abiertos = $this->abiertos($encontrados);
 
         if ($encontrados !== [] && $abiertos === []) {
@@ -159,6 +159,27 @@ class UbicadorDirecciones
             $lugar['abierto'] === false ? $lugar['abre'] : null,
             array_intersect($lugar['tipos'] ?? [], self::TIPOS_AMPLIOS) !== [],
         );
+    }
+
+    /**
+     * Places, sesgado al punto si lo hay. Si con el sesgo solo salen colonias, se busca otra vez en
+     * toda la cobertura: cerca de Real del Seminario, "mercado de abastos" devuelve solo la colonia
+     * Central de Abastos, y sin sesgo, los mercados (spec tenant/050 §5.9).
+     *
+     * @param  array{lat: float, lng: float}|null  $punto
+     * @return list<array{nombre: string, direccion: string, lat: float, lng: float, tipos: list<string>, estado: string, abierto: bool|null, abre: Carbon|null}>
+     */
+    private function buscarLugares(string $consulta, ?array $punto): array
+    {
+        $encontrados = $this->lugares->buscar($consulta, $punto);
+
+        if ($punto === null) {
+            return $encontrados;
+        }
+
+        $abiertos = $this->abiertos($encontrados);
+
+        return $abiertos !== [] && $this->sinZonas($abiertos) === [] ? $this->lugares->buscar($consulta) : $encontrados;
     }
 
     /**

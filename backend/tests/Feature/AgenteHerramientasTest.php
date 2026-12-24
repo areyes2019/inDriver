@@ -381,6 +381,25 @@ it('ubicar_direccion entre una colonia y un negocio se queda con el negocio', fu
         ->and($resultado->datos['lugar_amplio'])->toBeFalse();
 });
 
+it('ubicar_direccion busca en toda la cobertura si cerca del otro punto solo salen colonias (spec 050 §5.9)', function () {
+    googleResponde(['Real del Seminario 122' => [20.527, -100.844]]);
+    placesResponde(['mercado de abastos' => [
+        ['Mercado de Abastos "Benito Juárez"', 'Av. Constituyentes 360, El Vergel, Celaya', 20.51, -100.80, 'OPERATIONAL', null, ['market', 'point_of_interest', 'establishment']],
+        ['Central de Abastos', 'Central de Abastos, Celaya', 20.50, -100.79, 'OPERATIONAL', null, ['sublocality_level_1', 'sublocality', 'political']],
+    ]]);
+    placesConSesgoResponde(['mercado de abastos' => [
+        ['Central de Abastos', 'Central de Abastos, Celaya', 20.50, -100.79, 'OPERATIONAL', null, ['sublocality_level_1', 'sublocality', 'political']],
+    ]]);
+    $contexto = contextoDePrueba();
+    $recogida = usarHerramienta('ubicar_direccion', ['direccion' => 'Real del Seminario 122', 'entre_calles' => '', 'lugar' => '', 'zona' => '', 'id_punto_cercano' => ''], $contexto)->resultado;
+
+    $resultado = usarHerramienta('ubicar_direccion', ['direccion' => '', 'entre_calles' => '', 'lugar' => 'mercado de abastos', 'zona' => '', 'id_punto_cercano' => $recogida->datos['id_punto']], $contexto)->resultado;
+
+    expect($resultado->datos['resultado'])->toBe('ubicado')
+        ->and($resultado->datos['direccion'])->toContain('Benito Juárez')
+        ->and($resultado->datos['lugar_amplio'])->toBeTrue();
+});
+
 it('ubicar_direccion acepta un lugar amplio y pide preguntar en qué parte (opción A)', function () {
     placesResponde(['alameda' => [['Alameda Hidalgo', 'Centro, Celaya, Gto.', 20.52, -100.815, 'OPERATIONAL', null, ['park', 'tourist_attraction', 'point_of_interest', 'establishment']]]]);
 

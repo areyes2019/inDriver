@@ -107,6 +107,18 @@ function googleResponde(array $lugares, ?int $metros = 6000): void
 function placesResponde(array $lugares): void
 {
     $GLOBALS['google_places'] = $lugares;
+    unset($GLOBALS['google_places_con_sesgo']);
+}
+
+/**
+ * Lo que encuentra Places cuando la búsqueda va sesgada a un punto (`locationBias.circle`). Sin
+ * esto, las dos búsquedas devuelven lo de `placesResponde`.
+ *
+ * @param  array<string, list<array<int, mixed>>>  $lugares  Mismo formato que `placesResponde`.
+ */
+function placesConSesgoResponde(array $lugares): void
+{
+    $GLOBALS['google_places_con_sesgo'] = $lugares;
 }
 
 /**
@@ -127,8 +139,9 @@ function fingirGoogle(): void
 
         if (str_contains($peticion->url(), 'places:searchText')) {
             $consulta = mb_strtolower((string) $peticion['textQuery']);
+            $sesgada = isset($peticion['locationBias']['circle'], $GLOBALS['google_places_con_sesgo']);
 
-            foreach ($GLOBALS['google_places'] as $clave => $encontrados) {
+            foreach ($sesgada ? $GLOBALS['google_places_con_sesgo'] : $GLOBALS['google_places'] as $clave => $encontrados) {
                 if (str_contains($consulta, mb_strtolower($clave))) {
                     return Http::response(['places' => array_map(fn (array $uno) => array_filter([
                         'displayName' => ['text' => $uno[0]],

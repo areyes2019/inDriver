@@ -993,6 +993,9 @@ recordó quién paga normalmente. Salieron dos fallas de código y cuatro de ins
 | W4 | Pidió el teléfono del cliente, que ya se tiene por WhatsApp | Instrucciones | Pendiente (`cliente.v6`) |
 | W5 | A un "." contestó con una lista numerada de cuatro pasos | Instrucciones | Pendiente (`cliente.v6`) |
 | W6 | El resumen dice "lo paga tú" | Texto del resumen | Pendiente |
+| W7 | "al mercado de abastos" acabó en `DIRECCION_GENERAL` aunque el mercado existe | Sesgada cerca de la recogida, Places solo devolvía la colonia Central de Abastos (sin sesgo devuelve los mercados) | Código: si con el sesgo solo salen colonias, se busca otra vez en toda la cobertura |
+| W8 | Algunas respuestas tardaron hasta un minuto | El worker de WhatsApp vivía 55 s; si contestaba al cambiar el minuto, `withoutOverlapping` saltaba el arranque siguiente | Código: el worker de WhatsApp vive 40 s |
+| W9 | Con un envío a medias ofreció "Otro envío extra", que no puede hacer, y repitió la pregunta | Instrucciones: el agente lleva una hoja a la vez | Pendiente (`cliente.v6`): terminar este primero y luego seguir con el otro |
 
 ## 6. Arquitectura
 
