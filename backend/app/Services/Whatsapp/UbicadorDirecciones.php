@@ -118,6 +118,14 @@ class UbicadorDirecciones
         $encontrados = $this->buscarLugares($consulta, $cruce ?? ($zona === '' ? $cerca : null));
         $abiertos = $this->abiertos($encontrados);
 
+        // Con la zona o la calle pegadas, Google puede traer solo la colonia: "Mercado de Abastos
+        // Celaya" da la colonia Central de Abastos, y "Mercado de Abastos", los mercados. Se busca
+        // otra vez el puro nombre, en la cobertura (spec tenant/050 §5.9, W10).
+        if ($consulta !== $lugar && $abiertos !== [] && $this->sinZonas($abiertos) === []) {
+            $encontrados = $this->buscarLugares($lugar, $cruce);
+            $abiertos = $this->abiertos($encontrados);
+        }
+
         if ($encontrados !== [] && $abiertos === []) {
             return new ResultadoUbicacion(ResultadoUbicacion::CERRADO_DEFINITIVO, nombre: $encontrados[0]['nombre']);
         }

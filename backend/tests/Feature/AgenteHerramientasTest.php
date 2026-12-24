@@ -400,6 +400,23 @@ it('ubicar_direccion busca en toda la cobertura si cerca del otro punto solo sal
         ->and($resultado->datos['lugar_amplio'])->toBeTrue();
 });
 
+it('ubicar_direccion busca el puro nombre si con la zona solo sale la colonia (spec 050 §5.9, W10)', function () {
+    placesResponde([
+        'mercado de abastos celaya' => [
+            ['Central de Abastos', 'Central de Abastos, Celaya', 20.50, -100.79, 'OPERATIONAL', null, ['sublocality_level_1', 'sublocality', 'political']],
+        ],
+        'mercado de abastos' => [
+            ['Mercado de Abastos "Benito Juárez"', 'Av. Constituyentes 360, El Vergel, Celaya', 20.51, -100.80, 'OPERATIONAL', null, ['market', 'point_of_interest', 'establishment']],
+            ['Central de Abastos', 'Central de Abastos, Celaya', 20.50, -100.79, 'OPERATIONAL', null, ['sublocality_level_1', 'sublocality', 'political']],
+        ],
+    ]);
+
+    $resultado = usarHerramienta('ubicar_direccion', ['direccion' => '', 'entre_calles' => '', 'lugar' => 'Mercado de Abastos', 'zona' => 'Celaya', 'id_punto_cercano' => ''])->resultado;
+
+    expect($resultado->datos['resultado'])->toBe('ubicado')
+        ->and($resultado->datos['direccion'])->toContain('Benito Juárez');
+});
+
 it('ubicar_direccion acepta un lugar amplio y pide preguntar en qué parte (opción A)', function () {
     placesResponde(['alameda' => [['Alameda Hidalgo', 'Centro, Celaya, Gto.', 20.52, -100.815, 'OPERATIONAL', null, ['park', 'tourist_attraction', 'point_of_interest', 'establishment']]]]);
 

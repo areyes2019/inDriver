@@ -996,6 +996,8 @@ recordó quién paga normalmente. Salieron dos fallas de código y cuatro de ins
 | W7 | "al mercado de abastos" acabó en `DIRECCION_GENERAL` aunque el mercado existe | Sesgada cerca de la recogida, Places solo devolvía la colonia Central de Abastos (sin sesgo devuelve los mercados) | Código: si con el sesgo solo salen colonias, se busca otra vez en toda la cobertura |
 | W8 | Algunas respuestas tardaron hasta un minuto | El worker de WhatsApp vivía 55 s; si contestaba al cambiar el minuto, `withoutOverlapping` saltaba el arranque siguiente | Código: el worker de WhatsApp vive 40 s |
 | W9 | Con un envío a medias ofreció "Otro envío extra", que no puede hacer, y repitió la pregunta | Instrucciones: el agente lleva una hoja a la vez | Pendiente (`cliente.v6`): terminar este primero y luego seguir con el otro |
+| W10 | "Mercado de Abastos" con la zona "Celaya": Google devuelve solo la colonia Central de Abastos; sin "Celaya", los mercados | Código: si con la zona o la calle pegadas solo salen colonias, se busca otra vez el puro nombre del lugar, en la cobertura | Corregido (sin desplegar) |
+| W11 | Preguntó dos veces si dejaba el envío a medias para empezar otro, y mandó el precio con doble asterisco (`**$60.00**`) | Instrucciones | Pendiente (`cliente.v6`): una sola confirmación; negritas de WhatsApp con un asterisco |
 
 ## 6. Arquitectura
 
