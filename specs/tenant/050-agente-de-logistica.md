@@ -904,6 +904,15 @@ preguntado y el papel de cada quien o el sentido del viaje se preguntan si no es
 comerciales nuevos inv-33..inv-37 y revisión `ultima_pregunta`. **v3 sigue activa**: v4 se activa solo
 sin regresiones ni fallas críticas en la corrida, y la etapa no se cierra sin la prueba por WhatsApp.
 
+*Corrida de v4 (2026-12-24, desplegado baa33db, v3 activa):* **50/57**, USD 0.18. **No se activa:**
+tres respuestas descartadas por cifra sin respaldo (inv-13, real-03, real-05: repite el precio en
+mensajes donde ninguna herramienta lo devolvió; el filtro las paró y contestó el bot de siempre) y una
+regresión en real-01 (pregunta de quién es un teléfono suelto y repite "¿qué vas a mandar?"); real-08
+sigue fallando. Casos comerciales: v4 3/5 y v3 3/5 (los dos fallan inv-34, ofrece cotizar en lugar de
+cotizar, e inv-37, pregunta si es el recorrido de siempre en vez de suponerlo). Hallazgo aparte: las
+indicaciones al recoger se suman con cada variante que escribe el agente (`anotarIndicaciones` solo
+descarta las idénticas); queda pendiente.
+
 **Plan de pruebas reales por WhatsApp (moto-panda, teléfonos de prueba):**
 
 Antes: el agente solo atiende a clientes registrados con un teléfono de la lista de prueba; un
