@@ -2566,6 +2566,11 @@ class ConversacionWhatsappService
 
                 return false;
 
+            case ResultadoUbicacion::IMPRECISO:
+                $avisos[$punto] = $this->frases->decir('direccion_imprecisa', ['texto' => $direccion !== '' ? $direccion : $texto]);
+
+                return false;
+
             default:
                 $avisos[$punto] = $lugar !== '' && $direccion === ''
                     ? $this->frases->decir('lugar_no_encontrado', ['texto' => $lugar])

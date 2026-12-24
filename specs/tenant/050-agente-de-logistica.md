@@ -954,7 +954,7 @@ respaldo al bot: **no se activa**; v3 sigue activa.
 
 **Plan de pruebas reales por WhatsApp (moto-panda, teléfonos de prueba):**
 
-Antes: el agente solo atiende a clientes registrados con un teléfono de la lista de prueba; un
+Antes: el agente atiende a los clientes registrados (con la lista de prueba vacía, a todos); un
 teléfono no registrado lo atiende el agente de ventas (049) y la comida, el bot de comida (048). Cada
 escenario se hace en una plática; al terminar, se revisan juntos las respuestas y la traza (versión
 de instrucciones, herramientas, respaldos y costo) antes del siguiente bloque.
@@ -977,6 +977,22 @@ de instrucciones, herramientas, respaldos y costo) antes del siguiente bloque.
 | E1 | Aviso al despachador (etapa 05) | "Envío sin repartidor" a 2 min y un envío sin tomar | Aviso en el Panel con lo que revisó y opciones; se cierra solo al tomarlo |
 
 La etapa 06 se da por terminada solo cuando el dueño y Claude revisaron juntos estos escenarios.
+
+Decisión del dueño (2026-12-24): sin teléfonos de prueba. No hay clientes reales todavía, así que v3
+atiende a todos los clientes registrados de moto-panda.
+
+**Primer bloque por WhatsApp (2026-12-24, dos pláticas, v3, unos USD 0.024):** el agente tomó bien
+direcciones, nombres y teléfonos en un mensaje, usó botones, dio un tiempo honesto sin motos libres y
+recordó quién paga normalmente. Salieron dos fallas de código y cuatro de instrucciones:
+
+| # | Falla | Causa | Arreglo |
+|---|---|---|---|
+| W1 | Con dos mensajes seguidos ("4613581090" y, 5 s después, "en cuanto tiempo pueden venir") salió "Por ahora solo leo mensajes de texto…" y la pregunta no se contestó | `ProcesarMensajeWhatsapp::pendientes()` tomaba lo escrito después de la *última* respuesta. La respuesta al primer mensaje salió cuando el segundo ya había llegado, así que el segundo quedó fuera y el turno se quedó sin texto | Código: lo pendiente es lo que nadie ha leído desde la última respuesta *anterior* al mensaje. RN-34 ya no marca como respondido el mensaje que deja para el siguiente turno; al contestar se marcan todos los leídos. El historial del agente incluye la respuesta que salió después del pendiente |
+| W2 | El resumen quedó con "Recoger en: 3 Guerras" (una colonia) y "Entregar en: Alameda", sin calle | El geocodificador ya rechazaba el centro de una colonia, pero su respaldo, Places, no veía el tipo de lo encontrado y aceptaba la colonia como lugar | Código: Places pide `types` (mismo costo, la búsqueda ya incluye horario). Un resultado que solo es zona (colonia, ciudad, código postal, calle) se descarta. Si solo había zonas: resultado `impreciso`, el agente recibe `DIRECCION_GENERAL` y el bot, `direccion_imprecisa`. **Opción A del dueño:** un lugar amplio (parque, plaza, hospital, escuela, mercado…) se acepta con `lugar_amplio` y la restricción de preguntar en qué parte y anotarlo en las indicaciones. En el bot clásico el lugar amplio se acepta como antes |
+| W3 | No cotizó cuando el cliente preguntó "¿en cuánto sale?" | Instrucciones | Pendiente (`cliente.v6`) |
+| W4 | Pidió el teléfono del cliente, que ya se tiene por WhatsApp | Instrucciones | Pendiente (`cliente.v6`) |
+| W5 | A un "." contestó con una lista numerada de cuatro pasos | Instrucciones | Pendiente (`cliente.v6`) |
+| W6 | El resumen dice "lo paga tú" | Texto del resumen | Pendiente |
 
 ## 6. Arquitectura
 

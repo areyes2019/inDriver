@@ -25,6 +25,23 @@ class UbicadorDirecciones
     /** RN-130: cuántas sucursales se ofrecen como mucho. */
     public const MAX_OPCIONES = 5;
 
+    /**
+     * spec tenant/050 §5.9: tipos de Places que son un área y no un domicilio. Un lugar con solo
+     * estos tipos (la colonia "3 Guerras", "Celaya") no sirve para recoger ni entregar.
+     */
+    private const TIPOS_DE_ZONA = [
+        'political', 'geocode', 'country', 'colloquial_area', 'postal_code', 'route', 'intersection',
+        'locality', 'sublocality', 'sublocality_level_1', 'sublocality_level_2', 'sublocality_level_3',
+        'neighborhood', 'administrative_area_level_1', 'administrative_area_level_2', 'administrative_area_level_3',
+    ];
+
+    /** Lugares conocidos pero grandes: se aceptan, y se pregunta en qué parte. */
+    private const TIPOS_AMPLIOS = [
+        'park', 'plaza', 'shopping_mall', 'hospital', 'university', 'school', 'primary_school', 'secondary_school',
+        'stadium', 'tourist_attraction', 'market', 'amusement_park', 'zoo', 'airport', 'bus_station',
+        'cemetery', 'church', 'city_hall', 'local_government_office', 'sports_complex',
+    ];
+
     public function __construct(
         private readonly GeocodificadorService $geocodificador,
         private readonly LugaresGoogleService $lugares,
@@ -37,9 +54,10 @@ class UbicadorDirecciones
     public function ubicar(string $direccion, string $entreCalles, string $lugar, string $zona, ?array $cerca): ResultadoUbicacion
     {
         $cruce = $direccion !== '' && $entreCalles !== '' ? $this->cruce($direccion, $entreCalles) : null;
+        $soloZonas = false;
 
         if ($lugar !== '') {
-            $resultado = $this->porLugar($lugar, $zona, $direccion, $cruce, $cerca);
+            $resultado = $this->porLugar($lugar, $zona, $direccion, $cruce, $cerca, $soloZonas);
 
             if ($resultado !== null) {
                 return $resultado;
@@ -47,7 +65,7 @@ class UbicadorDirecciones
         }
 
         if ($direccion === '') {
-            return new ResultadoUbicacion(ResultadoUbicacion::NO_ENCONTRADO, nombre: $lugar);
+            return new ResultadoUbicacion($soloZonas ? ResultadoUbicacion::IMPRECISO : ResultadoUbicacion::NO_ENCONTRADO, nombre: $lugar);
         }
 
         $encontrada = $this->geocodificador->geocodificar($direccion);
@@ -56,8 +74,10 @@ class UbicadorDirecciones
             return ResultadoUbicacion::ubicado($encontrada['lat'], $encontrada['lng'], $encontrada['direccion']);
         }
 
-        // RN-119: dudosa (no cuadra con el cruce) o imprecisa: se busca en Places.
-        $candidatos = $this->abiertos($this->lugares->buscar($direccion, $cruce ?? $cerca));
+        // RN-119: dudosa (no cuadra con el cruce) o imprecisa: se busca en Places, sin las colonias.
+        $encontrados = $this->lugares->buscar($direccion, $cruce ?? $cerca);
+        $candidatos = $this->sinZonas($this->abiertos($encontrados));
+        $soloZonas = $soloZonas || ($encontrados !== [] && $candidatos === [] && $this->abiertos($encontrados) !== []);
 
         if ($cruce !== null) {
             foreach ($candidatos as $candidato) {
@@ -79,7 +99,7 @@ class UbicadorDirecciones
         }
 
         return match (count($candidatos)) {
-            0 => new ResultadoUbicacion(ResultadoUbicacion::NO_ENCONTRADO),
+            0 => new ResultadoUbicacion($soloZonas ? ResultadoUbicacion::IMPRECISO : ResultadoUbicacion::NO_ENCONTRADO),
             1 => $this->ubicadoEn($candidatos[0]),
             default => ResultadoUbicacion::opciones($this->comoOpciones($candidatos, $cerca)),
         };
@@ -91,7 +111,7 @@ class UbicadorDirecciones
      * @param  array{lat: float, lng: float, direccion: string}|null  $cruce
      * @param  array{lat: float, lng: float}|null  $cerca
      */
-    private function porLugar(string $lugar, string $zona, string $direccion, ?array $cruce, ?array $cerca): ?ResultadoUbicacion
+    private function porLugar(string $lugar, string $zona, string $direccion, ?array $cruce, ?array $cerca, bool &$soloZonas): ?ResultadoUbicacion
     {
         $consulta = trim(implode(' ', array_filter([$lugar, $zona, $direccion])));
         // Con una pista de zona, el sesgo es la cobertura: el punto de la otra dirección la taparía.
@@ -101,6 +121,10 @@ class UbicadorDirecciones
         if ($encontrados !== [] && $abiertos === []) {
             return new ResultadoUbicacion(ResultadoUbicacion::CERRADO_DEFINITIVO, nombre: $encontrados[0]['nombre']);
         }
+
+        // Una colonia o una ciudad no es un lugar al que se pueda ir; se sigue con la dirección.
+        $soloZonas = $abiertos !== [] && $this->sinZonas($abiertos) === [];
+        $abiertos = $this->sinZonas($abiertos);
 
         if ($abiertos === []) {
             return null;
@@ -123,7 +147,7 @@ class UbicadorDirecciones
     }
 
     /**
-     * @param  array{nombre: string, direccion: string, lat: float, lng: float, abierto: bool|null, abre: Carbon|null}  $lugar
+     * @param  array{nombre: string, direccion: string, lat: float, lng: float, tipos?: list<string>, abierto: bool|null, abre: Carbon|null}  $lugar
      */
     private function ubicadoEn(array $lugar): ResultadoUbicacion
     {
@@ -133,7 +157,22 @@ class UbicadorDirecciones
             $this->conNombre($lugar['nombre'], $lugar['direccion']),
             $lugar['abierto'] === false ? $lugar['nombre'] : null,
             $lugar['abierto'] === false ? $lugar['abre'] : null,
+            array_intersect($lugar['tipos'] ?? [], self::TIPOS_AMPLIOS) !== [],
         );
+    }
+
+    /**
+     * Quita los lugares que solo son un área. Sin tipos (Google no los mandó) se conservan.
+     *
+     * @template T of array{tipos?: list<string>}
+     *
+     * @param  list<T>  $lugares
+     * @return list<T>
+     */
+    private function sinZonas(array $lugares): array
+    {
+        return array_values(array_filter($lugares, fn (array $lugar) => ($lugar['tipos'] ?? []) === []
+            || array_diff($lugar['tipos'], self::TIPOS_DE_ZONA) !== []));
     }
 
     /**

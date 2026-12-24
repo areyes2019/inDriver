@@ -258,6 +258,17 @@ it('no adivina una dirección imprecisa y la vuelve a pedir', function () {
         ->and(solicitud()->tieneEntrega())->toBeFalse();
 });
 
+it('no toma una colonia que encuentra Places como dirección (spec 050 §5.9)', function () {
+    googleResponde(['Tres Guerras' => [20.53, -100.80, 'APPROXIMATE']]);
+    placesResponde(['tres guerras' => [['Tres Guerras', 'Tres Guerras, Celaya, Gto.', 20.53, -100.80, 'OPERATIONAL', null, ['neighborhood', 'political']]]]);
+    iaDevuelve(['descripcion_paquete' => 'Un pastel', 'destinatario_nombre' => 'Alan', 'entrega_direccion' => 'Tres Guerras']);
+
+    $respuesta = clienteEscribe($this->conversacion, ['texto' => 'A Alan, en Tres Guerras']);
+
+    expect($respuesta->texto)->toContain('«Tres Guerras»')
+        ->and(solicitud()->tieneEntrega())->toBeFalse();
+});
+
 it('avisa cuando la dirección cae fuera de la cobertura', function () {
     ZonaServicio::create(['nombre' => 'Centro', 'estado' => 'Activo', 'poligono' => [
         ['lat' => 20.50, 'lng' => -100.83], ['lat' => 20.50, 'lng' => -100.80],

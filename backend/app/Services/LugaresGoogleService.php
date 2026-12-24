@@ -11,8 +11,9 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Busca negocios por su nombre con Places Text Search (spec tenant/031 v1.9, RN-119 y RN-129 a
- * RN-132). Solo pide nombre, dirección, coordenadas, estado y horario, para que cada búsqueda cueste
- * lo menos posible, y solo devuelve lugares dentro de la cobertura.
+ * RN-132). Solo pide nombre, dirección, coordenadas, tipos, estado y horario, para que cada búsqueda
+ * cueste lo menos posible, y solo devuelve lugares dentro de la cobertura. Los tipos dicen si lo
+ * encontrado es una colonia o una ciudad y no un domicilio (spec tenant/050 §5.9).
  */
 class LugaresGoogleService
 {
@@ -34,7 +35,7 @@ class LugaresGoogleService
      * que quien llama pueda decirlo (RN-132).
      *
      * @param  array{lat: float, lng: float}|null  $cerca  Sesga la búsqueda a este punto; sin él, a la cobertura.
-     * @return list<array{nombre: string, direccion: string, lat: float, lng: float, estado: string, abierto: bool|null, abre: Carbon|null}>
+     * @return list<array{nombre: string, direccion: string, lat: float, lng: float, tipos: list<string>, estado: string, abierto: bool|null, abre: Carbon|null}>
      */
     public function buscar(string $texto, ?array $cerca = null): array
     {
@@ -69,7 +70,7 @@ class LugaresGoogleService
             $respuesta = Http::timeout(10)
                 ->withHeaders([
                     'X-Goog-Api-Key' => $llave,
-                    'X-Goog-FieldMask' => 'places.displayName,places.formattedAddress,places.location,places.businessStatus,places.currentOpeningHours.openNow,places.currentOpeningHours.nextOpenTime',
+                    'X-Goog-FieldMask' => 'places.displayName,places.formattedAddress,places.location,places.types,places.businessStatus,places.currentOpeningHours.openNow,places.currentOpeningHours.nextOpenTime',
                 ])
                 ->post('https://places.googleapis.com/v1/places:searchText', $cuerpo);
         } catch (\Throwable $e) {
@@ -101,6 +102,7 @@ class LugaresGoogleService
                 'direccion' => (string) ($lugar['formattedAddress'] ?? ''),
                 'lat' => (float) $lat,
                 'lng' => (float) $lng,
+                'tipos' => array_values(array_filter((array) ($lugar['types'] ?? []), 'is_string')),
                 'estado' => (string) ($lugar['businessStatus'] ?? self::ABIERTO),
                 'abierto' => isset($lugar['currentOpeningHours']['openNow']) ? (bool) $lugar['currentOpeningHours']['openNow'] : null,
                 'abre' => is_string($abre) ? Carbon::parse($abre) : null,

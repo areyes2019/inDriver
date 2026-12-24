@@ -140,10 +140,9 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
         }
 
         // RN-34: si el cliente ya escribió algo más que sigue sin respuesta, ese job contesta todo
-        // junto con la conversación completa. Este se da por atendido sin enviar nada.
+        // junto con la conversación completa. Este no envía nada ni marca su mensaje: lo marca el
+        // job que de verdad lo lee, para que no quede fuera de `pendientes()`.
         if ($this->hayMensajeMasNuevoSinResponder($mensaje)) {
-            $mensaje->update(['respondido_en' => now()]);
-
             return;
         }
 
@@ -157,7 +156,8 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
         // conversación; también con una persona atendiendo, para que lo lea en el Panel (RN-147).
         app(AudiosWhatsapp::class)->preparar($this->pendientes($mensaje), $numero);
 
-        $respuesta = $conversacion->atender($mensaje->conversacion, $this->pendientes($mensaje), $this->tenant->telefono);
+        $pendientes = $this->pendientes($mensaje);
+        $respuesta = $conversacion->atender($mensaje->conversacion, $pendientes, $this->tenant->telefono);
 
         // RN-58: una persona atiende; el mensaje queda en la bandeja y el bot no contesta.
         if ($respuesta === null) {
@@ -193,7 +193,9 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
             default => $cliente->enviarTexto($numero, $mensaje->conversacion, $respuesta->texto),
         };
 
-        $mensaje->update(['respondido_en' => now()]);
+        // Todo lo que se leyó queda contestado, no solo el mensaje de este job.
+        WhatsappMensaje::whereIn('id_mensaje', $pendientes->pluck('id_mensaje')->push($mensaje->id_mensaje))
+            ->update(['respondido_en' => now()]);
 
         WhatsappMensaje::create([
             'id_conversacion' => $mensaje->id_conversacion,
@@ -243,8 +245,12 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
     }
 
     /**
-     * RN-34: lo que el cliente mandó desde la última respuesta del bot, incluidos los mensajes que
-     * otros jobs dieron por atendidos para que este los contestara juntos.
+     * RN-34: lo que el cliente mandó desde la última respuesta anterior a este mensaje y que nadie
+     * ha leído todavía, más este mensaje.
+     *
+     * El límite es la última respuesta *anterior* y no la última a secas: si el cliente escribe dos
+     * mensajes seguidos y el primero se contesta cuando el segundo ya llegó, esa respuesta es más
+     * nueva que el segundo y lo dejaría fuera sin que nadie lo leyera.
      *
      * @return Collection<int, WhatsappMensaje>
      */
@@ -254,12 +260,15 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
         $ultimaRespuesta = WhatsappMensaje::where('id_conversacion', $mensaje->id_conversacion)
             ->where('direccion', WhatsappMensaje::SALIENTE)
             ->where('tipo', '!=', WhatsappMensaje::TIPO_AVISO)
+            ->where('id_mensaje', '<', $mensaje->id_mensaje)
             ->max('id_mensaje') ?? 0;
 
+        // El propio mensaje siempre cuenta: al retomar (RN-137, RN-138) ya viene marcado.
         return WhatsappMensaje::where('id_conversacion', $mensaje->id_conversacion)
             ->where('direccion', WhatsappMensaje::ENTRANTE)
             ->where('id_mensaje', '>', $ultimaRespuesta)
             ->where('id_mensaje', '<=', $mensaje->id_mensaje)
+            ->where(fn ($q) => $q->whereNull('respondido_en')->orWhere('id_mensaje', $mensaje->id_mensaje))
             ->orderBy('id_mensaje')
             ->get();
     }

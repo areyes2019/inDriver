@@ -72,11 +72,17 @@ class UbicarDireccion extends HerramientaDeConsulta
 
         $restricciones = ['Si hay varias opciones, pregunta al cliente cuál es; no elijas tú.'];
 
+        // spec tenant/050 §5.9, opción A: un lugar grande se acepta, y se pregunta en qué parte.
+        if ($resultado->amplio) {
+            $restricciones[] = 'Es un lugar amplio: pregunta en qué parte o una referencia, salvo que ya la dio, y anótala en las indicaciones de ese punto.';
+        }
+
         return match ($resultado->tipo) {
             ResultadoUbicacion::UBICADO => ResultadoHerramienta::ok([
                 'resultado' => 'ubicado',
                 ...$this->punto($resultado->direccion, (float) $resultado->lat, (float) $resultado->lng, $contexto),
                 'nombre' => $resultado->nombre,
+                'lugar_amplio' => $resultado->amplio,
                 'cerrado_ahora' => $resultado->cerradoAhora !== null,
                 'abre' => $resultado->abre?->format('Y-m-d H:i'),
             ], $restricciones),
@@ -88,6 +94,7 @@ class UbicarDireccion extends HerramientaDeConsulta
                 ], $resultado->opciones),
             ], $restricciones),
             ResultadoUbicacion::CERRADO_DEFINITIVO => ResultadoHerramienta::error('CERRADO_DEFINITIVO', 'Ese negocio cerró definitivamente según Google.', true),
+            ResultadoUbicacion::IMPRECISO => ResultadoHerramienta::error('DIRECCION_GENERAL', 'Solo se encontró la zona (colonia o ciudad), no un domicilio. Pide calle y número, una referencia, o que comparta su ubicación desde WhatsApp.', true),
             default => ResultadoHerramienta::error('NO_ENCONTRADO', 'No se encontró en el mapa. Pide calle, número y colonia, o que comparta su ubicación desde WhatsApp.', true),
         };
     }

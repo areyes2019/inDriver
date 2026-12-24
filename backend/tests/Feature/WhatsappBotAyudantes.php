@@ -102,7 +102,7 @@ function googleResponde(array $lugares, ?int $metros = 6000): void
 /**
  * spec 031 v1.9, RN-119 y RN-129: qué encuentra Places. La primera clave contenida en la consulta gana.
  *
- * @param  array<string, list<array{0: string, 1: string, 2: float, 3: float, 4?: string, 5?: bool}>>  $lugares  texto => [[nombre, dirección, lat, lng, estado, abierto], ...]
+ * @param  array<string, list<array{0: string, 1: string, 2: float, 3: float, 4?: string, 5?: bool|null, 6?: list<string>}>>  $lugares  texto => [[nombre, dirección, lat, lng, estado, abierto, tipos], ...]
  */
 function placesResponde(array $lugares): void
 {
@@ -136,6 +136,7 @@ function fingirGoogle(): void
                         'location' => ['latitude' => $uno[2], 'longitude' => $uno[3]],
                         'businessStatus' => $uno[4] ?? 'OPERATIONAL',
                         'currentOpeningHours' => isset($uno[5]) ? ['openNow' => $uno[5]] : null,
+                        'types' => $uno[6] ?? null,
                     ]), $encontrados)]);
                 }
             }

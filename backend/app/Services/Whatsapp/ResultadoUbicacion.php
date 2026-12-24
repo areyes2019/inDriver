@@ -21,9 +21,13 @@ final readonly class ResultadoUbicacion
     /** RN-132: el negocio cerró definitivamente. */
     public const CERRADO_DEFINITIVO = 'cerrado_definitivo';
 
+    /** spec tenant/050 §5.9: solo se encontró una zona (colonia, ciudad, calle sin número). */
+    public const IMPRECISO = 'impreciso';
+
     /**
      * @param  list<array{nombre: string, direccion: string, lat: float, lng: float}>  $opciones
      * @param  string|null  $cerradoAhora  RN-132: el nombre del negocio, si está cerrado en este momento.
+     * @param  bool  $amplio  Un parque, una plaza o un hospital: hace falta saber en qué parte.
      */
     public function __construct(
         public string $tipo,
@@ -34,11 +38,12 @@ final readonly class ResultadoUbicacion
         public ?string $nombre = null,
         public ?string $cerradoAhora = null,
         public ?Carbon $abre = null,
+        public bool $amplio = false,
     ) {}
 
-    public static function ubicado(float $lat, float $lng, string $direccion, ?string $cerradoAhora = null, ?Carbon $abre = null): self
+    public static function ubicado(float $lat, float $lng, string $direccion, ?string $cerradoAhora = null, ?Carbon $abre = null, bool $amplio = false): self
     {
-        return new self(self::UBICADO, $lat, $lng, $direccion, cerradoAhora: $cerradoAhora, abre: $abre);
+        return new self(self::UBICADO, $lat, $lng, $direccion, cerradoAhora: $cerradoAhora, abre: $abre, amplio: $amplio);
     }
 
     /**

@@ -246,11 +246,14 @@ class AgenteLogisticaService
      */
     private function historial(WhatsappConversacion $conversacion, Collection $pendientes): string
     {
-        $primero = $pendientes->min('id_mensaje');
+        // Lo pendiente va aparte, en <mensaje>. Una respuesta que salió después de un pendiente sí
+        // entra: el cliente escribió dos veces seguidas y el primero ya se contestó.
+        $ultimo = $pendientes->max('id_mensaje');
 
         $mensajes = $conversacion->mensajes()
             ->where('created_at', '>=', now()->subHours(self::HORAS_DE_HISTORIAL))
-            ->when($primero !== null, fn ($q) => $q->where('id_mensaje', '<', $primero))
+            ->whereNotIn('id_mensaje', $pendientes->pluck('id_mensaje'))
+            ->when($ultimo !== null, fn ($q) => $q->where(fn ($q) => $q->where('id_mensaje', '<', $ultimo)->orWhere('direccion', WhatsappMensaje::SALIENTE)))
             ->whereNotNull('texto')
             ->latest('id_mensaje')
             ->limit(self::MENSAJES_DE_HISTORIAL)

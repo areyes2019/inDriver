@@ -357,6 +357,40 @@ it('ubicar_direccion sin dirección o sin resultado devuelve un error recuperabl
         ->and($nada->errores[0])->toMatchArray(['codigo' => 'NO_ENCONTRADO', 'recuperable' => true]);
 });
 
+it('ubicar_direccion no acepta una colonia como domicilio, ni por dirección ni como lugar (spec 050 §5.9)', function () {
+    googleResponde(['colonia 3 guerras' => [20.53, -100.80, 'APPROXIMATE']]);
+    placesResponde(['3 guerras' => [['Tres Guerras', 'Tres Guerras, Celaya, Gto.', 20.53, -100.80, 'OPERATIONAL', null, ['sublocality_level_1', 'sublocality', 'political']]]]);
+
+    $porDireccion = usarHerramienta('ubicar_direccion', ['direccion' => 'colonia 3 guerras', 'entre_calles' => '', 'lugar' => '', 'zona' => '', 'id_punto_cercano' => ''])->resultado;
+    $comoLugar = usarHerramienta('ubicar_direccion', ['direccion' => '', 'entre_calles' => '', 'lugar' => '3 Guerras', 'zona' => '', 'id_punto_cercano' => ''])->resultado;
+
+    expect($porDireccion->errores[0])->toMatchArray(['codigo' => 'DIRECCION_GENERAL', 'recuperable' => true])
+        ->and($comoLugar->errores[0])->toMatchArray(['codigo' => 'DIRECCION_GENERAL', 'recuperable' => true]);
+});
+
+it('ubicar_direccion entre una colonia y un negocio se queda con el negocio', function () {
+    placesResponde(['tres guerras' => [
+        ['Tres Guerras', 'Tres Guerras, Celaya, Gto.', 20.53, -100.80, 'OPERATIONAL', null, ['neighborhood', 'political']],
+        ['Pastelería Tres Guerras', 'Av. Tres Guerras 15, Celaya, Gto.', 20.531, -100.801, 'OPERATIONAL', null, ['bakery', 'store', 'establishment']],
+    ]]);
+
+    $resultado = usarHerramienta('ubicar_direccion', ['direccion' => '', 'entre_calles' => '', 'lugar' => 'Tres Guerras', 'zona' => '', 'id_punto_cercano' => ''])->resultado;
+
+    expect($resultado->datos['resultado'])->toBe('ubicado')
+        ->and($resultado->datos['direccion'])->toStartWith('Pastelería Tres Guerras')
+        ->and($resultado->datos['lugar_amplio'])->toBeFalse();
+});
+
+it('ubicar_direccion acepta un lugar amplio y pide preguntar en qué parte (opción A)', function () {
+    placesResponde(['alameda' => [['Alameda Hidalgo', 'Centro, Celaya, Gto.', 20.52, -100.815, 'OPERATIONAL', null, ['park', 'tourist_attraction', 'point_of_interest', 'establishment']]]]);
+
+    $resultado = usarHerramienta('ubicar_direccion', ['direccion' => '', 'entre_calles' => '', 'lugar' => 'la Alameda', 'zona' => '', 'id_punto_cercano' => ''])->resultado;
+
+    expect($resultado->datos['resultado'])->toBe('ubicado')
+        ->and($resultado->datos['lugar_amplio'])->toBeTrue()
+        ->and(implode(' ', $resultado->restricciones))->toContain('lugar amplio');
+});
+
 it('cotizar usa el motor de siempre con los id_punto del servidor', function () {
     $contexto = contextoDePrueba();
     usarHerramienta('ubicar_direccion', ['direccion' => 'Hidalgo 10, Centro', 'entre_calles' => '', 'lugar' => '', 'zona' => '', 'id_punto_cercano' => ''], $contexto);

@@ -425,11 +425,54 @@ it('varios mensajes seguidos reciben una sola respuesta (RN-34)', function () {
     // La cola los atiende en orden: el primero ve que hay uno más nuevo y le deja la respuesta.
     (new ProcesarMensajeWhatsapp($tenant, $numero->id_numero, $uno->id_mensaje))->handle(app(WhatsappClient::class), app(ConversacionWhatsappService::class));
     Http::assertNothingSent();
-    expect($uno->fresh()->respondido_en)->not->toBeNull();
+    expect($uno->fresh()->respondido_en)->toBeNull();
 
     (new ProcesarMensajeWhatsapp($tenant, $numero->id_numero, $dos->id_mensaje))->handle(app(WhatsappClient::class), app(ConversacionWhatsappService::class));
     expect(respuestasEnviadas())->toBe(1);
     expect(WhatsappMensaje::where('direccion', WhatsappMensaje::SALIENTE)->count())->toBe(1);
+    expect($uno->fresh()->respondido_en)->not->toBeNull()
+        ->and($dos->fresh()->respondido_en)->not->toBeNull();
+});
+
+it('un mensaje que llega mientras se contesta el anterior se lee en el turno siguiente (spec 050 §5.9)', function () {
+    $tenant = flotillaConNumero('moto-a', 'NUM-A');
+    Queue::fake();
+    postFirmado($this, mensajeDeMeta('NUM-A', ['id' => 'wamid.UNO', 'text' => ['body' => '4613581090']]))->assertOk();
+
+    tenancy()->initialize($tenant);
+    $numero = WhatsappNumero::sole();
+    $uno = WhatsappMensaje::where('wamid', 'wamid.UNO')->sole();
+    // Cada respuesta con su propio wamid, porque aquí salen dos.
+    Http::fake(['graph.facebook.com/*' => fn () => Http::response(['messages' => [['id' => 'wamid.R'.uniqid('', true)]]])]);
+
+    // La pregunta llega cuando el primer turno ya leyó y todavía no contesta: su respuesta queda
+    // más nueva que la pregunta.
+    $leidos = [];
+    $this->mock(ConversacionWhatsappService::class)->shouldReceive('atender')->twice()
+        ->andReturnUsing(function ($conversacion, $pendientes) use (&$leidos, $uno) {
+            $leidos[] = $pendientes->pluck('wamid')->all();
+
+            if (count($leidos) === 1) {
+                WhatsappMensaje::create([
+                    'id_conversacion' => $uno->id_conversacion,
+                    'wamid' => 'wamid.DOS',
+                    'direccion' => WhatsappMensaje::ENTRANTE,
+                    'tipo' => 'text',
+                    'texto' => 'en cuanto tiempo pueden venir',
+                    'enviado_en' => now(),
+                ]);
+            }
+
+            return new RespuestaBot(RESPUESTA_ASISTENTE);
+        });
+
+    (new ProcesarMensajeWhatsapp($tenant, $numero->id_numero, $uno->id_mensaje))->handle(app(WhatsappClient::class), app(ConversacionWhatsappService::class));
+    $dos = WhatsappMensaje::where('wamid', 'wamid.DOS')->sole();
+    (new ProcesarMensajeWhatsapp($tenant, $numero->id_numero, $dos->id_mensaje))->handle(app(WhatsappClient::class), app(ConversacionWhatsappService::class));
+
+    expect($leidos)->toBe([['wamid.UNO'], ['wamid.DOS']])
+        ->and(respuestasEnviadas())->toBe(2)
+        ->and($dos->fresh()->respondido_en)->not->toBeNull();
 });
 
 it('muestra "escribiendo…" sobre el mensaje del cliente antes de responder', function () {
