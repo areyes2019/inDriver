@@ -913,6 +913,12 @@ cotizar, e inv-37, pregunta si es el recorrido de siempre en vez de suponerlo). 
 indicaciones al recoger se suman con cada variante que escribe el agente (`anotarIndicaciones` solo
 descarta las idénticas); queda pendiente.
 
+*Corrida de v5 (2026-12-24, desplegado f1a59bb, v3 activa):* **55/57**, USD 0.20, sin cifras sin
+respaldo ni respaldos al bot. Pasa real-08 y los 5 comerciales. Falla inv-30 (toma su dirección
+guardada como recogida y lo dice, sin botones) y real-14 (pone como recogida la dirección que era de
+entrega y pregunta de quién es un teléfono suelto); v3 pasaba los dos. Sin fallas críticas pero con
+dos regresiones: por la regla del dueño **no se activa** todavía.
+
 **Plan de pruebas reales por WhatsApp (moto-panda, teléfonos de prueba):**
 
 Antes: el agente solo atiende a clientes registrados con un teléfono de la lista de prueba; un
