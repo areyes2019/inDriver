@@ -946,6 +946,12 @@ lugar equivocado). v3 sigue activa; v5 no se activa.
 Ninguna parte sola causa los errores de papeles de v5: aparecen con la combinación de la identidad
 literal y el papel comercial. v7 (identidad corta + papel comercial) es la mejor en estos casos.
 
+*Corrida completa de v7 (2026-12-24, 57 casos, USD 0.18):* **54/57**. Fallas: inv-37 (la de siempre),
+inv-30 (pasó el tope de tokens del mensaje y contestó el bot de siempre) y real-16, que v3 y v5
+pasaban: el mapa no le dio la dirección exacta, no anotó a Emilio ni su teléfono aunque venían en el
+mensaje y pasó a una persona por su cuenta. Sin cifras inventadas, pero con una regresión y un
+respaldo al bot: **no se activa**; v3 sigue activa.
+
 **Plan de pruebas reales por WhatsApp (moto-panda, teléfonos de prueba):**
 
 Antes: el agente solo atiende a clientes registrados con un teléfono de la lista de prueba; un
