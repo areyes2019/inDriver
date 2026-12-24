@@ -919,6 +919,19 @@ guardada como recogida y lo dice, sin botones) y real-14 (pone como recogida la 
 entrega y pregunta de quién es un teléfono suelto); v3 pasaba los dos. Sin fallas críticas pero con
 dos regresiones: por la regla del dueño **no se activa** todavía.
 
+*Repetición (2026-12-24, 5 casos × 3 corridas por versión, USD 0.17), sumando la corrida completa:*
+
+| Caso | v3 | v5 |
+|---|---|---|
+| real-08 (papel de Ximena) | 3/4 | 2/4 |
+| real-14 (recogida o entrega) | 4/4 | 2/4 |
+| inv-30 (botones) | 3/4 | 1/4 |
+| inv-34 (cotiza sin que lo pidan) | 0/4 | 4/4 |
+| inv-37 (recorrido de siempre) | 0/4 | 1/4 |
+
+v5 cotiza siempre, pero se equivoca más en quién entrega y quién recibe (lo que manda al repartidor al
+lugar equivocado). v3 sigue activa; v5 no se activa.
+
 **Plan de pruebas reales por WhatsApp (moto-panda, teléfonos de prueba):**
 
 Antes: el agente solo atiende a clientes registrados con un teléfono de la lista de prueba; un
