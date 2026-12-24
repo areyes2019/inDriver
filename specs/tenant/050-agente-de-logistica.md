@@ -777,7 +777,7 @@ correlaciones y agrupación; candado; seguimiento, paso a persona y cierre con e
 con IA una sola vez; recuperación tras reinicio; herramientas separadas por política; Panel (lista,
 atender, por envío) y configuración con rangos.
 
-### 5.9 Etapa 06 del dueño: identidad, personalidad y comportamiento dinámico (implementada, sin desplegar)
+### 5.9 Etapa 06 del dueño: identidad, personalidad y comportamiento dinámico (desplegada 5c9d409, v3 activa)
 
 Prompt de la etapa 06 recibido el 2026-12-22: una identidad única del agente (coordinador de
 logística que resuelve objetivos, no formulario), prompts centralizados y versionados, separación de
