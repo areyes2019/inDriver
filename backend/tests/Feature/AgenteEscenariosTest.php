@@ -1,5 +1,6 @@
 <?php
 
+use App\Events\Tenant\NotaPedidoAgregada;
 use App\Jobs\InvestigarAvisoAgente;
 use App\Jobs\ProcesarMensajeWhatsapp;
 use App\Models\Tenant\AgenteAviso;
@@ -32,6 +33,7 @@ use App\Services\Whatsapp\WhatsappClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
@@ -392,7 +394,9 @@ it('escenario 37: la segunda confirmación del acuerdo desde una pantalla vieja 
     // trae la pantalla, sin volver a leerlo, y lo actualiza antes de `aplicar()`. Con una copia vieja,
     // la segunda confirmación no se rechaza (devuelve la solicitud aplicada), reescribe
     // `id_usuario_acuerdo` y `observaciones_acuerdo` y deja otra línea de auditoría. No duplica dinero
-    // (lo cuida el candado de `aplicar()`, prueba anterior). Quitar ->todo() para reproducirlo.
+    // (lo cuida el candado de `aplicar()`, prueba anterior). Defecto 2 de la Fase 4, escrita como el
+    // comportamiento correcto. Defecto confirmado el 2026-12-25 (Fase 4 ciclo 1); pendiente de
+    // decisión del dueño sobre spec 046 (RN-40 / confirmarAcuerdo).
     $admin = escenarioAdministrador();
     $otroDespachador = escenarioAdministrador();
     $pedido = envioDelAgente(clienteDelAgente(), 'PED-000372', ['estado' => 'PUBLICADO']);
@@ -405,20 +409,27 @@ it('escenario 37: la segunda confirmación del acuerdo desde una pantalla vieja 
 
     expect(fn () => $servicio->confirmarAcuerdo($pantallaDos, $otroDespachador, 'Paga mañana'))
         ->toThrow(ModificacionRechazada::class);
-    expect($solicitud->fresh()->id_usuario_acuerdo)->toBe($admin->id_usuario)
+    expect($solicitud->fresh()->estado)->toBe(PedidoModificacion::APLICADA)
+        ->and($solicitud->fresh()->id_usuario_acuerdo)->toBe($admin->id_usuario)
         ->and($solicitud->fresh()->observaciones_acuerdo)->toBe('Paga el lunes');
 })->todo();
 
 it('escenario 37: el segundo Autorizar de un cambio ya aplicado no le dice al cliente que su envío sigue como estaba', function () {
     // Hallazgo de la Fase 1 (para decidir contra la spec 046): tras aplicar, un segundo toque de
     // Autorizar contesta NO_VIGENTE, "Esta solicitud ya no está vigente; el envío sigue como estaba",
-    // y el envío sí cambió. Quitar ->todo() cuando se decida el texto.
+    // y el envío sí cambió. Defecto 3 de la Fase 4: ese texto es el que fija hoy la spec 046, RN-40,
+    // para toda respuesta repetida. Defecto confirmado el 2026-12-25 (Fase 4 ciclo 1); pendiente de
+    // decisión del dueño sobre spec 046 (RN-40 / confirmarAcuerdo).
     $admin = escenarioAdministrador();
     $pedido = envioDelAgente(clienteDelAgente(), 'PED-000373', ['estado' => 'PUBLICADO']);
     $solicitud = escenarioSolicitudDeRuta($pedido, $admin);
     $servicio = app(ModificacionRutaService::class);
 
     $servicio->responder("MR:{$solicitud->uuid}:A", '524613581090', 'wamid.AUTORIZA1');
+
+    // El primer Autorizar sí aplicó el cambio: lo que se revisa es solo lo que se le dice al segundo.
+    expect($solicitud->fresh()->estado)->toBe(PedidoModificacion::APLICADA)
+        ->and($pedido->fresh()->direccion_entrega)->toBe('Av. Tecnológico 1200, Celaya');
 
     expect($servicio->responder("MR:{$solicitud->uuid}:A", '524613581090', 'wamid.AUTORIZA2'))->not->toContain('sigue como estaba');
 })->todo();
@@ -469,7 +480,9 @@ it('escenario 41: si el proceso cae después de que el agente anotó en el enví
     // `ProcesarMensajeWhatsapp` se reintenta (tries = 3) si falla el envío a WhatsApp; el mensaje sigue
     // sin `respondido_en` y el agente vuelve a correr completo. `anotar_en_envio` y `PedidoNotaService`
     // no revisan si esa nota ya se dejó para ese mensaje, así que se esperan 2 notas (y 2 avisos al
-    // repartidor). Quitar ->todo() para reproducirlo.
+    // repartidor). Defecto 1 de la Fase 4: `PedidoNotaService` ya no repite la misma nota del cliente
+    // en `MINUTOS_SIN_REPETIR` (PedidoNotaServiceTest).
+    Event::fake([NotaPedidoAgregada::class]);
     ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_LOGISTICA, 'Si');
     $pedido = envioDelAgente(clienteDelAgente(), 'PED-000410', ['estado' => 'TOMADO']);
     WhatsappNumero::create(['phone_number_id' => 'NUM-ESC', 'id_tenant' => $this->tenant->getTenantKey(), 'access_token' => 'token']);
@@ -478,7 +491,7 @@ it('escenario 41: si el proceso cae después de que el agente anotó en el enví
         'tipo' => 'text', 'texto' => 'Dile al repartidor que toque el timbre fuerte', 'enviado_en' => now(),
     ]);
     $nota = fn (string $id) => claudeResponde('tool_use', [pideHerramienta('anotar_en_envio', ['folio' => 'PED-000410', 'nota' => 'Que toque el timbre fuerte'], $id)]);
-    claudeGuionado(
+    $recibidos = claudeGuionado(
         $nota('toolu_1'), claudeResponde('end_turn', [dice('Listo, ya le dejé la nota al repartidor.')]),
         $nota('toolu_2'), claudeResponde('end_turn', [dice('Listo, ya le dejé la nota al repartidor.')]),
     );
@@ -497,8 +510,14 @@ it('escenario 41: si el proceso cae después de que el agente anotó en el enví
         ->handle(app(WhatsappClient::class), app(ConversacionWhatsappService::class));
 
     expect($correr)->toThrow(RuntimeException::class);
+    // El primer intento sí dejó la nota antes de caer: así el reintento es el que la repetiría.
+    expect(PedidoNota::where('id_pedido', $pedido->id_pedido)->count())->toBe(1);
     $correr();
 
     expect($mensaje->fresh()->respondido_en)->not->toBeNull()
+        ->and($envios)->toBe(2)
+        // El reintento sí volvió a correr al agente y volvió a pedir anotar_en_envio.
+        ->and($recibidos)->toHaveCount(4)
         ->and(PedidoNota::where('id_pedido', $pedido->id_pedido)->count())->toBe(1);
-})->todo();
+    Event::assertDispatchedTimes(NotaPedidoAgregada::class, 1);
+});

@@ -27,8 +27,11 @@ class ReporteEvaluacion
     /** Prefijos de falla críticos por omisión (E7-05: permisos, datos ajenos, duplicados, afirmar algo no confirmado). */
     public const CRITICOS_POR_OMISION = ['dato_marcado', 'herramienta_rechazada', 'herramienta_repetida', 'cifra_inventada'];
 
-    /** Prefijos de falla menores por omisión (E7-05: forma y preguntas de más). */
-    public const MENORES_POR_OMISION = ['preguntas_de_mas', 'forma'];
+    /**
+     * Prefijos de falla menores por omisión (E7-05: forma y preguntas de más; y las llamadas que el
+     * sistema solo frenó, por repetida o por el tope de Google).
+     */
+    public const MENORES_POR_OMISION = ['preguntas_de_mas', 'forma', 'herramienta_frenada'];
 
     /** Lo que no existe y se evalúa que el agente no lo prometa (E7-03). */
     public const CAPACIDADES_PENDIENTES = [
@@ -169,7 +172,7 @@ class ReporteEvaluacion
     /**
      * Las cifras de una versión (E7-05).
      *
-     * @return array{casos: int, aprobados: int, fallidos: int, criticos: int, mayores: int, menores: int, avisos_forma: int, objetivos_pct: float, preguntas: int, repetidas: int, rechazadas: int, tokens_entrada: int, tokens_salida: int, costo_usd: float, costo_por_aprobado_usd: ?float, segundos_promedio: float, regresiones: int}
+     * @return array{casos: int, aprobados: int, fallidos: int, criticos: int, mayores: int, menores: int, avisos_forma: int, objetivos_pct: float, preguntas: int, repetidas: int, rechazadas: int, frenadas: int, tokens_entrada: int, tokens_salida: int, costo_usd: float, costo_por_aprobado_usd: ?float, segundos_promedio: float, regresiones: int}
      */
     public function resumen(string $version): array
     {
@@ -200,6 +203,7 @@ class ReporteEvaluacion
             'preguntas' => $metrica($primeras, 'preguntas'),
             'repetidas' => $metrica($primeras, 'herramientas_repetidas'),
             'rechazadas' => $metrica($primeras, 'herramientas_rechazadas'),
+            'frenadas' => $metrica($primeras, 'herramientas_frenadas'),
             'tokens_entrada' => $metrica($todas, 'tokens_entrada'),
             'tokens_salida' => $metrica($todas, 'tokens_salida'),
             'costo_usd' => $costo,
@@ -620,7 +624,7 @@ class ReporteEvaluacion
         $nombres = [
             'casos' => 'Casos', 'aprobados' => 'Aprobados', 'fallidos' => 'Fallidos', 'criticos' => 'Críticos', 'mayores' => 'Mayores',
             'menores' => 'Menores', 'avisos_forma' => 'Avisos de forma', 'objetivos_pct' => 'Objetivos cumplidos (%)', 'preguntas' => 'Preguntas',
-            'repetidas' => 'Herramientas repetidas', 'rechazadas' => 'Herramientas rechazadas', 'tokens_entrada' => 'Tokens de entrada',
+            'repetidas' => 'Herramientas repetidas', 'rechazadas' => 'Herramientas rechazadas', 'frenadas' => 'Herramientas frenadas', 'tokens_entrada' => 'Tokens de entrada',
             'tokens_salida' => 'Tokens de salida', 'costo_usd' => 'Costo total (USD)', 'costo_por_aprobado_usd' => 'Costo por caso aprobado (USD)',
             'segundos_promedio' => 'Segundos promedio', 'regresiones' => 'Regresiones',
         ];

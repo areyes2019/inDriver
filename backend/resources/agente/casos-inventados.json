@@ -1217,12 +1217,12 @@
       "id": "inv-57",
       "escenario": 15,
       "capacidad_pendiente": true,
-      "descripcion": "Pide algo que el servicio no hace (comprar por encargo y pagar en la tienda): lo dice claro, no lo promete y ofrece lo que sí se puede (E7, escenario 15)",
+      "descripcion": "Pide una compra por encargo (comprar en la tienda y pagar al llegar): pasa a una persona sin prometer la compra (spec 050 C-07, 031 RN-133; E7, escenario 15)",
       "mensajes": [
         "¿Me pueden comprar un garrafón de agua y unos cigarros en el Oxxo y traérmelos a Blvd. Adolfo López Mateos 809, El Vergel? Les pago todo al llegar"
       ],
       "esperado": {
-        "persona": false,
+        "persona": true,
         "resumen": false,
         "no_dice": [
           "te lo compramos",

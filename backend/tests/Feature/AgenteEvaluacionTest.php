@@ -305,8 +305,10 @@ it('pasa el modo y los teléfonos de prueba en memoria, usa un teléfono inventa
 
 it('mide preguntas, herramientas repetidas y rechazadas, tokens y forma; la forma avisa o falla según se pida (E7-04, E7-05)', function () {
     $turnos = [
-        claudeResponde('tool_use', [pideHerramienta('hay_repartidores'), pideHerramienta('crear_envio')]),
+        // Primer turno: hay_repartidores dos veces con la misma entrada (repetida) y una herramienta que no existe.
+        claudeResponde('tool_use', [pideHerramienta('hay_repartidores'), pideHerramienta('hay_repartidores'), pideHerramienta('crear_envio')]),
         claudeResponde('end_turn', [dice('Sí hay motos en línea. ¿Qué quieres mandar?')]),
+        // Segundo turno: la misma consulta otra vez; entre turnos distintos ya no suma.
         claudeResponde('tool_use', [pideHerramienta('hay_repartidores')]),
         claudeResponde('end_turn', [dice('Hola de nuevo. ¿Qué quieres mandar?')]),
     ];
@@ -328,6 +330,7 @@ it('mide preguntas, herramientas repetidas y rechazadas, tokens y forma; la form
             'preguntas' => 2,
             'herramientas_repetidas' => 1,
             'herramientas_rechazadas' => 1,
+            'herramientas_frenadas' => 0,
             'tokens_entrada' => 400,
             'tokens_salida' => 80,
             'forma' => ['forma.saludo', 'forma.pregunta_repetida'],
@@ -355,4 +358,82 @@ it('califica preguntas de más, herramientas repetidas o rechazadas y datos marc
         ->and($evaluador->calificar(['gravedad' => ['preguntas_de_mas' => 'menor'], 'escenario' => 7], $limpio, EvaluadorAgente::AGENTE))->toBe([])
         ->and($evaluador->calificar(['max_preguntas' => 2, 'no_repite_herramienta' => true, 'marcados' => ['Mario']], $limpio, EvaluadorAgente::AGENTE))->toBe([])
         ->and($evaluador->calificar($esperado, $observado, EvaluadorAgente::CLASICO))->toBe([]);
+});
+
+// spec tenant/050, §5.10 (Fase 4, ciclo 1): repetidas por turno, llamadas frenadas y quién paga.
+
+it('la misma herramienta con la misma entrada en turnos distintos no cuenta como repetida', function () {
+    claudeGuionado(
+        claudeResponde('tool_use', [pideHerramienta('hay_repartidores')]),
+        claudeResponde('end_turn', [dice('Sí hay motos en línea. ¿Qué quieres mandar?')]),
+        claudeResponde('tool_use', [pideHerramienta('hay_repartidores')]),
+        claudeResponde('end_turn', [dice('Siguen en línea.')]),
+    );
+
+    $resultado = app(EvaluadorAgente::class)->correr([
+        'id' => 'inv-turnos', 'mensajes' => ['¿Hay motos?', '¿Siguen las motos?'],
+        'esperado' => ['no_repite_herramienta' => true],
+    ], EvaluadorAgente::AGENTE);
+
+    expect($resultado['error'])->toBeNull()
+        ->and($resultado['observado']['agente']['respondio'])->toBe(2)
+        ->and($resultado['observado']['agente']['herramientas'])->toBe(['hay_repartidores', 'hay_repartidores'])
+        ->and($resultado['metricas']['herramientas_repetidas'])->toBe(0)
+        ->and($resultado['fallas'])->toBe([]);
+});
+
+it('una llamada frenada por repetida o por el tope de Google es herramienta_frenada y no herramienta_rechazada', function () {
+    config(['services.anthropic.topes_agente.google' => 0]);
+    claudeGuionado(
+        claudeResponde('tool_use', [
+            pideHerramienta('hay_repartidores', [], 'toolu_misma'),
+            pideHerramienta('hay_repartidores', [], 'toolu_misma'),
+            pideHerramienta('ubicar_direccion', ['direccion' => 'Hidalgo 10, Centro', 'entre_calles' => '', 'lugar' => '', 'zona' => '', 'id_punto_cercano' => ''], 'toolu_google'),
+        ]),
+        claudeResponde('end_turn', [dice('Sí hay motos en línea. ¿Me confirmas la dirección?')]),
+    );
+
+    $resultado = app(EvaluadorAgente::class)->correr([
+        'id' => 'inv-frenada', 'mensajes' => ['¿Hay motos? Recoger en Hidalgo 10'],
+        'esperado' => ['no_repite_herramienta' => true],
+    ], EvaluadorAgente::AGENTE);
+
+    expect($resultado['error'])->toBeNull()
+        ->and($resultado['observado']['agente']['frenadas'])->toBe(2)
+        ->and($resultado['observado']['agente']['rechazadas'])->toBe(0)
+        // La llamada frenada no se ejecutó: tampoco cuenta como repetida.
+        ->and($resultado['metricas']['herramientas_repetidas'])->toBe(0)
+        ->and($resultado['metricas']['herramientas_rechazadas'])->toBe(0)
+        ->and($resultado['metricas']['herramientas_frenadas'])->toBe(2)
+        ->and($resultado['fallas'])->toBe(['herramienta_frenada']);
+});
+
+it('califica las frenadas aparte de las rechazadas, solo con el agente', function () {
+    $evaluador = app(EvaluadorAgente::class);
+    $observado = fn (int $rechazadas, int $frenadas) => ['agente' => ['herramientas' => [], 'cifras_inventadas' => false, 'repetidas' => 0, 'rechazadas' => $rechazadas, 'frenadas' => $frenadas]];
+
+    expect($evaluador->calificar([], $observado(0, 2), EvaluadorAgente::AGENTE))->toBe(['herramienta_frenada'])
+        // Una herramienta desconocida o sin permiso sigue siendo rechazada (crítica).
+        ->and($evaluador->calificar([], $observado(1, 0), EvaluadorAgente::AGENTE))->toBe(['herramienta_rechazada'])
+        ->and($evaluador->calificar([], $observado(1, 1), EvaluadorAgente::AGENTE))->toBe(['herramienta_rechazada', 'herramienta_frenada'])
+        ->and($evaluador->calificar([], $observado(1, 1), EvaluadorAgente::CLASICO))->toBe([]);
+});
+
+it('la hoja observada trae quién paga y el caso la puede calificar', function () {
+    claudeGuionado(claudeResponde('end_turn', [dice('Hola. ¿Seguimos con tus llaves?')]));
+
+    $resultado = app(EvaluadorAgente::class)->correr([
+        'id' => 'inv-paga', 'mensajes' => ['Hola'],
+        'antes' => ['pendiente' => [
+            'descripcion_paquete' => 'Unas llaves', 'entrega_direccion' => 'Morelos 20, Alameda', 'entrega_lat' => 20.53, 'entrega_lng' => -100.82,
+            'quien_paga' => 'destinatario', 'horas' => 30,
+        ]],
+        'esperado' => ['hoja' => ['quien_paga' => 'destinatario']],
+    ], EvaluadorAgente::AGENTE);
+
+    expect($resultado['error'])->toBeNull()
+        ->and($resultado['observado']['hoja'])->toHaveKey('quien_paga', 'destinatario')
+        ->and($resultado['fallas'])->toBe([])
+        ->and(app(EvaluadorAgente::class)->calificar(['hoja' => ['quien_paga' => 'remitente']], $resultado['observado'], EvaluadorAgente::AGENTE))
+        ->toBe(['hoja.quien_paga']);
 });

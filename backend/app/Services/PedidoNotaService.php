@@ -14,11 +14,34 @@ use App\Models\Tenant\PedidoNota;
  */
 class PedidoNotaService
 {
+    /**
+     * spec tenant/050, §5.10 (etapa 07, defecto 1): el tiempo en que la misma nota del cliente no se
+     * repite. Cubre los reintentos de `ProcesarMensajeWhatsapp` (3 intentos de hasta 120 s, con 45 s de
+     * espera del candado y 10 s + 30 s entre intentos: menos de 9 minutos en el peor caso).
+     */
+    public const MINUTOS_SIN_REPETIR = 10;
+
+    /**
+     * Solo lo que llega a nombre del cliente (el bot, el agente y `pasar_a_persona`): lo escribe una
+     * máquina que se puede reintentar. Lo que escriben a propósito el despachador en el Panel o el
+     * repartidor en la app (sus respuestas rápidas se repiten de verdad) se guarda siempre.
+     *
+     * @var list<string>
+     */
+    private const ORIGENES_SIN_REPETIR = [PedidoNota::CLIENTE];
+
     public function agregar(Pedido $pedido, string $texto, string $origen, ?int $idUsuario = null): PedidoNota
     {
+        $texto = mb_substr(trim($texto), 0, PedidoNota::MAX_TEXTO);
+
+        // La nota que ya se dejó y su aviso se quedan como estaban; no se crea otra ni se vuelve a avisar.
+        if ($repetida = $this->repetidaReciente($pedido, $texto, $origen)) {
+            return $repetida;
+        }
+
         $nota = PedidoNota::create([
             'id_pedido' => $pedido->id_pedido,
-            'texto' => mb_substr(trim($texto), 0, PedidoNota::MAX_TEXTO),
+            'texto' => $texto,
             'origen' => $origen,
             'id_usuario' => $idUsuario,
         ]);
@@ -40,5 +63,24 @@ class PedidoNotaService
         }
 
         return $nota;
+    }
+
+    /**
+     * La misma nota (mismo texto ya recortado, mismo origen) en el mismo envío dentro de
+     * `MINUTOS_SIN_REPETIR`. El texto se compara en PHP y no en SQL para que no dependa de la
+     * intercalación de la base (MySQL ignora mayúsculas y espacios finales; SQLite no).
+     */
+    private function repetidaReciente(Pedido $pedido, string $texto, string $origen): ?PedidoNota
+    {
+        if (! in_array($origen, self::ORIGENES_SIN_REPETIR, true)) {
+            return null;
+        }
+
+        return PedidoNota::where('id_pedido', $pedido->id_pedido)
+            ->where('origen', $origen)
+            ->where('created_at', '>=', now()->subMinutes(self::MINUTOS_SIN_REPETIR))
+            ->latest('id_nota')
+            ->get()
+            ->first(fn (PedidoNota $nota) => $nota->texto === $texto);
     }
 }

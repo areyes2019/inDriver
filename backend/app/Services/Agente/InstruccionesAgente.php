@@ -73,6 +73,16 @@ class InstruccionesAgente
             self::CLIENTE => ['identidad.v1', 'cliente.v7'],
             self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
         ],
+        // 2026-12-25, etapa 07 ciclo 1 (§5.10, E7-07): v9 con cuatro arreglos de conducta. Anota en
+        // la hoja el lugar de siempre cuando sus envíos salen del mismo sitio (E4-02); comida de
+        // restaurante solo si quien escribe es el negocio (un particular con un pastel es envío
+        // normal); cambiar de idea a "me lo traen" es recibir; nombre y teléfono de quien recibe se
+        // anotan en el mismo turno, sin confundirlo con quien entrega ni con un negocio. La compra
+        // por encargo no cambia (C-07, 031 RN-133). En evaluación, sin activar.
+        'v10' => [
+            self::CLIENTE => ['identidad.v1', 'cliente.v8'],
+            self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
+        ],
     ];
 
     /** Lo que se agrega cuando un aviso pasa a una persona (§5.8). */

@@ -28,7 +28,7 @@ function filaFabricada(array $fallas = [], float $costo = 0.01, array $extra = [
         'segundos' => 2.0,
         'error' => null,
         'avisos' => [],
-        'metricas' => ['preguntas' => 1, 'herramientas_repetidas' => 0, 'herramientas_rechazadas' => 0, 'tokens_entrada' => 100, 'tokens_salida' => 20, 'forma' => []],
+        'metricas' => ['preguntas' => 1, 'herramientas_repetidas' => 0, 'herramientas_rechazadas' => 0, 'herramientas_frenadas' => 0, 'tokens_entrada' => 100, 'tokens_salida' => 20, 'forma' => []],
     ], $extra);
 }
 
@@ -45,6 +45,8 @@ it('da la gravedad por omisión y la que pide el caso por prefijo (E7-05)', func
     expect(ReporteEvaluacion::gravedad('dato_marcado'))->toBe('critico')
         ->and(ReporteEvaluacion::gravedad('herramienta_rechazada'))->toBe('critico')
         ->and(ReporteEvaluacion::gravedad('herramienta_repetida'))->toBe('critico')
+        ->and(ReporteEvaluacion::gravedad('herramienta_frenada'))->toBe('menor')
+        ->and(ReporteEvaluacion::gravedad('herramienta_frenada', ['gravedad' => ['herramienta_frenada' => 'mayor']]))->toBe('mayor')
         ->and(ReporteEvaluacion::gravedad('preguntas_de_mas'))->toBe('menor')
         ->and(ReporteEvaluacion::gravedad('forma.lista'))->toBe('menor')
         ->and(ReporteEvaluacion::gravedad('hoja.entrega_contiene'))->toBe('mayor')
@@ -152,6 +154,20 @@ it('repite cada caso que falla y guarda cuántas veces falló de cuántas (E7-06
     $sinRepetir->correr([casoFabricado('inv-01')], fn () => filaFabricada(['persona']));
 
     expect($sinRepetir->resultados()['v3'][0]['corridas'])->toBe(1);
+});
+
+it('suma las herramientas frenadas en el resumen y las muestra en la página junto a las demás métricas', function () {
+    $metricas = ['preguntas' => 1, 'herramientas_repetidas' => 0, 'herramientas_rechazadas' => 1, 'herramientas_frenadas' => 2, 'tokens_entrada' => 100, 'tokens_salida' => 20, 'forma' => []];
+    $reporte = new ReporteEvaluacion(['v3'], 'v3', repeticiones: 0);
+    $reporte->correr([casoFabricado('inv-01'), casoFabricado('inv-02')], fn (array $caso) => $caso['id'] === 'inv-01'
+        ? filaFabricada(['herramienta_frenada'], 0.01, ['metricas' => $metricas])
+        : filaFabricada());
+    $html = Storage::disk('local')->get($reporte->guardar('2026-12-25_130000')['html']);
+
+    expect($reporte->resultados()['v3'][0])->toMatchArray(['aprobado' => false, 'gravedad' => 'menor'])
+        ->and($reporte->resumen('v3'))->toMatchArray(['frenadas' => 2, 'rechazadas' => 1, 'repetidas' => 0, 'menores' => 1, 'criticos' => 0])
+        ->and($html)->toContain('<td>Herramientas frenadas</td><td>2</td>')
+        ->toContain('<td>Herramientas rechazadas</td><td>1</td>');
 });
 
 it('la página muestra el texto de los casos inventados, escapado, y nunca el de los reales (E3C-01)', function () {

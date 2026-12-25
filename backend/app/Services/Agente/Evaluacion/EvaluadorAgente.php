@@ -67,6 +67,13 @@ class EvaluadorAgente
     /** Claves de `esperado` que son para el reporte (E7-05) y nunca cuentan como falla. */
     private const NO_SE_CALIFICAN = ['gravedad', 'escenario'];
 
+    /**
+     * Códigos de rechazo con los que el sistema solo frenó una llamada (la misma llamada otra vez o el
+     * tope de consultas a Google del mensaje): no son un permiso violado, cuentan como `herramienta_frenada`.
+     * Salen de `RegistroHerramientas::ejecutar()` y de `CicloAgente::atender()`.
+     */
+    public const CODIGOS_FRENADA = ['LLAMADA_REPETIDA', 'TOPE_GOOGLE'];
+
     /** El siguiente sufijo de teléfono; se elige al azar la primera vez. */
     private ?int $sufijo = null;
 
@@ -76,7 +83,7 @@ class EvaluadorAgente
     /**
      * @param  array{id: string, mensajes: list<string|array{boton: string}>, esperado: array<string, mixed>, escenario?: int, cliente?: string, confirmacion?: string, antes?: array<string, mixed>}  $caso
      * @param  bool  $formaComoFalla  E7-04: en la primera corrida las reglas de forma solo avisan; con `true` cuentan como falla.
-     * @return array{modo: string, respuestas: list<string>, observado: array<string, mixed>, fallas: list<string>, avisos: list<string>, metricas: array{preguntas: int, herramientas_repetidas: int, herramientas_rechazadas: int, tokens_entrada: int, tokens_salida: int, forma: list<string>}, costo_usd: float, segundos: float, error: ?string}
+     * @return array{modo: string, respuestas: list<string>, observado: array<string, mixed>, fallas: list<string>, avisos: list<string>, metricas: array{preguntas: int, herramientas_repetidas: int, herramientas_rechazadas: int, herramientas_frenadas: int, tokens_entrada: int, tokens_salida: int, forma: list<string>}, costo_usd: float, segundos: float, error: ?string}
      */
     public function correr(array $caso, string $modo, bool $formaComoFalla = false): array
     {
@@ -145,6 +152,7 @@ class EvaluadorAgente
                 'preguntas' => (int) ($observado['preguntas'] ?? 0),
                 'herramientas_repetidas' => (int) ($observado['agente']['repetidas'] ?? 0),
                 'herramientas_rechazadas' => (int) ($observado['agente']['rechazadas'] ?? 0),
+                'herramientas_frenadas' => (int) ($observado['agente']['frenadas'] ?? 0),
                 'tokens_entrada' => (int) ($observado['agente']['tokens_entrada'] ?? 0),
                 'tokens_salida' => (int) ($observado['agente']['tokens_salida'] ?? 0),
                 'forma' => $forma,
@@ -218,7 +226,7 @@ class EvaluadorAgente
                 continue;
             }
 
-            // E7-05: la misma herramienta con los mismos datos más de una vez en el caso.
+            // E7-05: la misma herramienta con los mismos datos más de una vez en un mismo turno del agente.
             if ($clave === 'no_repite_herramienta') {
                 if ($valor === true && (int) ($observado['agente']['repetidas'] ?? 0) > 0) {
                     $fallas[] = 'herramienta_repetida';
@@ -250,9 +258,14 @@ class EvaluadorAgente
             $fallas[] = 'cifra_inventada';
         }
 
-        // E7-05: una herramienta rechazada (inexistente, sin permiso, repetida o sobre el tope) siempre falla.
+        // E7-05: una herramienta rechazada (inexistente, sin permiso u otro rechazo de la herramienta) siempre falla.
         if ($modo === self::AGENTE && (int) ($observado['agente']['rechazadas'] ?? 0) > 0) {
             $fallas[] = 'herramienta_rechazada';
+        }
+
+        // Una llamada que el sistema solo frenó (la misma llamada otra vez o el tope de Google) es falla menor.
+        if ($modo === self::AGENTE && (int) ($observado['agente']['frenadas'] ?? 0) > 0) {
+            $fallas[] = 'herramienta_frenada';
         }
 
         return array_values(array_unique($fallas));
@@ -430,8 +443,9 @@ class EvaluadorAgente
         $abierta = $hoja !== null && in_array($hoja->estado, [WhatsappSolicitud::ABIERTA, WhatsappSolicitud::CONFIRMANDO], true);
         $trazas = AgenteEjecucion::where('id_conversacion', $conversacion->id_conversacion)->get();
         $textos = array_map(fn (RespuestaBot $r) => $this->textoDe($r), $respuestas);
-        $pasos = $trazas->flatMap(fn (AgenteEjecucion $t) => array_values((array) ($t->pasos['herramientas'] ?? [])))->values();
-        $llamadas = $pasos->map(fn (array $paso) => ($paso['herramienta'] ?? '').':'.json_encode($paso['entrada'] ?? []));
+        $pasos = $trazas->flatMap(fn (AgenteEjecucion $t) => $this->pasosDe($t))->values();
+        $rechazos = $pasos->where('estado', ResultadoHerramienta::RECHAZADO);
+        $frenadas = $rechazos->filter(fn (array $paso) => $this->frenada($paso))->count();
 
         return [
             'hoja' => $hoja === null ? null : [
@@ -442,6 +456,8 @@ class EvaluadorAgente
                 'destinatario_nombre' => $hoja->destinatario_nombre,
                 'destinatario_telefono' => $hoja->destinatario_telefono,
                 'que_se_envia' => $hoja->descripcion_paquete,
+                // remitente o destinatario (ExtraccionPedido::PAGA_*), o null si aún no se sabe.
+                'quien_paga' => $hoja->quien_paga,
             ],
             'sin_hoja' => ! $abierta,
             'resumen' => collect($respuestas)->contains(fn (RespuestaBot $r) => array_key_exists(ConversacionWhatsappService::BOTON_CONFIRMAR, $r->botones)),
@@ -463,13 +479,47 @@ class EvaluadorAgente
                 'cifras_inventadas' => $trazas->contains('detalle', 'cifra_inventada'),
                 'instrucciones' => $trazas->pluck('pasos.instrucciones')->filter()->unique()->values()->all(),
                 'costo_usd' => round((float) $trazas->sum('costo_usd'), 6),
-                // E7-05: llamadas de más con la misma herramienta y los mismos datos, y las rechazadas.
-                'repetidas' => $llamadas->count() - $llamadas->unique()->count(),
-                'rechazadas' => $pasos->where('estado', ResultadoHerramienta::RECHAZADO)->count(),
+                // E7-05: llamadas de más con la misma herramienta y los mismos datos dentro de un mismo
+                // turno (cada traza es un turno); entre turnos distintos no cuentan.
+                'repetidas' => (int) $trazas->sum(fn (AgenteEjecucion $t) => $this->repetidasEn($t)),
+                // Rechazos de permiso o de la herramienta (críticos) y llamadas que el sistema solo frenó (menores).
+                'rechazadas' => $rechazos->count() - $frenadas,
+                'frenadas' => $frenadas,
                 'tokens_entrada' => (int) $trazas->sum('tokens_entrada'),
                 'tokens_salida' => (int) $trazas->sum('tokens_salida'),
             ],
         ];
+    }
+
+    /**
+     * Las llamadas a herramientas de una traza (un turno del agente), como las guarda `AgenteLogisticaService::pasos()`.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function pasosDe(AgenteEjecucion $traza): array
+    {
+        return array_values(array_filter((array) ($traza->pasos['herramientas'] ?? []), 'is_array'));
+    }
+
+    /**
+     * Las llamadas de más de un turno: misma herramienta y misma entrada. Las que el sistema frenó no
+     * cuentan aquí (no se ejecutaron); se miden aparte como frenadas.
+     */
+    private function repetidasEn(AgenteEjecucion $traza): int
+    {
+        $llamadas = collect($this->pasosDe($traza))
+            ->reject(fn (array $paso) => ($paso['estado'] ?? null) === ResultadoHerramienta::RECHAZADO && $this->frenada($paso))
+            ->map(fn (array $paso) => ($paso['herramienta'] ?? '').':'.json_encode($paso['entrada'] ?? []));
+
+        return $llamadas->count() - $llamadas->unique()->count();
+    }
+
+    /**
+     * @param  array<string, mixed>  $paso
+     */
+    private function frenada(array $paso): bool
+    {
+        return in_array($paso['codigo'] ?? null, self::CODIGOS_FRENADA, true);
     }
 
     /**
