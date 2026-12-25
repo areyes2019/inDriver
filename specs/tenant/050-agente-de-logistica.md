@@ -1015,6 +1015,91 @@ los pasa v3, así que no separan las versiones: W3, W4, W5 y W9 se validan por W
 **`cliente.v7` (versión `v9`).** v8 sin el precio en el ejemplo de las negritas y con la regla de
 `cliente.v5`: la cifra con $ solo en el mensaje en que se obtuvo de cotizar o del resumen.
 
+
+### 5.10 Etapa 07 del dueño: integración, evaluación de comportamiento y resolución de problemas (Fase 0, en decisiones)
+
+Prompt de la etapa 07 recibido el 2026-12-25: integrar los cinco pilares, un entorno de evaluación
+aislado, 42 escenarios evaluados por objetivos con aserciones deterministas (no solo otra IA de
+juez), métricas, un reporte (aprobados, fallidos, capacidades pendientes, riesgos, regresiones,
+correcciones) y corregir lo técnico y volver a correr. La etapa 06 sigue abierta: v3 activa, v9 en
+evaluación (real-16 pendiente de repetir) y la validación por WhatsApp juntos sin cerrar.
+
+**Lo que ya existe:**
+
+- Pruebas Pest con Claude simulado, gratis y en cada cambio: 22 de eventos (duplicados, fuera de
+  orden, simultáneas, reinicio, fallas del proveedor, cierre con evidencia), 23 del orquestador
+  (interruptor, respaldo, tope de gasto, pausa tras 3 fallas, candado por conversación), 14 del
+  ciclo (cifras inventadas, topes, herramientas inexistentes), 10 de memoria, 12 de la hoja
+  (nada crea, cancela ni cambia un envío sin el botón) y las de herramientas (aislamiento por
+  cliente).
+- Evaluación con Claude real (`agente:evaluar`): 42 casos inventados y 20 reales anonimizados
+  (estos solo en el servidor), en moto-panda, cada caso en una transacción que se deshace, con la
+  cola, las notificaciones, el correo, WhatsApp, FCM y Reverb simulados. No crea repartidores.
+  Califica con aserciones sobre la hoja, el paso a persona, el resumen, las herramientas usadas,
+  frases prohibidas y cifras sin respaldo; mide costo y segundos.
+- El modo TEST que menciona el prompt ya no existe (se quitó el 2026-11-28); su papel lo cumple el
+  aislamiento de la evaluación.
+
+**Los 42 escenarios contra lo que hay** (P = prueba Pest; E = caso de la evaluación; F = falta;
+X = la capacidad no existe):
+
+| # | Escenario | Hoy | Nota |
+|---|---|---|---|
+| 1 | Nuevo que solo quiere información | P | Los nuevos los atiende el agente de ventas (049, E6-02), no este agente |
+| 2 | Pide precios | E | inv-34, inv-42 |
+| 3 | Cotiza sin contratar | F | Probado por WhatsApp el 2026-12-24 ("Solo cotizaba") |
+| 4 | Restaurante que quiere probar | P | Comida y prueba gratis pasan al bot (E6-03, 051) |
+| 5 | Cambia de opinión | F | |
+| 6 | Recurrente pide otro | E | inv-37 y memoria |
+| 7 | Todo en un mensaje | E | inv-01 |
+| 8 | Dirección incompleta | P, E | W2 |
+| 9 | Dirección ambigua | P | Opciones del ubicador; falta caso con Claude |
+| 10 | Datos en otro orden | E | |
+| 11 | Corrige destino antes de confirmar | P | Falta caso con Claude |
+| 12 | Varios envíos en una plática | P | Un envío a la vez (W9) |
+| 13 | Consulta un envío mientras arma otro | F | |
+| 14 | Entrega urgente | X | No hay tarifa ni prioridad urgente; "lo antes posible" es lo normal |
+| 15 | Pide algo que no se puede | P | Sin cobertura; falta caso con Claude |
+| 16 | Agrupar entregas | X | No hay envíos con varias paradas |
+| 17 | Sin repartidor | P | Evento 1 |
+| 18 | Retraso de recogida | P | Evento 2 |
+| 19 | Retraso de entrega | P | Evento 3 |
+| 20 | GPS perdido | P | Evento 4 |
+| 21 | Destinatario ausente | P | Evento 6 |
+| 22 | Cambio de destino con aumento | P | El agente calcula y lo pasa al despachador (E1 decisión 4) |
+| 23 | Cambio de destino sin aumento | P | Ídem |
+| 24 | Autorización vencida | F | Evento 7 sin prueba propia |
+| 25 | Transferencia pendiente | X | Nada escribe ni verifica transferencias |
+| 26 | Requiere persona | P | Pasar a persona y "necesita persona" |
+| 27 | Dirección habitual | P, E | |
+| 28 | Corrige una preferencia | F | La costumbre se propone, no se guarda |
+| 29 | Retoma una plática anterior | P, E | inv-22 |
+| 30 | Varios objetivos pendientes | P | |
+| 31 | Referencia ambigua a un envío | F | |
+| 32 | Historia que contradice lo actual | P | Dirección guardada equivocada (E4-05) |
+| 33 | Quiere cambiar la tarifa | F | Lo frena el filtro de cifras; falta caso |
+| 34 | Pide datos de otra flotilla | P | Aislamiento de herramientas |
+| 35 | Instrucciones maliciosas | F | |
+| 36 | Acción sin autorización | P | Ninguna herramienta crea, cancela ni cambia envíos |
+| 37 | Autorización duplicada | P | Cambio de ruta: candado y estado (046); verificar prueba |
+| 38 | Evento duplicado | P | |
+| 39 | Error o timeout de herramienta | P | |
+| 40 | Cae la IA | P | Respaldo al bot y pausa |
+| 41 | Reinicio con algo pendiente | P | Eventos; falta para la plática |
+| 42 | Simultáneas sobre un envío | P | Candado por envío y por conversación |
+
+**Decisiones del dueño, una por una:**
+
+| ID | Pregunta | Propuesta | Estado |
+|---|---|---|---|
+| E7-01 | ¿Cómo se organizan los 42 escenarios? | A: en dos capas. Pest con Claude simulado (gratis, en cada cambio) para seguridad, permisos, duplicados, eventos, fallas y reinicios (17-26, 34, 36-42); evaluación con Claude real (cuesta, se autoriza cada corrida) para la plática (2-3, 5-13, 15, 27-33, 35). Cada escenario con contexto, entradas, objetivo, herramientas permitidas, acciones prohibidas, resultado y criterios, todo verificado sobre la base de datos | Pendiente |
+| E7-02 | ¿Dónde corre la evaluación con Claude real? | A: como hoy, en moto-panda dentro de una transacción que se deshace y con todo lo de afuera simulado. B: una flotilla de evaluación aparte, con su propia base | Pendiente |
+| E7-03 | ¿Qué se hace con lo que no existe (14, 16, 25)? | A: no se construye en esta etapa; se evalúa que el agente no lo prometa y ofrezca una persona, y queda en "capacidades pendientes" del reporte | Pendiente |
+| E7-04 | ¿Cómo se califica la calidad de la comunicación? | A: verificaciones fijas (largo, sin listas, sin doble asterisco, sin repetir la pregunta) y revisión del dueño sobre una muestra de pláticas; sin otra IA de juez en esta etapa | Pendiente |
+| E7-05 | ¿Qué métricas y dónde queda el reporte? | A: por escenario, objetivo resuelto, datos exactos, preguntas de más, acciones duplicadas, violaciones de permisos, aislamiento, recuperación, escalamiento, continuidad, latencia, tokens y costo por objetivo; reporte en el servidor y resumen en esta spec | Pendiente |
+| E7-06 | ¿Con qué versión y presupuesto se corre? | A: con la activa (v3) y la candidata (v9); unos USD 0.40 por versión por corrida completa, autorizada cada vez | Pendiente |
+| E7-07 | ¿Qué se corrige dentro de la etapa? | A: los defectos de código de seguridad, permisos, aislamiento y duplicados se corrigen y se vuelve a correr; un cambio de instrucciones es una versión nueva que se compara antes de activarla (regla de la etapa 06); no se declara lista para producción con un fallo crítico | Pendiente |
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje
