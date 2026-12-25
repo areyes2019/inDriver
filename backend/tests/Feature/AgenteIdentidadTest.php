@@ -76,7 +76,7 @@ it('arma la identidad común con el nombre de la flotilla y el papel; la v1 es e
 });
 
 it('una versión de instrucciones que no existe se rechaza', function () {
-    app(InstruccionesAgente::class)->usar('v9');
+    app(InstruccionesAgente::class)->usar('v99');
 })->throws(InvalidArgumentException::class);
 
 it('el agente atiende con la versión activa y la traza guarda sus partes (E6-07)', function () {

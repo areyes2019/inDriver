@@ -67,6 +67,12 @@ class InstruccionesAgente
             self::CLIENTE => ['identidad.v1', 'cliente.v6'],
             self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
         ],
+        // 2026-12-25: v8 repitió el precio sin consultarlo (inv-13): sin precio en el ejemplo de las
+        // negritas y con la regla de v5 de escribir la cifra solo en el mensaje en que se obtuvo.
+        'v9' => [
+            self::CLIENTE => ['identidad.v1', 'cliente.v7'],
+            self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
+        ],
     ];
 
     /** Lo que se agrega cuando un aviso pasa a una persona (§5.8). */

@@ -1007,6 +1007,14 @@ si solo sale la zona con un nombre que también es un lugar, preguntar "¿el par
 casos `inv-38` a `inv-42` miden esos ajustes (42 inventados + 20 reales = 62). Se compara contra v3 y
 solo se activa si no tiene regresiones.
 
+Corrida del 2026-12-25 con los 62 casos: v3 57/62, v8 59/62. v8 arregla inv-11, inv-34 e inv-42,
+pero falla inv-13 por cifra sin respaldo: repitió el precio correcto ($55.00) en un mensaje sin
+consultarlo; el filtro lo detuvo y contestó el bot de siempre. No se activa. inv-38 a inv-41 también
+los pasa v3, así que no separan las versiones: W3, W4, W5 y W9 se validan por WhatsApp.
+
+**`cliente.v7` (versión `v9`).** v8 sin el precio en el ejemplo de las negritas y con la regla de
+`cliente.v5`: la cifra con $ solo en el mensaje en que se obtuvo de cotizar o del resumen.
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje

@@ -207,7 +207,7 @@ it('corre con la versión de instrucciones pedida y rechaza una que no existe (�
         ->expectsOutputToContain('Instrucciones v1.')
         ->assertSuccessful();
 
-    $this->artisan('agente:evaluar', ['--casos' => 'inventados', '--instrucciones' => 'v9'])
+    $this->artisan('agente:evaluar', ['--casos' => 'inventados', '--instrucciones' => 'v99'])
         ->expectsOutputToContain('No existe esa versión de instrucciones')
         ->assertFailed();
 });
