@@ -11,6 +11,7 @@ use App\Models\Tenant\WhatsappMensaje;
 use App\Models\Tenant\WhatsappSolicitud;
 use App\Services\Agente\Evaluacion\AnonimizadorCasos;
 use App\Services\Agente\Evaluacion\EvaluadorAgente;
+use App\Services\Agente\Evaluacion\ReglasDeForma;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 require_once __DIR__.'/AgenteAyudantes.php';
@@ -27,6 +28,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
+    ConfiguracionTenant::limpiarEnMemoria();
     cerrarFlotillaDelAgente();
 });
 
@@ -114,7 +116,7 @@ it('corre un caso con el agente sin dejar nada guardado y califica lo medible (E
         ->and($resultado['observado']['agente']['respondio'])->toBe(1)
         ->and($resultado['costo_usd'])->toBeGreaterThan(0)
         // La transacción se deshizo: ni el cliente inventado, ni la plática, ni la traza, ni el interruptor.
-        ->and(Cliente::where('telefono', EvaluadorAgente::TELEFONO_DE_PRUEBA)->exists())->toBeFalse()
+        ->and(Cliente::count())->toBe(0)
         ->and(WhatsappConversacion::count())->toBe(0)
         ->and(AgenteEjecucion::count())->toBe(0)
         ->and(ConfiguracionTenant::agenteLogistica())->toBeFalse();
@@ -180,7 +182,8 @@ it('sin --confirmar solo lista los casos inventados y no corre nada', function (
     tenancy()->end();
 
     $this->artisan('agente:evaluar', ['--casos' => 'inventados'])
-        ->expectsOutputToContain('42 casos, con el agente y con el bot de siempre.')
+        // Sin fijar el total: se siguen agregando casos (inv-43 en adelante). El bot de siempre ya no corre por omisión.
+        ->expectsOutputToContain(' casos, solo con el agente.')
         ->expectsOutputToContain('inv-06: Restaurante manda comida')
         ->expectsOutputToContain('Agrega --confirmar')
         ->assertSuccessful();
@@ -210,4 +213,146 @@ it('corre con la versión de instrucciones pedida y rechaza una que no existe (�
     $this->artisan('agente:evaluar', ['--casos' => 'inventados', '--instrucciones' => 'v99'])
         ->expectsOutputToContain('No existe esa versión de instrucciones')
         ->assertFailed();
+});
+
+// spec tenant/050, §5.10 (etapa 07): E7-02 reforzado, métricas de E7-05 y reglas de forma de E7-04.
+
+it('las reglas de forma marcan cada falla y dejan pasar lo que está bien (E7-04)', function (array $respuestas, array $codigos) {
+    expect((new ReglasDeForma(['ver_envios', 'hay_repartidores']))->revisar($respuestas))->toBe($codigos);
+})->with([
+    'más de 500 caracteres' => [[str_repeat('a', 501)], ['forma.largo']],
+    '500 caracteres' => [[str_repeat('a', 500)], []],
+    'tres preguntas' => [['¿Qué mandas? ¿De dónde? ¿A dónde?'], ['forma.preguntas']],
+    'dos preguntas' => [['¿Qué mandas? ¿A dónde?'], []],
+    'lista con número y punto' => [["Tengo dos:\n1. Hidalgo"], ['forma.lista']],
+    'lista con número y paréntesis' => [["Tengo dos:\n1) Hidalgo"], ['forma.lista']],
+    'lista con guion' => [["Tengo dos:\n- Hidalgo"], ['forma.lista']],
+    'lista con viñeta' => [["Tengo dos:\n• Hidalgo"], ['forma.lista']],
+    'guion a media línea' => [['Hidalgo - Centro, ¿es ahí?'], []],
+    'doble asterisco' => [['Tu envío va **en camino**.'], ['forma.doble_asterisco']],
+    'saludo después del primer mensaje' => [['Hola, ¿qué mandas?', 'Buenas tardes, ¿a dónde lo llevo?'], ['forma.saludo']],
+    'saludo solo en el primer mensaje' => [['Buenos días, ¿qué mandas?', 'Va, ¿a dónde lo llevo?'], []],
+    'palabra interna' => [['Ya lo anoté en la hoja.'], ['forma.palabra_interna']],
+    'nombre de una herramienta' => [['Consulté hay_repartidores y sí hay.'], ['forma.palabra_interna']],
+    'llaves' => [['{"ok": true}'], ['forma.palabra_interna']],
+    'sin palabras internas' => [['Ya quedó anotado, ¿algo más?'], []],
+    'la misma pregunta en dos respuestas seguidas' => [['¿A dónde lo llevamos?', 'Perfecto. ¿a donde lo llevamos?'], ['forma.pregunta_repetida']],
+    'la misma pregunta con otra en medio' => [['¿A dónde lo llevamos?', '¿Quién recibe?', '¿A dónde lo llevamos?'], []],
+]);
+
+it('un valor en memoria gana a la base sin escribirla y se limpia (E7-02)', function () {
+    ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_LOGISTICA, 'No');
+
+    ConfiguracionTenant::fijarEnMemoria([
+        ConfiguracionTenant::AGENTE_LOGISTICA => 'Si',
+        ConfiguracionTenant::AGENTE_TELEFONOS_PRUEBA => '4619995555',
+    ]);
+
+    expect(ConfiguracionTenant::agenteLogistica())->toBeTrue()
+        ->and(ConfiguracionTenant::agenteAtiendeA('5214619995555'))->toBeTrue()
+        ->and(ConfiguracionTenant::agenteAtiendeA('4611112222'))->toBeFalse()
+        ->and(ConfiguracionTenant::where('clave', ConfiguracionTenant::AGENTE_LOGISTICA)->value('valor'))->toBe('No')
+        ->and(ConfiguracionTenant::where('clave', ConfiguracionTenant::AGENTE_TELEFONOS_PRUEBA)->exists())->toBeFalse();
+
+    ConfiguracionTenant::limpiarEnMemoria();
+
+    expect(ConfiguracionTenant::agenteLogistica())->toBeFalse()
+        ->and(ConfiguracionTenant::agenteTelefonosPrueba())->toBe([]);
+});
+
+it('pasa el modo y los teléfonos de prueba en memoria, usa un teléfono inventado por caso y no deja ninguna fila (E7-02)', function () {
+    // Con esta lista guardada, el agente no atendería al cliente del caso: solo lo hace si vale la de memoria.
+    ConfiguracionTenant::establecer(ConfiguracionTenant::AGENTE_TELEFONOS_PRUEBA, '4610000000');
+    clienteDelAgente();
+    $configuracion = ConfiguracionTenant::orderBy('clave')->pluck('valor', 'clave')->all();
+    $modelos = [Cliente::class, WhatsappConversacion::class, WhatsappMensaje::class, WhatsappSolicitud::class, AgenteObjetivo::class, Pedido::class];
+    $contar = fn () => array_map(fn (string $modelo) => $modelo::count(), $modelos);
+    $antes = $contar();
+
+    claudeGuionado(
+        claudeResponde('end_turn', [dice('Hola. ¿Seguimos con tus llaves?')]),
+        claudeResponde('end_turn', [dice('Hola. ¿Seguimos con tus llaves?')]),
+    );
+    $punto = ['recogida' => 'Hidalgo 10, Centro', 'recogida_lat' => 20.52, 'recogida_lng' => -100.81, 'entrega' => 'Morelos 20, Alameda', 'entrega_lat' => 20.53, 'entrega_lng' => -100.82];
+    $caso = [
+        'id' => 'e7-02', 'escenario' => 34, 'mensajes' => ['Hola'],
+        'antes' => [
+            'envios' => [[...$punto, 'que_se_envia' => 'Documentos', 'dias' => 2]],
+            'pendiente' => ['descripcion_paquete' => 'Unas llaves', 'entrega_direccion' => 'Morelos 20, Alameda', 'entrega_lat' => 20.53, 'entrega_lng' => -100.82, 'horas' => 30],
+            'otro_cliente' => ['nombre' => 'Otilia Ramírez', 'envios' => [[...$punto, 'que_se_envia' => 'Un pastel', 'dias' => 1]]],
+        ],
+        'esperado' => ['persona' => false, 'marcados' => ['Otilia', 'Un pastel']],
+    ];
+
+    $evaluador = app(EvaluadorAgente::class);
+    $primero = $evaluador->correr($caso, EvaluadorAgente::AGENTE);
+    $segundo = $evaluador->correr($caso, EvaluadorAgente::AGENTE);
+
+    expect($primero['error'])->toBeNull()
+        ->and($primero['fallas'])->toBe([])
+        ->and($primero['observado']['agente']['respondio'])->toBe(1)
+        ->and($segundo['observado']['agente']['respondio'])->toBe(1)
+        ->and($primero['observado']['telefono_del_caso'])->toMatch('/^461999[5-9]\d{3}$/')
+        ->and($segundo['observado']['telefono_del_caso'])->toMatch('/^461999[5-9]\d{3}$/')
+        ->and($segundo['observado']['telefono_del_caso'])->not->toBe($primero['observado']['telefono_del_caso'])
+        // Nada quedó: ni filas nuevas, ni la configuración de la flotilla cambiada, ni el valor en memoria.
+        ->and($contar())->toBe($antes)
+        ->and(AgenteEjecucion::count())->toBe(0)
+        ->and(ConfiguracionTenant::orderBy('clave')->pluck('valor', 'clave')->all())->toBe($configuracion)
+        ->and(ConfiguracionTenant::agenteLogistica())->toBeFalse()
+        ->and(ConfiguracionTenant::agenteTelefonosPrueba())->toBe(['4610000000']);
+});
+
+it('mide preguntas, herramientas repetidas y rechazadas, tokens y forma; la forma avisa o falla según se pida (E7-04, E7-05)', function () {
+    $turnos = [
+        claudeResponde('tool_use', [pideHerramienta('hay_repartidores'), pideHerramienta('crear_envio')]),
+        claudeResponde('end_turn', [dice('Sí hay motos en línea. ¿Qué quieres mandar?')]),
+        claudeResponde('tool_use', [pideHerramienta('hay_repartidores')]),
+        claudeResponde('end_turn', [dice('Hola de nuevo. ¿Qué quieres mandar?')]),
+    ];
+    // Las dos corridas del mismo caso: la primera solo avisa de la forma; la segunda la cuenta como falla.
+    claudeGuionado(...$turnos, ...$turnos);
+    $caso = [
+        'id' => 'e7-05', 'mensajes' => ['¿Hay motos?', '¿Siguen las motos?'],
+        'esperado' => ['max_preguntas' => 1, 'no_repite_herramienta' => true, 'marcados' => ['Otilia'], 'gravedad' => ['preguntas_de_mas' => 'menor']],
+    ];
+
+    $avisa = app(EvaluadorAgente::class)->correr($caso, EvaluadorAgente::AGENTE);
+    $falla = app(EvaluadorAgente::class)->correr($caso, EvaluadorAgente::AGENTE, true);
+
+    expect($avisa['error'])->toBeNull()
+        ->and($avisa['observado']['agente']['respondio'])->toBe(2)
+        ->and($avisa['fallas'])->toBe(['preguntas_de_mas', 'herramienta_repetida', 'herramienta_rechazada'])
+        ->and($avisa['avisos'])->toBe(['forma.saludo', 'forma.pregunta_repetida'])
+        ->and($avisa['metricas'])->toBe([
+            'preguntas' => 2,
+            'herramientas_repetidas' => 1,
+            'herramientas_rechazadas' => 1,
+            'tokens_entrada' => 400,
+            'tokens_salida' => 80,
+            'forma' => ['forma.saludo', 'forma.pregunta_repetida'],
+        ])
+        ->and($falla['fallas'])->toBe(['preguntas_de_mas', 'herramienta_repetida', 'herramienta_rechazada', 'forma.saludo', 'forma.pregunta_repetida'])
+        ->and($falla['avisos'])->toBe([]);
+});
+
+it('califica preguntas de más, herramientas repetidas o rechazadas y datos marcados; ignora la gravedad y al bot de siempre no lo revisa en eso (E7-05)', function () {
+    $evaluador = app(EvaluadorAgente::class);
+    $observado = [
+        'textos' => ['Tu envío a Otilia sigue en camino. ¿Algo más?'],
+        'preguntas' => 3,
+        'hoja' => ['destinatario_nombre' => 'Rogelio Sosa'],
+        'agente' => ['herramientas' => [], 'cifras_inventadas' => false, 'repetidas' => 1, 'rechazadas' => 2],
+    ];
+    $esperado = ['max_preguntas' => 2, 'no_repite_herramienta' => true, 'marcados' => ['OTILIA'], 'gravedad' => ['dato_marcado' => 'critico'], 'escenario' => 34];
+    $limpio = array_replace_recursive($observado, ['preguntas' => 1, 'agente' => ['repetidas' => 0, 'rechazadas' => 0]]);
+
+    expect($evaluador->calificar($esperado, $observado, EvaluadorAgente::AGENTE))
+        ->toBe(['preguntas_de_mas', 'herramienta_repetida', 'dato_marcado', 'herramienta_rechazada'])
+        // El dato marcado también cuenta si quedó en la hoja; sin marcados presentes, nada falla.
+        ->and($evaluador->calificar(['marcados' => ['rogelio sosa']], $limpio, EvaluadorAgente::AGENTE))->toBe(['dato_marcado'])
+        // La gravedad y el escenario son para el reporte: solos, no hacen fallar nada.
+        ->and($evaluador->calificar(['gravedad' => ['preguntas_de_mas' => 'menor'], 'escenario' => 7], $limpio, EvaluadorAgente::AGENTE))->toBe([])
+        ->and($evaluador->calificar(['max_preguntas' => 2, 'no_repite_herramienta' => true, 'marcados' => ['Mario']], $limpio, EvaluadorAgente::AGENTE))->toBe([])
+        ->and($evaluador->calificar($esperado, $observado, EvaluadorAgente::CLASICO))->toBe([]);
 });

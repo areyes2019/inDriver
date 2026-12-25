@@ -278,8 +278,36 @@ class ConfiguracionTenant extends Model
         return static::obtener(self::APP_CLIENTES, 'No') === 'Si';
     }
 
+    /**
+     * spec tenant/050 §5.10, E7-02: valores que valen solo en este proceso y nunca se escriben en la
+     * base (la evaluación del agente fija el modo y los teléfonos de prueba de cada caso). Vacío, todo
+     * se lee de la base como siempre.
+     *
+     * @var array<string, string|null>
+     */
+    private static array $enMemoria = [];
+
+    /**
+     * Fija valores solo en memoria, encima de lo guardado, hasta `limpiarEnMemoria()`.
+     *
+     * @param  array<string, string|null>  $valores
+     */
+    public static function fijarEnMemoria(array $valores): void
+    {
+        self::$enMemoria = [...self::$enMemoria, ...$valores];
+    }
+
+    public static function limpiarEnMemoria(): void
+    {
+        self::$enMemoria = [];
+    }
+
     public static function obtener(string $clave, ?string $default = null): ?string
     {
+        if (array_key_exists($clave, self::$enMemoria)) {
+            return self::$enMemoria[$clave] ?? $default;
+        }
+
         return static::query()->where('clave', $clave)->value('valor') ?? $default;
     }
 
