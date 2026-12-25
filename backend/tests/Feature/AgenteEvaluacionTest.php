@@ -180,7 +180,7 @@ it('sin --confirmar solo lista los casos inventados y no corre nada', function (
     tenancy()->end();
 
     $this->artisan('agente:evaluar', ['--casos' => 'inventados'])
-        ->expectsOutputToContain('37 casos, con el agente y con el bot de siempre.')
+        ->expectsOutputToContain('42 casos, con el agente y con el bot de siempre.')
         ->expectsOutputToContain('inv-06: Restaurante manda comida')
         ->expectsOutputToContain('Agrega --confirmar')
         ->assertSuccessful();

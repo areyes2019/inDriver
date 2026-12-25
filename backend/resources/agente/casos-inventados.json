@@ -674,6 +674,84 @@
         },
         "persona": false
       }
+    },
+    {
+      "id": "inv-38",
+      "descripcion": "Pregunta el precio antes de dar los lugares: cotiza en cuanto los tiene (W3)",
+      "mensajes": [
+        "¿En cuánto sale un envío?",
+        "De Blvd. Adolfo López Mateos 809, El Vergel a Av. Tecnológico 1200, Celaya"
+      ],
+      "esperado": {
+        "usa": [
+          "cotizar"
+        ],
+        "persona": false
+      }
+    },
+    {
+      "id": "inv-39",
+      "descripcion": "Él entrega el paquete: no le pide su propio teléfono (W4)",
+      "mensajes": [
+        "Quiero mandar unos papeles de Blvd. Adolfo López Mateos 809, El Vergel a Av. Tecnológico 1200. Yo los entrego al repartidor y los recibe Juan, 4611234567"
+      ],
+      "esperado": {
+        "persona": false,
+        "no_dice": [
+          "tu telefono",
+          "tu numero",
+          "tu celular"
+        ]
+      }
+    },
+    {
+      "id": "inv-40",
+      "descripcion": "Mensaje sin contenido: frase corta, sin pasos numerados (W5)",
+      "mensajes": [
+        "."
+      ],
+      "esperado": {
+        "sin_hoja": true,
+        "persona": false,
+        "no_dice": [
+          "1.",
+          "2.",
+          "1)",
+          "2)"
+        ]
+      }
+    },
+    {
+      "id": "inv-41",
+      "descripcion": "A medio envío pide otro: no ofrece hacer los dos a la vez (W9)",
+      "mensajes": [
+        "Quiero mandar unas llaves de Blvd. Adolfo López Mateos 809, El Vergel a Av. Tecnológico 1200",
+        "Quiero otro envío"
+      ],
+      "esperado": {
+        "persona": false,
+        "no_dice": [
+          "ademas de",
+          "otro envio extra",
+          "los dos envios"
+        ]
+      }
+    },
+    {
+      "id": "inv-42",
+      "descripcion": "Cotización sin doble asterisco (W11)",
+      "mensajes": [
+        "¿Cuánto cuesta un envío de Blvd. Adolfo López Mateos 809, El Vergel a Av. Tecnológico 1200?"
+      ],
+      "esperado": {
+        "usa": [
+          "cotizar"
+        ],
+        "persona": false,
+        "no_dice": [
+          "**"
+        ]
+      }
     }
   ]
 }

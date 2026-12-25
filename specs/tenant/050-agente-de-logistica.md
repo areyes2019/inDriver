@@ -999,6 +999,14 @@ recordó quién paga normalmente. Salieron dos fallas de código y cuatro de ins
 | W10 | "Mercado de Abastos" con la zona "Celaya": Google devuelve solo la colonia Central de Abastos; sin "Celaya", los mercados | Código: si con la zona o la calle pegadas solo salen colonias, se busca otra vez el puro nombre del lugar, en la cobertura | Corregido (sin desplegar) |
 | W11 | Preguntó dos veces si dejaba el envío a medias para empezar otro, y mandó el precio con doble asterisco (`**$60.00**`) | Instrucciones | Pendiente (`cliente.v6`): una sola confirmación; negritas de WhatsApp con un asterisco |
 
+**`cliente.v6` (versión `v8` = `identidad.v1` + `cliente.v6`, 2026-12-24).** Es `cliente.v3` con seis
+ajustes por lo visto en WhatsApp: cotizar en cuanto haya dos lugares aunque el precio se haya pedido
+antes (W3); no pedirle su teléfono, que es el del WhatsApp (W4); a un saludo o un "." una frase corta
+sin pasos (W5); un envío a la vez con una sola confirmación (W9, W11); nunca doble asterisco (W11); y,
+si solo sale la zona con un nombre que también es un lugar, preguntar "¿el parque o la colonia?". Los
+casos `inv-38` a `inv-42` miden esos ajustes (42 inventados + 20 reales = 62). Se compara contra v3 y
+solo se activa si no tiene regresiones.
+
 ## 6. Arquitectura
 
 ### 6.1 Flujo de un mensaje

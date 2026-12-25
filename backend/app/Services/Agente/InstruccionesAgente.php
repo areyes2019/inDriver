@@ -60,6 +60,13 @@ class InstruccionesAgente
             self::CLIENTE => ['identidad.v1', 'cliente.v5'],
             self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
         ],
+        // 2026-12-24, tras las pruebas por WhatsApp (§5.9, W3-W5, W9, W11): v3 con cotizar en cuanto
+        // haya dos lugares, sin pedir su teléfono, saludo breve, un envío a la vez, sin doble asterisco y
+        // parque o colonia cuando el nombre es ambiguo.
+        'v8' => [
+            self::CLIENTE => ['identidad.v1', 'cliente.v6'],
+            self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
+        ],
     ];
 
     /** Lo que se agrega cuando un aviso pasa a una persona (§5.8). */
