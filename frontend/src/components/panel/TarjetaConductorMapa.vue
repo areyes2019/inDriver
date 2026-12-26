@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
-import axios from 'axios'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import CajaMensajeRepartidor from '@/components/panel/CajaMensajeRepartidor.vue'
 import MensajesGeneralesLista from '@/components/panel/MensajesGeneralesLista.vue'
 import { usePanelStore, type ConductorActivo, type MensajeGeneral } from '@/stores/panel'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 
 /**
  * La tarjeta del repartidor que abre el clic en su globo (spec tenant/047 v1.10, RN-MD-20 a
- * RN-MD-27; spec tenant/033 v1.1, D-10): nombre, estado, la conversación general de hoy y la caja
- * para escribirle. Conserva "Modificar ruta" del menú de la gotita (spec tenant/046, §12).
+ * RN-MD-27; spec tenant/033 v1.1, D-10): nombre, estado, el chat de hoy y la caja para escribirle.
+ * Desde la v1.12 (D-67) es el único chat con el repartidor; con viaje, los mensajes llevan su folio
+ * (RN-MD-50). Conserva "Modificar ruta" del menú de la gotita (spec tenant/046, §12).
  *
  * Vive dentro del globito de Google (`MapaConductores` la teletransporta ahí). Se cierra con su ✕,
  * un clic en el mapa (los dos los atiende Google), un clic fuera o Esc.
@@ -42,35 +42,8 @@ const estado = computed(() =>
 /** RN-MD-23: el espectador mira sin escribir. */
 const puedeEscribir = computed(() => !auth.esEspectador)
 
-const texto = ref('')
-const enviando = ref(false)
-const error = ref('')
-
-watch(
-  () => props.conductor.id_conductor,
-  () => {
-    texto.value = ''
-    error.value = ''
-  },
-)
-
-async function enviar() {
-  const limpio = texto.value.trim()
-  if (limpio === '' || enviando.value) return
-
-  enviando.value = true
-  error.value = ''
-  try {
-    await panel.escribirMensajeGeneral(props.conductor.id_conductor, limpio)
-    texto.value = ''
-  } catch (err) {
-    const datos = axios.isAxiosError(err)
-      ? (err.response?.data as { message?: string; errors?: Record<string, string[]> } | undefined)
-      : undefined
-    error.value = datos?.errors?.texto?.[0] ?? datos?.message ?? 'No se pudo enviar el mensaje.'
-  } finally {
-    enviando.value = false
-  }
+function enviar(texto: string): Promise<void> {
+  return panel.escribirMensajeGeneral(props.conductor.id_conductor, texto)
 }
 
 /** RN-MD-21: Esc y clic fuera cierran. El clic en otro globo abre su tarjeta enseguida. */
@@ -129,26 +102,11 @@ onBeforeUnmount(() => {
       <p class="text-xs font-semibold text-amber-800">Mensajes de hoy</p>
       <MensajesGeneralesLista :mensajes="mensajes" />
 
-      <form v-if="puedeEscribir" class="mt-2 flex items-end gap-2" @submit.prevent="enviar">
-        <textarea
-          v-model="texto"
-          rows="1"
-          maxlength="500"
-          placeholder="Escribir al repartidor…"
-          aria-label="Escribir al repartidor"
-          class="min-h-9 flex-1 resize-none rounded-lg border border-default bg-white px-2 py-1.5 text-sm text-heading focus:ring-2 focus:ring-accent focus:outline-none"
-          @keydown.enter.exact.prevent="enviar"
-        />
-        <button
-          type="submit"
-          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-activo text-white disabled:opacity-50"
-          :disabled="enviando || texto.trim() === ''"
-          aria-label="Enviar al repartidor"
-        >
-          <Icon icon="tabler:send" width="16" height="16" aria-hidden="true" />
-        </button>
-      </form>
-      <p v-if="error" class="mt-1 text-xs text-red-600" role="alert">{{ error }}</p>
+      <CajaMensajeRepartidor
+        v-if="puedeEscribir"
+        :id-conductor="conductor.id_conductor"
+        :enviar="enviar"
+      />
     </div>
   </section>
 </template>

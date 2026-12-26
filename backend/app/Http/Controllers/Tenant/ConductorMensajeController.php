@@ -35,6 +35,7 @@ class ConductorMensajeController extends Controller
             ->keyBy('id_conductor');
 
         $ultimos = ConductorMensaje::query()
+            ->with('pedido')
             ->whereIn('id_mensaje', ConductorMensaje::query()
                 ->selectRaw('MAX(id_mensaje)')
                 ->whereIn('id_conductor', $conductores->keys())
@@ -64,7 +65,7 @@ class ConductorMensajeController extends Controller
     public function index(Conductor $conductor): JsonResponse
     {
         $mensajes = ConductorMensaje::query()
-            ->with('usuario')
+            ->with(['usuario', 'pedido'])
             ->where('id_conductor', $conductor->id_conductor)
             ->deHoy()
             ->orderBy('id_mensaje')
@@ -75,7 +76,7 @@ class ConductorMensajeController extends Controller
         ]);
     }
 
-    /** RN-MD-22 a RN-MD-24. */
+    /** RN-MD-22 a RN-MD-24; desde la v1.12 también a quien está desconectado (RN-MD-54). */
     public function store(Request $request, Conductor $conductor, ConductorMensajeService $mensajes): JsonResponse
     {
         $datos = $request->validate([
@@ -85,7 +86,6 @@ class ConductorMensajeController extends Controller
             'texto.max' => 'El mensaje no puede pasar de '.ConductorMensaje::MAX_TEXTO.' caracteres.',
         ]);
 
-        $conductor->loadMissing('estadoActual');
         $mensaje = $mensajes->escribir($conductor, $datos['texto'], $request->user('usuario')->id_usuario);
 
         return response()->json($mensaje->paraPanel(), 201);

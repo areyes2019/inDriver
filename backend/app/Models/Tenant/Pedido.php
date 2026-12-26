@@ -239,10 +239,16 @@ class Pedido extends Model
         return $this->hasMany(PedidoCotizacion::class, 'id_pedido', 'id_pedido');
     }
 
-    /** spec tenant/006, RN-IN-03: las notas que se agregan después de crear el envío, en orden. */
+    /**
+     * spec tenant/006, RN-IN-03: las notas que se agregan después de crear el envío, en orden. Desde la
+     * spec 047 v1.12 (D-72) solo las del cliente: los mensajes viejos del chat del envío entre despacho
+     * y el repartidor siguen guardados en `pedido_notas`, pero ninguna pantalla ni respuesta los enseña.
+     */
     public function notas(): HasMany
     {
-        return $this->hasMany(PedidoNota::class, 'id_pedido', 'id_pedido')->orderBy('id_nota');
+        return $this->hasMany(PedidoNota::class, 'id_pedido', 'id_pedido')
+            ->where('origen', PedidoNota::CLIENTE)
+            ->orderBy('id_nota');
     }
 
     /** Las solicitudes de cambio de ruta, de la más nueva a la más vieja (spec tenant/046). */

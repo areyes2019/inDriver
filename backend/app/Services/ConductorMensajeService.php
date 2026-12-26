@@ -9,27 +9,28 @@ use App\Events\Tenant\ConductorMensajesActualizados;
 use App\Events\Tenant\MensajeDeDespachoParaRepartidor;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorMensaje;
-use Illuminate\Validation\ValidationException;
+use App\Models\Tenant\Pedido;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
- * La conversación general entre despacho y un repartidor, sin envío (spec tenant/047 v1.10,
- * RN-MD-20 a RN-MD-28; spec 020, versión 2026-12-23, RN-MD-30 a RN-MD-36).
+ * El chat único entre despacho y un repartidor (spec tenant/047 v1.10, RN-MD-20 a RN-MD-28; v1.12,
+ * D-67 a D-72 y RN-MD-50 a RN-MD-58; spec 020, versiones 2026-12-23 y 2026-12-26).
  */
 class ConductorMensajeService
 {
-    /** RN-MD-22: solo a quien está conectado (tiene globo en el mapa). */
+    /**
+     * RN-MD-54 y D-71: también a quien está desconectado; le llega por push. El mensaje queda ligado al
+     * viaje que lleve en ese momento (RN-MD-50).
+     */
     public function escribir(Conductor $conductor, string $texto, int $idUsuario): ConductorMensaje
     {
-        if ($conductor->estadoActual?->estado !== 'ONLINE') {
-            throw ValidationException::withMessages(['texto' => 'El repartidor no está conectado; no se le puede escribir.']);
-        }
-
         $mensaje = ConductorMensaje::create([
             'id_conductor' => $conductor->id_conductor,
             'texto' => mb_substr(trim($texto), 0, ConductorMensaje::MAX_TEXTO),
             'origen' => ConductorMensaje::DESPACHADOR,
             'id_usuario' => $idUsuario,
-        ])->load('usuario');
+            'id_pedido' => $this->viajeActivo($conductor)?->id_pedido,
+        ])->load(['usuario', 'pedido']);
 
         if ($slug = tenant()?->slug) {
             ConductorMensajeAgregado::dispatch($slug, $mensaje->paraPanel());
@@ -39,30 +40,43 @@ class ConductorMensajeService
         return $mensaje;
     }
 
-    /** spec 020, RN-MD-34: el repartidor solo contesta; sin mensaje de despacho de hoy, no hay a qué. */
-    public function responder(Conductor $conductor, string $texto): ConductorMensaje
+    /**
+     * Lo que escribe el repartidor: contesta o escribe primero, en todo momento (D-69). Ligado a su
+     * viaje activo, o al envío que se indique (RN-MD-56, la ruta de las apps viejas).
+     */
+    public function escribirDelRepartidor(Conductor $conductor, string $texto, ?Pedido $pedido = null): ConductorMensaje
     {
-        $hayMensajeDeHoy = ConductorMensaje::query()
-            ->where('id_conductor', $conductor->id_conductor)
-            ->where('origen', ConductorMensaje::DESPACHADOR)
-            ->deHoy()
-            ->exists();
+        $this->frenar($conductor);
 
-        if (! $hayMensajeDeHoy) {
-            abort(409, 'Despacho no te ha escrito hoy.');
-        }
+        // RN-MD-52: escribe primero si no hay un mensaje de despacho de hoy sin contestar.
+        $escribePrimero = ! $this->hayMensajeDeDespachoSinContestar($conductor);
 
         $mensaje = ConductorMensaje::create([
             'id_conductor' => $conductor->id_conductor,
             'texto' => mb_substr(trim($texto), 0, ConductorMensaje::MAX_TEXTO_REPARTIDOR),
             'origen' => ConductorMensaje::REPARTIDOR,
-        ]);
+            'id_pedido' => ($pedido ?? $this->viajeActivo($conductor))?->id_pedido,
+        ])->load('pedido');
 
         if ($slug = tenant()?->slug) {
-            ConductorMensajeAgregado::dispatch($slug, $mensaje->paraPanel());
+            // RN-MD-53: el Panel hace el tono solo cuando escribe primero.
+            ConductorMensajeAgregado::dispatch($slug, [...$mensaje->paraPanel(), 'escribe_primero' => $escribePrimero]);
         }
 
         return $mensaje;
+    }
+
+    /**
+     * RN-MD-50: el envío que lleva el repartidor; con varios, el último que tomó.
+     */
+    public function viajeActivo(Conductor $conductor): ?Pedido
+    {
+        return Pedido::query()
+            ->where('id_conductor', $conductor->id_conductor)
+            ->whereNotIn('estado', PedidoEstadoService::ESTADOS_FINALES)
+            ->orderByDesc('fecha_asignacion')
+            ->orderByDesc('id_pedido')
+            ->first();
     }
 
     /** spec 020, RN-MD-35: la app vio en pantalla los mensajes de despacho hasta `$hastaId`. */
@@ -93,5 +107,34 @@ class ConductorMensajeService
         if ($cuantos > 0 && ($slug = tenant()?->slug)) {
             ConductorMensajesActualizados::dispatch($slug, $conductor->id_conductor, ConductorMensajesActualizados::LEIDOS);
         }
+    }
+
+    /** Un mensaje de despacho de hoy posterior a la última respuesta del repartidor. */
+    private function hayMensajeDeDespachoSinContestar(Conductor $conductor): bool
+    {
+        $ultimaRespuesta = ConductorMensaje::query()
+            ->where('id_conductor', $conductor->id_conductor)
+            ->where('origen', ConductorMensaje::REPARTIDOR)
+            ->deHoy()
+            ->max('id_mensaje');
+
+        return ConductorMensaje::query()
+            ->where('id_conductor', $conductor->id_conductor)
+            ->where('origen', ConductorMensaje::DESPACHADOR)
+            ->deHoy()
+            ->when($ultimaRespuesta !== null, fn ($q) => $q->where('id_mensaje', '>', $ultimaRespuesta))
+            ->exists();
+    }
+
+    /** RN-MD-57: como mucho 10 mensajes del repartidor por minuto; después, 429. */
+    private function frenar(Conductor $conductor): void
+    {
+        $llave = 'conductor-mensajes:'.(tenant()?->getTenantKey() ?? 'central').':'.$conductor->id_conductor;
+
+        if (RateLimiter::tooManyAttempts($llave, ConductorMensaje::MAX_POR_MINUTO_REPARTIDOR)) {
+            abort(429, ConductorMensaje::MENSAJE_FRENO);
+        }
+
+        RateLimiter::hit($llave, 60);
     }
 }

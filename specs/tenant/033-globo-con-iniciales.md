@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-033 |
 | Módulo | Panel — mapa de conductores |
-| Versión | 1.0 · 1.1 (2026-12-23: clic en el globo abre la tarjeta del repartidor, por la spec 047 v1.10; implementada) |
+| Versión | 1.0 · 1.1 (2026-12-23: clic en el globo abre la tarjeta del repartidor, por la spec 047 v1.10; implementada) · 1.2 (2026-12-26: el 📝 también marca lo que el repartidor escribe primero, por la spec 047 v1.12; implementada, sin desplegar) |
 | Estado | Aprobada el 2026-11-10 |
 | Depende de | SPEC-009 (capa de mapas), SPEC-023 (Flotilla y mapa), SPEC-026 (color por conductor, RN-18), SPEC-027 (Panel reactivo), SPEC-028 (deslizamiento del marcador, §19) |
 
@@ -231,3 +231,15 @@ Por la spec 047 versión 1.10 (mensajes al repartidor desde su globo, sin envío
 14. Con una respuesta sin ver, el globo muestra 📝 sin tapar las iniciales; al abrir la tarjeta
     desaparece.
 15. Pasar el mouse sigue mostrando solo el nombre completo.
+
+## Versión 1.2 (2026-12-26): el 📝 también cuando el repartidor escribe primero
+
+Por la spec 047 versión 1.12 (un solo chat entre despacho y cada repartidor; D-69). Implementada el 2026-12-26 en la misión M5, sin desplegar. El dibujo de la marca no cambia.
+
+| # | Decisión |
+|---|---|
+| D-22 | El 📝 del globo (D-21) también marca los mensajes que el repartidor **escribió primero**, sin que despacho le hubiera escrito (spec 047, RN-MD-52), no solo sus respuestas. Se quita igual, al abrir su tarjeta |
+
+**Criterio de aceptación (agregado a la sección 10):**
+
+16. El repartidor escribe primero "Problema con la moto" sin mensaje de despacho: su globo muestra 📝 en tiempo real; al abrir la tarjeta desaparece.

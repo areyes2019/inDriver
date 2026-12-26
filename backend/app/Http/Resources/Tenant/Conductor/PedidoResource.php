@@ -26,8 +26,6 @@ class PedidoResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $versionApp = (int) $request->header('X-App-Version', '0');
-
         return [
             'id_pedido' => $this->id_pedido,
             'numero_pedido' => $this->numero_pedido,
@@ -47,17 +45,15 @@ class PedidoResource extends JsonResource
             'referencias_entrega' => $this->referencias_entrega,
             'contacto_recogida_nombre' => $this->contacto_recogida_nombre,
             'contacto_recogida_telefono' => $this->contacto_recogida_telefono,
+            // spec 047 v1.12, D-72: solo notas del cliente, para todas las versiones de la app. Lo de
+            // despacho y del repartidor va por el chat único (`/conductor/mensajes`).
             'notas' => $this->notas->map(fn (PedidoNota $nota) => [
                 'id_nota' => $nota->id_nota,
-                // spec 020, versión 2026-12-18 (b), RN-MD-13: la 1.7.1 y anteriores ponen todo bajo
-                // "Notas del cliente"; ahí lo de despacho va con prefijo para que no se confunda.
-                'texto' => $nota->origen === PedidoNota::DESPACHADOR && $versionApp < PedidoNota::VERSION_APP_CON_DESPACHO
-                    ? 'Despacho: '.$nota->texto
-                    : $nota->texto,
+                'texto' => $nota->texto,
                 'origen' => $nota->origen,
                 'created_at' => $nota->created_at?->toIso8601String(),
             ])->values(),
-            // RN-MD-11: las respuestas de un toque las decide el servidor.
+            // RN-MD-11: las respuestas de un toque del viaje, por compatibilidad con la 1.8.1 y anteriores.
             'respuestas_rapidas' => PedidoNota::RESPUESTAS_RAPIDAS,
             'modalidad_pago' => $this->modalidad_pago,
             // spec tenant/044, RN-31: lo que el repartidor cobra; $0 con envío gratis. Así la app ya

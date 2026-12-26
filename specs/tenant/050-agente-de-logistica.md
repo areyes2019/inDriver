@@ -777,6 +777,26 @@ correlaciones y agrupación; candado; seguimiento, paso a persona y cierre con e
 con IA una sola vez; recuperación tras reinicio; herramientas separadas por política; Panel (lista,
 atender, por envío) y configuración con rangos.
 
+**Nota (2026-12-26, por la spec 047 v1.12: un solo chat entre despacho y cada repartidor).**
+Implementada en la misión M5, sin desplegar. El repartidor ya no escribe en `pedido_notas`: todo va
+al chat único (`conductor_mensajes`), que guarda el `id_pedido` del viaje activo al escribirse
+(047, RN-MD-50); las respuestas de la app 1.8.1 por la ruta vieja también caen ahí, con el envío
+(047, RN-MD-56).
+
+- **Evento 6 (`destinatario_ausente`)**: `DetectorDeEventos::problemasDeEntrega` lee
+  `conductor_mensajes` con origen `REPARTIDOR`, `id_pedido` no nulo, texto en `NOTAS_DE_ENTREGA` y
+  el envío no final. Ya no lee `pedido_notas`. La llave del aviso pasa de `nota{id_nota}` a
+  `mensaje{id_mensaje}`, así un aviso viejo nunca choca con uno nuevo.
+- **`ver_envio_operativo`**: `notas_recientes` junta las notas del cliente del envío y los mensajes
+  del chat único con ese `id_pedido` (de despacho y del repartidor), las 5 más recientes en orden;
+  el agente sigue viendo esas respuestas. Los mensajes viejos `DESPACHADOR`/`REPARTIDOR` de
+  `pedido_notas` quedan fuera (047, D-72).
+- Revisado: ninguna otra parte del agente depende de `pedido_notas` `REPARTIDOR`/`DESPACHADOR`.
+  `anotar_en_envio`, `pasar_a_persona` y el bot escriben notas `CLIENTE`, sin cambios.
+- *Pruebas* (`AgenteEventosTest`, ahora 23): el evento 6 se detecta en el chat único durante el
+  viaje, no sin viaje ni en `pedido_notas`; `ver_envio_operativo` muestra la nota del cliente y el
+  mensaje del chat del envío.
+
 ### 5.9 Etapa 06 del dueño: identidad, personalidad y comportamiento dinámico (v3 activa; v4 en evaluación; falta la prueba por WhatsApp)
 
 Prompt de la etapa 06 recibido el 2026-12-22: una identidad única del agente (coordinador de

@@ -3,9 +3,10 @@ import { nextTick, ref, watch } from 'vue'
 import type { MensajeGeneral } from '@/stores/panel'
 
 /**
- * Los mensajes de hoy de la conversación general con un repartidor (spec tenant/047 v1.10,
- * RN-MD-20 y RN-MD-26): hora, quién escribió y ✓✓ en los de despacho que ya vio. La usan la tarjeta
- * del globo y, desde la v1.11, el botón 💬 de la barra para quien ya no tiene globo (RN-MD-43).
+ * Los mensajes de hoy del chat con un repartidor (spec tenant/047 v1.10, RN-MD-20 y RN-MD-26): hora,
+ * el folio del viaje si lo llevaba (v1.12, RN-MD-50), quién escribió y ✓✓ en los de despacho que ya
+ * vio. La usan la tarjeta del globo y, desde la v1.11, el botón 💬 de la barra para quien ya no tiene
+ * globo (RN-MD-43).
  */
 const props = defineProps<{
   /** `null` mientras llegan. */
@@ -51,7 +52,11 @@ watch(
       :class="mensaje.origen === 'DESPACHADOR' ? 'pl-4' : ''"
     >
       <span class="text-xs text-body">
-        {{ hora(mensaje.created_at) }} · {{ autor(mensaje) }}
+        {{ hora(mensaje.created_at) }}
+        <span v-if="mensaje.numero_pedido" class="font-medium text-heading">
+          · {{ mensaje.numero_pedido }}</span
+        >
+        · {{ autor(mensaje) }}
         <span
           v-if="mensaje.origen === 'DESPACHADOR' && mensaje.visto_en"
           class="font-semibold text-sky-600"

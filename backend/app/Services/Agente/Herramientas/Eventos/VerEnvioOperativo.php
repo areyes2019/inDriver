@@ -6,6 +6,7 @@ namespace App\Services\Agente\Herramientas\Eventos;
 
 use App\Models\Tenant\AgenteAviso;
 use App\Models\Tenant\AutomaticoBitacora;
+use App\Models\Tenant\ConductorMensaje;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoEstado;
 use App\Models\Tenant\PedidoModificacion;
@@ -67,8 +68,7 @@ class VerEnvioOperativo extends HerramientaDeConsulta implements HerramientaDeEv
             'veces_ofrecido' => (int) $pedido->veces_ofertado,
             'cambios_de_estado' => PedidoEstado::where('id_pedido', $pedido->id_pedido)->latest('id_estado')->limit(8)->get()
                 ->map(fn (PedidoEstado $e) => ['de' => $e->estado_anterior, 'a' => $e->estado_nuevo, 'hace_min' => $hace($e->created_at)])->reverse()->values()->all(),
-            'notas_recientes' => PedidoNota::where('id_pedido', $pedido->id_pedido)->latest('id_nota')->limit(5)->get()
-                ->map(fn (PedidoNota $n) => ['de' => strtolower($n->origen), 'texto' => mb_substr((string) $n->texto, 0, 200), 'hace_min' => $hace($n->created_at)])->reverse()->values()->all(),
+            'notas_recientes' => $this->notasRecientes($pedido, $hace),
             'cambio_de_ruta' => ($m = PedidoModificacion::where('id_pedido', $pedido->id_pedido)->latest('id_modificacion')->first()) !== null
                 ? ['estado' => $m->estado, 'cierre' => $m->motivo_cierre, 'hace_min' => $hace($m->created_at)] : null,
             'modo_automatico' => [
@@ -81,5 +81,27 @@ class VerEnvioOperativo extends HerramientaDeConsulta implements HerramientaDeEv
                 ->map(fn (AgenteAviso $a) => ['tipo' => $a->tipo, 'estado' => $a->estado])->all(),
             'hora_local' => now($zona)->format('H:i'),
         ], ['Son datos de este momento: si el problema ya no se ve, dilo así en el aviso.']);
+    }
+
+    /**
+     * Las 5 más recientes, de la más vieja a la más nueva: las notas del cliente y, desde la spec 047
+     * v1.12 (§5.8 de la 050), los mensajes del chat único ligados a este envío (RN-MD-50).
+     *
+     * @return list<array{de: string, texto: string, hace_min: int|null}>
+     */
+    private function notasRecientes(Pedido $pedido, callable $hace): array
+    {
+        $notas = $pedido->notas()->reorder()->latest('id_nota')->limit(5)->get()
+            ->map(fn (PedidoNota $n) => ['de' => strtolower($n->origen), 'texto' => (string) $n->texto, 'en' => $n->created_at]);
+
+        $mensajes = ConductorMensaje::where('id_pedido', $pedido->id_pedido)->latest('id_mensaje')->limit(5)->get()
+            ->map(fn (ConductorMensaje $m) => ['de' => strtolower($m->origen), 'texto' => (string) $m->texto, 'en' => $m->created_at]);
+
+        return $notas->concat($mensajes)
+            ->sortBy(fn (array $n) => $n['en']?->getTimestamp() ?? 0)
+            ->slice(-5)
+            ->map(fn (array $n) => ['de' => $n['de'], 'texto' => mb_substr($n['texto'], 0, 200), 'hace_min' => $hace($n['en'])])
+            ->values()
+            ->all();
     }
 }
