@@ -162,6 +162,9 @@ Route::prefix('t/{slug}')->middleware('tenant.slug')->group(function () {
         Route::middleware(['throttle:tenant-panel-lectura', 'rol.tenant:AdminCliente,Despachador'])
             ->group(function () {
                 Route::get('/conductores/activos', [ConductorController::class, 'activos']);
+                // spec tenant/047 v1.11, RN-MD-40: la lista del botón 💬 de la barra. Antes que
+                // /conductores/{conductor}, por la misma razón que "activos".
+                Route::get('/conductores/conversaciones', [ConductorMensajeController::class, 'conversaciones']);
                 // spec tenant/047 v1.10, RN-MD-20: la conversación general de la tarjeta del globo.
                 Route::get('/conductores/{conductor}/mensajes', [ConductorMensajeController::class, 'index']);
                 // Antes que GET /pedidos/{pedido}, o "en-turno" se tomaría por un id.

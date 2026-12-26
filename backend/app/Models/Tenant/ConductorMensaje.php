@@ -79,6 +79,16 @@ class ConductorMensaje extends Model
         $query->where('created_at', '>=', self::inicioDeHoy());
     }
 
+    /**
+     * spec 047 v1.10, RN-MD-25: las respuestas del repartidor que nadie del Panel ha abierto (📝).
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeSinLeerEnPanel(Builder $query): void
+    {
+        $query->where('origen', self::REPARTIDOR)->whereNull('leido_panel_en');
+    }
+
     public static function inicioDeHoy(): Carbon
     {
         return Carbon::now((string) config('app.timezone_operacion', 'America/Mexico_City'))->startOfDay()->utc();
@@ -111,7 +121,8 @@ class ConductorMensaje extends Model
     }
 
     /**
-     * Tal como lo pinta la app: sin el nombre de quién escribió en despacho.
+     * Tal como lo pinta la app: sin el nombre de quién escribió en despacho. También es el último
+     * mensaje de cada renglón del botón 💬 del Panel (spec 047 v1.11, RN-MD-41).
      *
      * @return array<string, mixed>
      */

@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-047 |
 | Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
-| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) · 1.7 (2026-12-22: avisos del agente por eventos, por la spec 050 §5.8; implementada, sin desplegar) · 1.8 (2026-12-22: primeros pasos y sin saldo, por la spec 051; sin implementar) · 1.9 (2026-12-23: Viajes en turno más angosta y "+" redondo; implementada) · 1.10 (2026-12-23: mensajes al repartidor desde su globo, sin envío; implementada) |
+| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) · 1.7 (2026-12-22: avisos del agente por eventos, por la spec 050 §5.8; implementada, sin desplegar) · 1.8 (2026-12-22: primeros pasos y sin saldo, por la spec 051; sin implementar) · 1.9 (2026-12-23: Viajes en turno más angosta y "+" redondo; implementada) · 1.10 (2026-12-23: mensajes al repartidor desde su globo, sin envío; implementada) · 1.11 (2026-12-26: botón 💬 con contador y lista de mensajes de repartidores; implementada en la misión M3, sin desplegar) |
 | Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
 | Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
 | Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
@@ -679,3 +679,86 @@ escucha toda la flotilla, así que la app de ese repartidor pide los mensajes a 
    rechaza.
 7. El espectador abre la tarjeta y no ve la caja.
 8. Los mensajes de ayer no aparecen en la tarjeta, pero siguen guardados.
+
+## Versión 1.11 (2026-12-26): botón 💬 con los mensajes de repartidores
+
+Decisión del dueño del 2026-12-26 (misión M3, opción A de tres). Con la versión 1.10, la única
+señal de que un repartidor contestó en la conversación general era un 📝 en su globo: sin número,
+sin contador y sin aviso en la pestaña. El despachador no lo notaba si el globo quedaba fuera de la
+vista, tapado por Viajes en turno o si estaba en otra pantalla. Además, si el repartidor contestaba
+y se desconectaba, su globo desaparecía y ya no había cómo leer la respuesta. Implementada el
+2026-12-26, sin desplegar. La app no cambia.
+
+En la auditoría también apareció una falla de la versión 1.10: el Panel escuchaba los avisos
+`conductor.mensaje` y `conductor.mensajes-actualizados` en el canal de conductores, pero el servidor
+los manda por `tenant.{slug}.panel`. La respuesta, el 📝 y el ✓✓ solo aparecían al reconciliar el
+Panel (al volver a la pestaña o al reconectarse). Se corrige aquí (RN-MD-47).
+
+### Decisiones
+
+| # | Decisión |
+|---|---|
+| D-64 | La barra superior suma un **botón 💬 "Mensajes de repartidores"**, entre el control de la flotilla y el ícono de WhatsApp, con un globo rojo con el número de respuestas sin abrir. Se ve en todas las pantallas del tenant, no solo en el Panel. Es una excepción acotada a D-07 (no hay campana general) |
+| D-65 | **Sin sonido** ni push, igual que el contador de WhatsApp (spec 031, RN-55) |
+| D-66 | Solo la **conversación general**. Las respuestas del chat de un envío siguen con su 📝 en Viajes en turno, Viajes tomados y "Ver detalle" (RN-MD-05 y RN-MD-06), y no suman en el botón |
+
+### Reglas
+
+- **RN-MD-40.** El número del botón es la suma de las respuestas de repartidores **de hoy** que
+  nadie del Panel ha abierto (las mismas del 📝 de cada globo). Sin respuestas sin abrir, el botón
+  queda sin globo rojo. Se actualiza en tiempo real por el canal `tenant.{slug}.panel`.
+- **RN-MD-41.** Al tocarlo se abre "Mensajes de repartidores · hoy": un renglón por repartidor con
+  mensajes de hoy en su conversación general, conectado o no, el más reciente arriba. Cada renglón
+  lleva el color del repartidor, su nombre (en negritas si tiene respuestas sin abrir), "desconectado"
+  si ya no tiene globo, la hora del último mensaje, el texto de ese mensaje en una línea (con
+  "Despacho: " delante si fue de despacho) y un globo rojo con sus respuestas sin abrir. Sin mensajes
+  hoy dice "Hoy no hay mensajes con repartidores". Se cierra con Esc o con un clic fuera.
+- **RN-MD-42.** Clic en un repartidor **conectado**: en el Panel, el mapa centra su globo y se abre su
+  tarjeta (RN-MD-20), con lo que sus respuestas quedan leídas (RN-MD-25). Desde otra pantalla lleva
+  al Panel y hace lo mismo en cuanto carga; si para entonces ya se desconectó, solo abre el Panel.
+- **RN-MD-43.** Clic en un repartidor **desconectado**: su conversación de hoy se abre dentro del
+  mismo menú, con "←" para volver a la lista, solo para leer, y la nota "Está desconectado: no se le
+  puede escribir hasta que vuelva a conectarse". Abrirla deja sus respuestas leídas. RN-MD-22 no cambia.
+- **RN-MD-44.** El botón lo ven el dueño y los despachadores. El espectador también lo ve y puede
+  leer, pero no deja nada como leído (RN-MD-23). El servidor no le da la lista a ningún otro rol.
+- **RN-MD-45.** Con respuestas sin abrir, el título de la pestaña del navegador empieza con el número
+  entre paréntesis: "(2) …". Sin ellas, vuelve a su título normal.
+- **RN-MD-46.** El 📝 del globo cuenta solo respuestas **de hoy**, las mismas que la tarjeta puede
+  mostrar (D-60). Una respuesta de ayer que nadie abrió ya no deja el 📝 puesto sin nada que leer;
+  sigue guardada.
+- **RN-MD-47.** El Panel escucha la conversación general en `tenant.{slug}.panel`. Si la tarjeta de
+  ese repartidor está abierta cuando llega su respuesta, el Panel la marca leída también en el
+  servidor (antes solo se quitaba en pantalla y el 📝 volvía al reconciliar).
+
+### Datos y servidor
+
+- `GET /api/v1/t/{slug}/conductores/conversaciones` (AdminCliente y Despachador, bucket
+  `tenant-panel-lectura`): `data` con `id_conductor`, `nombre`, `color`, `conectado`, `sin_leer` y
+  `ultimo` (`id_mensaje`, `texto`, `origen`, `created_at`), ordenada por el último mensaje, el más
+  reciente primero. Sin tabla nueva ni migración: sale de `conductor_mensajes`.
+- `GET /conductores/{conductor}/mensajes` y `POST /conductores/{conductor}/mensajes/leidos` ya
+  servían para un repartidor desconectado; ahora el botón los usa (RN-MD-43).
+
+### Componentes
+
+- Nuevos: `MensajesRepartidoresBoton.vue` (botón y menú), `MensajesGeneralesLista.vue` (la lista de
+  mensajes que comparten la tarjeta y el menú), el store `mensajesRepartidores` y
+  `lib/mensajesRepartidores.ts` (con sus pruebas).
+- A modificar: `UiBarraSuperior.vue` (slot `mensajes`), `TenantLayout.vue`, `PanelView.vue`
+  (`?repartidor=`), `TarjetaConductorMapa.vue`, el store `panel` (canal y marca de leídos),
+  `ConductorMensajeController`, `ConductorMensaje` y `Conductor`.
+
+### Criterios de aceptación
+
+1. Un repartidor contesta "Todo bien 👍" con su tarjeta cerrada: el botón 💬 muestra 1 y la pestaña
+   empieza con "(1)" sin recargar, y el globo muestra 📝 en tiempo real.
+2. El despachador está en Clientes: el botón 💬 muestra el mismo número; al tocar al repartidor
+   conectado lo lleva al Panel con su tarjeta abierta, y el número baja a 0 en todas las pantallas.
+3. Un repartidor contesta y se desconecta: en la lista aparece "desconectado"; al tocarlo se lee su
+   conversación en el menú, sin caja, y el número baja.
+4. Con la tarjeta del repartidor abierta llega su respuesta: aparece en la tarjeta, el botón no la
+   suma y al recargar la página tampoco hay 📝.
+5. Una respuesta del chat de un envío no cambia el número del botón; sigue marcando 📝 en las listas.
+6. Una respuesta de ayer sin abrir no suma en el botón ni pone 📝.
+7. El espectador ve el botón y lee, pero el número no baja por él.
+8. No hay ningún sonido.

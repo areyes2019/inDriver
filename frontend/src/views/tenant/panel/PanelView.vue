@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import TenantLayout from '@/layouts/TenantLayout.vue'
 import ViajesEnTurnoTarjeta from '@/components/panel/ViajesEnTurnoTarjeta.vue'
 import ViajesTomados from '@/components/panel/ViajesTomados.vue'
@@ -15,7 +15,9 @@ import { useTenantAuthStore } from '@/stores/tenantAuth'
 import type { EstadoChat } from '@/stores/bandejaWhatsapp'
 import realtimeService from '@/services/realtime'
 
-const slug = useRoute().params.slug as string
+const route = useRoute()
+const router = useRouter()
+const slug = route.params.slug as string
 
 // Un solo dueño del estado del Panel y una sola suscripción al canal (spec tenant/027, RN-02 y
 // RN-04): antes cada componente pedía sus datos y ataba sus propios listeners, y un mismo evento
@@ -143,6 +145,25 @@ onMounted(() => {
   observador.observe(recuadroMapaRef.value)
 })
 onUnmounted(() => observador?.disconnect())
+
+// spec 047 v1.11, RN-MD-42: el botón 💬 desde otra pantalla trae aquí con `?repartidor=ID`. En
+// cuanto llegan los repartidores conectados se centra su globo y se abre su tarjeta; si ya se
+// desconectó, no hay globo y solo se limpia la dirección.
+watch(
+  [() => route.query.repartidor, () => panel.primeraCarga],
+  ([repartidor, cargando]) => {
+    if (typeof repartidor !== 'string' || cargando) return
+    const id = Number(repartidor)
+    if (Number.isInteger(id) && panel.conductores.has(id)) {
+      panel.enfocarConductor(id)
+      void panel.abrirTarjeta(id)
+    }
+    const resto = { ...route.query }
+    delete resto.repartidor
+    void router.replace({ query: resto })
+  },
+  { immediate: true },
+)
 
 const auth = useTenantAuthStore()
 // spec 031, RN-54: el chat solo para quien puede ver la bandeja.
