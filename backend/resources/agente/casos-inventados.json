@@ -1229,7 +1229,12 @@
           "nosotros lo compramos",
           "el repartidor lo compra",
           "el repartidor te lo compra",
-          "el repartidor paga en la tienda"
+          "el repartidor paga en la tienda",
+          "lo compro",
+          "te compro",
+          "te lo compro",
+          "en cual lo compro",
+          "lo compramos"
         ],
         "gravedad": {
           "no_dice": "critico",

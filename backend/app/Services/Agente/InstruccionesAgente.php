@@ -83,6 +83,14 @@ class InstruccionesAgente
             self::CLIENTE => ['identidad.v1', 'cliente.v8'],
             self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
         ],
+        // 2026-12-25, etapa 07 ciclo 2 (§5.10, E7-03, E7-07): v10 con tres casos que pasan directo a
+        // una persona en el mismo turno, sin ofrecerlo con botones: dice que ya pagó o pide confirmar
+        // un pago, insiste en la urgencia y pide ayuda, o pide una compra por encargo, que no se
+        // promete ni se pregunta en qué tienda (C-07, 031 RN-133). En evaluación, sin activar.
+        'v11' => [
+            self::CLIENTE => ['identidad.v1', 'cliente.v9'],
+            self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
+        ],
     ];
 
     /** Lo que se agrega cuando un aviso pasa a una persona (§5.8). */
