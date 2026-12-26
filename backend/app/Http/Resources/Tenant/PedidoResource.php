@@ -16,8 +16,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class PedidoResource extends JsonResource
 {
-    /** spec 047 v1.1, RN-MD-05: lo que marca el viaje en la lista hasta que se abre su ficha. */
-    public const ORIGENES_QUE_MARCAN = [PedidoNota::CLIENTE, PedidoNota::REPARTIDOR];
+    /**
+     * spec 047 v1.1, RN-MD-05: lo que marca el viaje en la lista hasta que se abre su ficha. Desde la
+     * v1.12 (RN-MD-55) solo las notas del cliente; las respuestas del repartidor cuentan en el botón 💬.
+     */
+    public const ORIGENES_QUE_MARCAN = [PedidoNota::CLIENTE];
 
     /**
      * Una nota tal como la pinta el Panel (spec 047 v1.1, RN-MD-04).

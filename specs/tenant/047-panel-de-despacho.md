@@ -6,7 +6,7 @@
 |---|---|
 | ID | SPEC-047 |
 | Módulo | Layout del tenant, Panel, bandeja de WhatsApp |
-| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) · 1.7 (2026-12-22: avisos del agente por eventos, por la spec 050 §5.8; implementada, sin desplegar) · 1.8 (2026-12-22: primeros pasos y sin saldo, por la spec 051; sin implementar) · 1.9 (2026-12-23: Viajes en turno más angosta y "+" redondo; implementada) · 1.10 (2026-12-23: mensajes al repartidor desde su globo, sin envío; implementada) · 1.11 (2026-12-26: botón 💬 con contador y lista de mensajes de repartidores; implementada en la misión M3, sin desplegar) |
+| Versión | 1.2 (2026-12-18: mensajes del despachador al repartidor por la app, sección 14; 2026-12-19: audios del cliente en la bandeja, por la spec 031 v1.10) · 1.3 (2026-12-19: indicaciones y conversación solo en el Detalle del envío) · 1.4 (2026-12-21: agente de logística en Configuración y en la bandeja, por la spec 050; implementada) · 1.5 (2026-12-21: teléfonos de prueba del agente, por la spec 031 v1.17; desplegada 603043c) · 1.6 (2026-12-21: el motivo "Envío de comida: lo atiende el bot" en Ver detalle, por la spec 031 v1.18; sin implementar) · 1.7 (2026-12-22: avisos del agente por eventos, por la spec 050 §5.8; implementada, sin desplegar) · 1.8 (2026-12-22: primeros pasos y sin saldo, por la spec 051; sin implementar) · 1.9 (2026-12-23: Viajes en turno más angosta y "+" redondo; implementada) · 1.10 (2026-12-23: mensajes al repartidor desde su globo, sin envío; implementada) · 1.11 (2026-12-26: botón 💬 con contador y lista de mensajes de repartidores; implementada en la misión M3, sin desplegar) · 1.12 (2026-12-26: un solo chat entre despacho y cada repartidor; implementada en la misión M5, sin desplegar) |
 | Estado | Aprobada el 2026-12-17 (5 partes descritas por imagen, con sus asunciones y adiciones aprobadas; 2 pendientes y 5 puntos abiertos decididos en la Fase 0). Sin implementar |
 | Depende de | SPEC-006 (pedidos y máquina de estados, ventana "Nuevo envío"), SPEC-008 (Viajes en turno y detalle), SPEC-023 (Flotilla), SPEC-027 (Panel reactivo), SPEC-031 (bandeja de WhatsApp), SPEC-032 (menú lateral), SPEC-033 (colores e iniciales del conductor), SPEC-034 (modo automático), SPEC-039 (bitácora de estados), SPEC-044 (promociones), SPEC-045 (tarifa nocturna), SPEC-046 (cambios de ruta) |
 | Versiona | SPEC-032 → 1.3, SPEC-008 (versión 2026-12-17), SPEC-027 → 1.3, SPEC-034 → 1.2, SPEC-031 → 1.8 (D31). SPEC-038: solo nota |
@@ -762,3 +762,96 @@ Panel (al volver a la pestaña o al reconectarse). Se corrige aquí (RN-MD-47).
 6. Una respuesta de ayer sin abrir no suma en el botón ni pone 📝.
 7. El espectador ve el botón y lee, pero el número no baja por él.
 8. No hay ningún sonido.
+
+## Versión 1.12 (2026-12-26): un solo chat entre despacho y cada repartidor
+
+Decisión del dueño del 2026-12-26 (asunciones, preguntas, adiciones técnicas y spec aprobadas en la
+misión "Eliminar chat conductor"). Con la versión 1.10 había dos chats con el mismo repartidor: el
+del envío (sección 14, en "Ver detalle") y la conversación general de su globo. Despacho no sabía
+dónde escribir, el repartidor veía mensajes en dos lugares y no podía escribir primero. Ahora hay un
+solo canal en todo momento: la conversación general de `conductor_mensajes`. La app cambia por la
+spec 020, versión 2026-12-26 (1.8.2, versionCode 17). Implementada el 2026-12-26 en la misión M5,
+sin desplegar.
+
+### Decisiones
+
+| # | Decisión |
+|---|---|
+| D-67 | **Un solo chat despacho–repartidor**: la conversación general de `conductor_mensajes` (versión 1.10). Se quita el chat del envío entre despacho y repartidor (sección 14 y versión 1.3). Reemplaza la parte de D-59 "aparte de la del envío" |
+| D-68 | "Ver detalle" del envío ya **no tiene la caja "Escribir al repartidor"** ni mensajes de despacho o del repartidor, sin reemplazo. Conserva las indicaciones, quién entrega y las notas del cliente |
+| D-69 | El repartidor **puede escribir primero** en todo momento. Reemplaza D-62 |
+| D-70 | Cuando el repartidor escribe primero, el Panel hace un **tono corto**. Sus respuestas siguen sin sonido. Excepción acotada a D-65 |
+| D-71 | Se puede escribir a un repartidor **desconectado**; le llega por push |
+| D-72 | Los mensajes viejos `DESPACHADOR` y `REPARTIDOR` de `pedido_notas` se **conservan guardados y ocultos** en todas las pantallas y respuestas de la API. No se borran ni se mueven |
+
+### Reglas
+
+- **RN-MD-50.** Etiqueta del viaje: si el repartidor tiene un viaje activo al guardarse un mensaje
+  (de despacho o suyo), el mensaje guarda ese `id_pedido` y se muestra "ENV-…" junto a la hora (en la
+  tarjeta y en la lista del botón 💬). Con varios envíos activos, el último que tomó. La etiqueta es
+  el folio del envío con "ENV-" en lugar de "PED-" ("PED-000047" → "ENV-000047"), solo en el chat
+  (decisión del dueño del 2026-12-26); el folio sigue siendo "PED-…" en el resto del sistema y en
+  WhatsApp. La pone el servidor en `numero_pedido` de los mensajes, así el Panel y la app la
+  muestran igual.
+- **RN-MD-51.** "Ver detalle" sin caja ni mensajes `DESPACHADOR`/`REPARTIDOR`. El servidor rechaza
+  `POST /pedidos/{pedido}/notas` de despacho (410, "Ya no se escribe al repartidor desde el envío").
+- **RN-MD-52.** "Escribe primero" = el repartidor manda un mensaje sin que haya un mensaje de
+  despacho de hoy sin contestar (posterior a su última respuesta). Suma en el botón 💬, pone el 📝 en
+  su globo y dispara el tono.
+- **RN-MD-53.** Tono: una vez por mensaje, en las pestañas del dueño y de los despachadores; el
+  espectador no. Si el navegador bloquea el audio, aviso discreto "Toca para activar el sonido" bajo
+  el botón 💬; el primer toque en la página lo activa.
+- **RN-MD-54.** Desconectado: desde el botón 💬, la conversación de un repartidor desconectado **sí**
+  tiene caja. Reemplaza la nota de RN-MD-43 y la parte "conectado" de RN-MD-22. Otra flotilla sigue
+  rechazada.
+- **RN-MD-55.** El 📝 de Viajes en turno, Viajes tomados y "Ver detalle 📝 N" cuenta **solo notas
+  `CLIENTE`** (cambia RN-MD-05 y RN-MD-06). Las respuestas del repartidor cuentan en el botón 💬.
+- **RN-MD-56.** Apps viejas: `POST /conductor/pedidos/{pedido}/notas` se sigue aceptando, pero se
+  guarda en `conductor_mensajes` con el `id_pedido` de ese envío (no en `pedido_notas`), con su aviso
+  al Panel. Responde igual que antes (el viaje, 201).
+- **RN-MD-57.** Freno: el repartidor manda como mucho **10 mensajes por minuto** (por las dos
+  rutas); después, 429 con el mensaje "Espera un momento antes de escribir otra vez".
+- **RN-MD-58.** Reemplaza RN-MD-27: el chat único es el único chat con el repartidor.
+
+### Datos y servidor
+
+- `conductor_mensajes` suma `id_pedido` (nullable, con índice `id_pedido, origen`; migración de
+  tenant `2026_12_30_100000`). Nada se borra de `pedido_notas`.
+- `Pedido::notas()` devuelve solo las notas `CLIENTE` (D-72): así quedan fuera del Panel
+  (`PedidoResource`, lista y "Ver detalle"), de la app (`Conductor\PedidoResource`, todas las
+  versiones) y de "trae indicaciones" de la oferta.
+- El aviso `conductor.mensaje` del Panel y los mensajes de `GET /conductores/{conductor}/mensajes` y
+  `GET /conductores/conversaciones` (`ultimo`) suman `numero_pedido` (texto o nulo). El aviso suma
+  además `escribe_primero` cuando el mensaje es del repartidor.
+- Contrato con la app 1.8.2: `GET /conductor/mensajes` → `{ mensajes: [{ id_mensaje, texto, origen,
+  created_at, numero_pedido }], respuestas_rapidas }`, con las respuestas del viaje si lleva uno y
+  las de sin viaje si no (spec 020, RN-MD-61). `POST /conductor/mensajes { texto }` (máx. 300) → 201
+  con la misma forma; ya no exige un mensaje previo de despacho (antes 409).
+- Un mensaje de despacho ya no genera push de "nota del envío": solo el "Mensaje de despacho" de la
+  conversación general (spec 020, RN-MD-30).
+
+### Componentes
+
+- Nuevos: `CajaMensajeRepartidor.vue` (la caja que comparten la tarjeta y el botón 💬) y
+  `lib/tonoMensaje.ts` (el tono con Web Audio y el aviso de audio bloqueado).
+- A modificar: `IndicacionesViaje.vue` (sin caja ni mensajes), `TarjetaConductorMapa.vue`,
+  `MensajesGeneralesLista.vue` (folio), `MensajesRepartidoresBoton.vue` (caja para desconectados,
+  folio y aviso de sonido), los stores `panel` (sin `escribirAlRepartidor`; el 📝 de las listas solo
+  con notas del cliente) y `mensajesRepartidores` (tono y escribir), `lib/mensajesRepartidores.ts`
+  (`debeSonar`); en el servidor `ConductorMensajeService`, `ConductorMensaje`, `Pedido`, los dos
+  `PedidoController`, `MensajeController` de la app, `ConductorMensajeController`, los dos
+  `PedidoResource`, y en el agente `DetectorDeEventos` y `VerEnvioOperativo` (spec 050, §5.8).
+
+### Criterios de aceptación
+
+1. "Ver detalle" de un envío en camino: sin caja ni mensajes del repartidor; las notas del cliente sí.
+2. A un repartidor en viaje se le escribe desde su globo: el mensaje sale con "ENV-…" (su folio
+   "PED-…" con ENV).
+3. El repartidor escribe primero "Problema con la moto": suena el tono, el botón 💬 sube a 1 y su
+   globo muestra 📝. Una respuesta suya a despacho no suena.
+4. A un desconectado se le escribe desde el botón 💬: le llega push; el ✓✓ sale hasta que abre la app.
+5. Con la app 1.8.1, "Voy para allá" por `POST /conductor/pedidos/{id}/notas` aparece en el chat
+   único con el folio.
+6. El mensaje 11 del mismo minuto se rechaza con 429.
+7. Los mensajes viejos del chat del envío siguen en la base y no salen en ninguna pantalla ni API.
+8. El agente sigue detectando "No contesta el cliente" escrito en el chat único durante un viaje.

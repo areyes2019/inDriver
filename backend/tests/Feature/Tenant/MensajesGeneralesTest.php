@@ -9,6 +9,7 @@ use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorDispositivo;
 use App\Models\Tenant\ConductorEstado;
 use App\Models\Tenant\ConductorMensaje;
+use App\Models\Tenant\Pedido;
 use App\Models\Tenant\Usuario;
 use App\Services\FcmSender;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -87,7 +88,7 @@ it('despacho le escribe a un repartidor conectado sin envío; llega al Panel con
     });
 });
 
-it('no se le escribe a un repartidor desconectado ni pasa de 500 caracteres (RN-MD-22 y RN-MD-23)', function () {
+it('no pasa de 500 caracteres, y a un repartidor desconectado sí se le escribe y le sale el push (RN-MD-23, RN-MD-54 y D-71)', function () {
     $this->actingAs($this->admin, 'usuario')
         ->postJson(mensajesUrl(), ['texto' => str_repeat('a', 501)])
         ->assertUnprocessable()
@@ -97,10 +98,13 @@ it('no se le escribe a un repartidor desconectado ni pasa de 500 caracteres (RN-
     ConductorEstado::where('id_conductor', $this->conductor->id_conductor)->update(['estado' => 'OFFLINE']);
     tenancy()->end();
 
+    Event::fake([ConductorMensajeAgregado::class, MensajeDeDespachoParaRepartidor::class]);
     $this->actingAs($this->admin, 'usuario')
-        ->postJson(mensajesUrl(), ['texto' => '¿Todo bien?'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('texto');
+        ->postJson(mensajesUrl(), ['texto' => '¿Vienes hoy?'])
+        ->assertCreated()
+        ->assertJsonPath('visto_en', null);
+
+    Event::assertDispatched(MensajeDeDespachoParaRepartidor::class, fn (MensajeDeDespachoParaRepartidor $e) => $e->idConductor === $this->conductor->id_conductor);
 });
 
 it('el mensaje general sale por push "Mensaje de despacho" solo a ese repartidor (RN-MD-30)', function () {
@@ -115,34 +119,91 @@ it('el mensaje general sale por push "Mensaje de despacho" solo a ese repartidor
     app(EnviarPushSiEsCritico::class)->handle(new MensajeDeDespachoParaRepartidor('moto-uno', $this->conductor->id_conductor, 1, '¿Todo bien?'));
 });
 
-it('el repartidor solo contesta si despacho le escribió hoy, y hasta 300 caracteres (RN-MD-33 y RN-MD-34)', function () {
+it('el repartidor escribe primero o contesta, hasta 300 caracteres; solo escribir primero hace sonar el Panel (D-69, RN-MD-52 y RN-MD-53)', function () {
     $token = mensajesToken();
-
-    $this->withToken($token)->postJson('/api/v1/t/moto-uno/conductor/mensajes', ['texto' => 'Hola'])
-        ->assertStatus(409);
-
-    // Un mensaje de ayer no cuenta.
-    tenancy()->initialize($this->tenant);
-    $ayer = ConductorMensaje::create(['id_conductor' => $this->conductor->id_conductor, 'texto' => '¿Vienes?', 'origen' => ConductorMensaje::DESPACHADOR]);
-    $ayer->forceFill(['created_at' => ConductorMensaje::inicioDeHoy()->subHour()])->save();
-    tenancy()->end();
-
-    $this->withToken($token)->postJson('/api/v1/t/moto-uno/conductor/mensajes', ['texto' => 'Hola'])
-        ->assertStatus(409);
-
-    $this->actingAs($this->admin, 'usuario')->postJson(mensajesUrl(), ['texto' => '¿Todo bien?'])->assertCreated();
+    Event::fake([ConductorMensajeAgregado::class]);
 
     $this->withToken($token)->postJson('/api/v1/t/moto-uno/conductor/mensajes', ['texto' => str_repeat('a', 301)])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('texto');
 
-    $this->withToken($token)->postJson('/api/v1/t/moto-uno/conductor/mensajes', ['texto' => 'Todo bien 👍'])
+    // Sin nada de despacho (un mensaje de ayer no cuenta): escribe primero.
+    tenancy()->initialize($this->tenant);
+    $ayer = ConductorMensaje::create(['id_conductor' => $this->conductor->id_conductor, 'texto' => '¿Vienes?', 'origen' => ConductorMensaje::DESPACHADOR]);
+    $ayer->forceFill(['created_at' => ConductorMensaje::inicioDeHoy()->subHour()])->save();
+    tenancy()->end();
+
+    $this->withToken($token)->postJson('/api/v1/t/moto-uno/conductor/mensajes', ['texto' => 'Problema con la moto'])
         ->assertCreated()
-        ->assertJsonCount(2, 'mensajes')
-        ->assertJsonPath('mensajes.0.texto', '¿Todo bien?')
-        ->assertJsonPath('mensajes.1.origen', ConductorMensaje::REPARTIDOR)
-        ->assertJsonPath('respuestas_rapidas.0', 'Todo bien 👍')
-        ->assertJsonMissingPath('mensajes.0.nombre_usuario');
+        ->assertJsonCount(1, 'mensajes')
+        ->assertJsonPath('mensajes.0.origen', ConductorMensaje::REPARTIDOR)
+        ->assertJsonPath('mensajes.0.numero_pedido', null)
+        ->assertJsonPath('respuestas_rapidas.0', 'Todo bien 👍');
+    Event::assertDispatched(ConductorMensajeAgregado::class, fn ($e) => $e->mensaje['texto'] === 'Problema con la moto' && $e->mensaje['escribe_primero'] === true);
+
+    // Despacho le escribe y él contesta: sin tono.
+    $this->actingAs($this->admin, 'usuario')->postJson(mensajesUrl(), ['texto' => '¿Qué le pasó?'])->assertCreated();
+    $this->withToken($token)->postJson('/api/v1/t/moto-uno/conductor/mensajes', ['texto' => 'Se ponchó la llanta'])
+        ->assertCreated()
+        ->assertJsonCount(3, 'mensajes')
+        ->assertJsonMissingPath('mensajes.1.nombre_usuario');
+    Event::assertDispatched(ConductorMensajeAgregado::class, fn ($e) => $e->mensaje['texto'] === 'Se ponchó la llanta' && $e->mensaje['escribe_primero'] === false);
+
+    // Ya contestado: lo siguiente vuelve a ser escribir primero.
+    $this->withToken($token)->postJson('/api/v1/t/moto-uno/conductor/mensajes', ['texto' => 'Ya me conecto'])->assertCreated();
+    Event::assertDispatched(ConductorMensajeAgregado::class, fn ($e) => $e->mensaje['texto'] === 'Ya me conecto' && $e->mensaje['escribe_primero'] === true);
+});
+
+it('con viaje, los mensajes de los dos lados llevan su folio como "ENV-…" y las respuestas de un toque son las del viaje (RN-MD-50 y RN-MD-61)', function () {
+    tenancy()->initialize($this->tenant);
+    $viejo = mensajesPedido('PED-000046', $this->conductor, 'TOMADO', now()->subMinutes(20));
+    mensajesPedido('PED-000047', $this->conductor, 'EN_CAMINO', now()->subMinutes(5));
+    tenancy()->end();
+    $token = mensajesToken();
+
+    $this->actingAs($this->admin, 'usuario')->postJson(mensajesUrl(), ['texto' => '¿Ya vas?'])
+        ->assertCreated()
+        ->assertJsonPath('numero_pedido', 'ENV-000047');
+
+    $this->withToken($token)->postJson('/api/v1/t/moto-uno/conductor/mensajes', ['texto' => 'Voy para allá'])
+        ->assertCreated()
+        ->assertJsonPath('mensajes.0.numero_pedido', 'ENV-000047')
+        ->assertJsonPath('mensajes.1.numero_pedido', 'ENV-000047')
+        ->assertJsonPath('respuestas_rapidas', ConductorMensaje::RESPUESTAS_RAPIDAS_CON_VIAJE);
+
+    $this->actingAs($this->admin, 'usuario')->getJson('/api/v1/t/moto-uno/conductores/conversaciones')
+        ->assertJsonPath('data.0.ultimo.numero_pedido', 'ENV-000047');
+
+    // Termina el viaje: lo siguiente va sin folio y con las respuestas de sin viaje.
+    tenancy()->initialize($this->tenant);
+    Pedido::query()->where('id_conductor', $this->conductor->id_conductor)->update(['estado' => 'ENTREGADO']);
+    tenancy()->end();
+
+    $this->withToken($token)->getJson('/api/v1/t/moto-uno/conductor/mensajes')
+        ->assertJsonPath('respuestas_rapidas', ConductorMensaje::RESPUESTAS_RAPIDAS);
+    $this->actingAs($this->admin, 'usuario')->postJson(mensajesUrl(), ['texto' => 'Gracias'])
+        ->assertJsonPath('numero_pedido', null);
+
+    expect($viejo->numero_pedido)->toBe('PED-000046');
+});
+
+it('el repartidor manda como mucho 10 mensajes por minuto; el 11 se rechaza con 429 (RN-MD-57)', function () {
+    $token = mensajesToken();
+
+    for ($i = 1; $i <= ConductorMensaje::MAX_POR_MINUTO_REPARTIDOR; $i++) {
+        $this->withToken($token)->postJson('/api/v1/t/moto-uno/conductor/mensajes', ['texto' => "Mensaje {$i}"])->assertCreated();
+    }
+
+    $this->withToken($token)->postJson('/api/v1/t/moto-uno/conductor/mensajes', ['texto' => 'Mensaje 11'])
+        ->assertStatus(429)
+        ->assertJsonPath('message', 'Espera un momento antes de escribir otra vez');
+
+    tenancy()->initialize($this->tenant);
+    expect(ConductorMensaje::count())->toBe(10);
+    tenancy()->end();
+
+    $this->travel(61)->seconds();
+    $this->withToken($token)->postJson('/api/v1/t/moto-uno/conductor/mensajes', ['texto' => 'Ya pasó el minuto'])->assertCreated();
 });
 
 it('la respuesta marca el globo con 📝 hasta que alguien abre la tarjeta (RN-MD-25)', function () {
@@ -189,6 +250,17 @@ function mensajesOtroRepartidor(string $nombre, string $estado): Conductor
     ConductorEstado::create(['id_conductor' => $conductor->id_conductor, 'estado' => $estado, 'ultima_latitud' => 20.52, 'ultima_longitud' => -100.81]);
 
     return $conductor;
+}
+
+function mensajesPedido(string $numero, Conductor $conductor, string $estado, \Carbon\CarbonInterface $asignado): Pedido
+{
+    return Pedido::create([
+        'numero_pedido' => $numero, 'nombre_solicitante' => 'Abdias', 'telefono_solicitante' => '4613581090',
+        'direccion_recogida' => 'Sayer', 'latitud_recogida' => 20.54, 'longitud_recogida' => -100.82,
+        'direccion_entrega' => 'Arce 200', 'latitud_entrega' => 20.53, 'longitud_entrega' => -100.81,
+        'fecha_servicio' => now()->toDateString(), 'lo_antes_posible' => true, 'modalidad_pago' => 'RECEPTOR_PAGA_ENVIO',
+        'importe_envio' => 50, 'estado' => $estado, 'id_conductor' => $conductor->id_conductor, 'fecha_asignacion' => $asignado,
+    ]);
 }
 
 function mensajesCrear(Conductor $conductor, string $texto, string $origen, ?\Carbon\CarbonInterface $creado = null, bool $leido = false): ConductorMensaje
@@ -246,7 +318,7 @@ it('lo de ayer no cuenta ni en el botón 💬 ni en el 📝 del globo (RN-MD-46)
         ->assertJsonPath('data.0.mensajes_sin_leer', 0);
 });
 
-it('la conversación de un repartidor desconectado se puede leer y marcar leída, pero no escribirle (RN-MD-43)', function () {
+it('la conversación de un repartidor desconectado se puede leer, marcar leída y escribirle (RN-MD-43 y RN-MD-54)', function () {
     tenancy()->initialize($this->tenant);
     $desconectado = mensajesOtroRepartidor('Ana', 'OFFLINE');
     mensajesCrear($desconectado, '¿Vienes?', ConductorMensaje::DESPACHADOR);
@@ -261,7 +333,7 @@ it('la conversación de un repartidor desconectado se puede leer y marcar leída
     $this->actingAs($this->admin, 'usuario')->getJson('/api/v1/t/moto-uno/conductores/conversaciones')
         ->assertJsonPath('data.0.sin_leer', 0);
     $this->actingAs($this->admin, 'usuario')->postJson($url, ['texto' => 'Hola'])
-        ->assertUnprocessable();
+        ->assertCreated();
 });
 
 it('la lista del botón 💬 es solo para el dueño y los despachadores (RN-MD-44)', function () {

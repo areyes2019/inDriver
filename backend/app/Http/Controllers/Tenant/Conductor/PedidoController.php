@@ -14,10 +14,10 @@ use App\Models\Tenant\PedidoEstado;
 use App\Models\Tenant\PedidoNota;
 use App\Models\Tenant\PedidoOferta;
 use App\Services\CambioEnvioService;
+use App\Services\ConductorMensajeService;
 use App\Services\ModificacionRuta\ModificacionRutaService;
 use App\Services\OfertaPedidoService;
 use App\Services\PedidoEstadoService;
-use App\Services\PedidoNotaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -286,12 +286,14 @@ class PedidoController extends Controller
     }
 
     /**
-     * spec tenant/020, versión 2026-12-18 (b), RN-MD-11 y RN-MD-12: el repartidor contesta a
-     * despacho con una respuesta de un toque o un texto corto, solo en su viaje activo.
+     * spec tenant/020, versión 2026-12-18 (b), RN-MD-11 y RN-MD-12: la respuesta del viaje de las apps
+     * 1.8.1 y anteriores. Desde la spec 047 v1.12 (RN-MD-56) se guarda en el chat único, ligada a este
+     * envío, y no en `pedido_notas`.
      */
-    public function responderNota(Request $request, Pedido $pedido, PedidoNotaService $notas): JsonResponse
+    public function responderNota(Request $request, Pedido $pedido, ConductorMensajeService $mensajes): JsonResponse
     {
-        $this->verificarPropiedad($pedido, $this->conductorActual($request));
+        $conductor = $this->conductorActual($request);
+        $this->verificarPropiedad($pedido, $conductor);
 
         if (in_array($pedido->estado, PedidoEstadoService::ESTADOS_FINALES, true)) {
             abort(409, 'Este envío ya terminó.');
@@ -304,7 +306,7 @@ class PedidoController extends Controller
             'texto.max' => 'La respuesta no puede pasar de '.PedidoNota::MAX_TEXTO_REPARTIDOR.' caracteres.',
         ]);
 
-        $notas->agregar($pedido, $datos['texto'], PedidoNota::REPARTIDOR);
+        $mensajes->escribirDelRepartidor($conductor, $datos['texto'], $pedido);
 
         return response()->json(new PedidoResource($pedido->fresh()), 201);
     }

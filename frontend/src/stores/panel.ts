@@ -91,17 +91,22 @@ export interface ViajeEnTurno {
 export interface NotaPedido {
   id_nota?: number | null
   texto: string
-  /** spec 047 v1.1, sección 14: también lo que escribe despacho y lo que contesta el repartidor. */
+  /**
+   * spec 047 v1.12 (D-72): el servidor solo manda las del cliente. DESPACHADOR y REPARTIDOR quedan
+   * en el tipo por si llega un aviso viejo, que se descarta.
+   */
   origen: 'CLIENTE' | 'DESPACHADOR' | 'REPARTIDOR'
-  /** Quién escribió en el Panel ("Laura Torres"); solo en las de despacho. */
   nombre_usuario?: string | null
   visto_en?: string | null
   created_at: string | null
 }
 
-/** spec 047 v1.1, RN-MD-05: lo que marca el viaje en la lista hasta que se abre su ficha. */
+/**
+ * spec 047 v1.1, RN-MD-05: lo que marca el viaje en la lista hasta que se abre su ficha. Desde la
+ * v1.12 (RN-MD-55) solo las notas del cliente; las respuestas del repartidor cuentan en el botón 💬.
+ */
 export function notaMarcaElViaje(origen: NotaPedido['origen']): boolean {
-  return origen === 'CLIENTE' || origen === 'REPARTIDOR'
+  return origen === 'CLIENTE'
 }
 
 export type EstadoConHito =
@@ -184,7 +189,7 @@ export interface ConductorActivo {
   mensajes_sin_leer?: number
 }
 
-/** Un mensaje de la conversación general con un repartidor, sin envío (spec 047 v1.10). */
+/** Un mensaje del chat único con un repartidor (spec 047 v1.10; v1.12, D-67). */
 export interface MensajeGeneral {
   id_mensaje: number
   id_conductor: number
@@ -195,6 +200,10 @@ export interface MensajeGeneral {
   /** RN-MD-26: cuándo lo vio el repartidor (✓✓). Solo en los de despacho. */
   visto_en: string | null
   created_at: string | null
+  /** v1.12, RN-MD-50: "ENV-000123" (el folio con ENV en lugar de PED) si el repartidor llevaba ese viaje al guardarse; nulo sin viaje. */
+  numero_pedido?: string | null
+  /** v1.12, RN-MD-52: solo en el aviso por socket; el repartidor escribió sin que despacho esperara respuesta. */
+  escribe_primero?: boolean
 }
 
 interface EventoBase {
@@ -935,8 +944,9 @@ export const usePanelStore = defineStore('panel', () => {
     },
 
     /**
-     * spec tenant/047 por la 031 v1.9: llegó una nota a un envío. Se agrega a la ficha y, si es del
-     * cliente, el viaje queda marcado hasta que alguien abra su ficha.
+     * spec tenant/047 por la 031 v1.9: llegó una nota del cliente a un envío. Se agrega a la ficha y
+     * el viaje queda marcado hasta que alguien abra su ficha. v1.12 (D-72): lo que no sea del cliente
+     * se descarta.
      */
     'pedido.nota': (
       payload: EventoBase & {
@@ -949,9 +959,9 @@ export const usePanelStore = defineStore('panel', () => {
       },
     ) => {
       if (ignorar(payload)) return
+      if (payload.origen !== 'CLIENTE') return
       const viaje = viajeConocido(payload.id_pedido)
       if (!viaje) return
-      // Quien la escribió en este Panel ya la agregó con la respuesta del servidor.
       if (payload.id_nota && viaje.notas?.some((n) => n.id_nota === payload.id_nota)) return
 
       viajes.value.set(payload.id_pedido, {
@@ -1066,18 +1076,6 @@ export const usePanelStore = defineStore('panel', () => {
     }
   }
 
-  /**
-   * spec 047 v1.1, RN-MD-01: el despachador le escribe al repartidor. La nota se agrega con la
-   * respuesta del servidor; el evento `pedido.nota` que llega después se descarta por su id.
-   */
-  async function escribirAlRepartidor(idPedido: number, texto: string) {
-    const { data } = await http.post<NotaPedido>(`/t/${slug}/pedidos/${idPedido}/notas`, { texto })
-    const viaje = viajes.value.get(idPedido)
-    if (!viaje || viaje.notas?.some((n) => n.id_nota === data.id_nota)) return
-
-    viajes.value.set(idPedido, { ...viaje, notas: [...(viaje.notas ?? []), data] })
-  }
-
   /** Agrega un mensaje general a la lista ya cargada, sin repetirlo si ya llegó por el otro camino. */
   function agregarMensajeGeneral(mensaje: MensajeGeneral) {
     const lista = mensajesGenerales.value.get(mensaje.id_conductor)
@@ -1176,6 +1174,5 @@ export const usePanelStore = defineStore('panel', () => {
     detener,
     sincronizar,
     verNotas,
-    escribirAlRepartidor,
   }
 })

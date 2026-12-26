@@ -11,19 +11,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * Un mensaje de la conversación general entre despacho y un repartidor, sin envío (spec tenant/047
- * v1.10, D-59 y RN-MD-24; spec 020, versión 2026-12-23). No se edita ni se borra.
+ * Un mensaje del chat único entre despacho y un repartidor (spec tenant/047 v1.10, D-59 y RN-MD-24;
+ * desde la v1.12, D-67: el único chat con el repartidor). Si el repartidor llevaba un viaje al
+ * guardarse, queda ligado a ese envío (RN-MD-50). No se edita ni se borra.
  *
  * @property int $id_mensaje
  * @property int $id_conductor
  * @property string $texto
  * @property string $origen
  * @property int|null $id_usuario
+ * @property int|null $id_pedido
  * @property Carbon|null $visto_repartidor_en
  * @property Carbon|null $leido_panel_en
  * @property Carbon|null $created_at
  */
-#[Fillable(['id_conductor', 'texto', 'origen', 'id_usuario', 'visto_repartidor_en', 'leido_panel_en'])]
+#[Fillable(['id_conductor', 'texto', 'origen', 'id_usuario', 'id_pedido', 'visto_repartidor_en', 'leido_panel_en'])]
 class ConductorMensaje extends Model
 {
     public const DESPACHADOR = 'DESPACHADOR';
@@ -36,7 +38,7 @@ class ConductorMensaje extends Model
     /** spec 020, RN-MD-33: el texto libre del repartidor. */
     public const MAX_TEXTO_REPARTIDOR = 300;
 
-    /** spec 020, RN-MD-33: las respuestas de un toque, pensadas para cuando no lleva viaje. */
+    /** spec 020, RN-MD-33 y RN-MD-61: las respuestas de un toque cuando no lleva viaje. */
     public const RESPUESTAS_RAPIDAS = [
         'Todo bien 👍',
         'Estoy en descanso',
@@ -45,6 +47,14 @@ class ConductorMensaje extends Model
         'Ya me conecto',
         'Llámame',
     ];
+
+    /** spec 020, RN-MD-61: las respuestas de un toque con viaje activo (las de RN-MD-11). */
+    public const RESPUESTAS_RAPIDAS_CON_VIAJE = PedidoNota::RESPUESTAS_RAPIDAS;
+
+    /** spec 047 v1.12, RN-MD-57: lo más que el repartidor puede mandar en un minuto. */
+    public const MAX_POR_MINUTO_REPARTIDOR = 10;
+
+    public const MENSAJE_FRENO = 'Espera un momento antes de escribir otra vez';
 
     protected $table = 'conductor_mensajes';
 
@@ -61,6 +71,12 @@ class ConductorMensaje extends Model
     public function conductor(): BelongsTo
     {
         return $this->belongsTo(Conductor::class, 'id_conductor', 'id_conductor');
+    }
+
+    /** spec 047 v1.12, RN-MD-50: el viaje que llevaba el repartidor al guardarse; nulo sin viaje. */
+    public function pedido(): BelongsTo
+    {
+        return $this->belongsTo(Pedido::class, 'id_pedido', 'id_pedido');
     }
 
     /** Quien lo escribió en el Panel; nulo si es del repartidor. */
@@ -117,12 +133,14 @@ class ConductorMensaje extends Model
             'nombre_usuario' => $this->nombreDeQuienEscribio(),
             'visto_en' => $this->visto_repartidor_en?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
+            'numero_pedido' => $this->numeroPedido(),
         ];
     }
 
     /**
      * Tal como lo pinta la app: sin el nombre de quién escribió en despacho. También es el último
-     * mensaje de cada renglón del botón 💬 del Panel (spec 047 v1.11, RN-MD-41).
+     * mensaje de cada renglón del botón 💬 del Panel (spec 047 v1.11, RN-MD-41). `numero_pedido` es
+     * el contrato con la app 1.8.2 (spec 047 v1.12, RN-MD-50).
      *
      * @return array<string, mixed>
      */
@@ -133,6 +151,23 @@ class ConductorMensaje extends Model
             'texto' => $this->texto,
             'origen' => $this->origen,
             'created_at' => $this->created_at?->toIso8601String(),
+            'numero_pedido' => $this->numeroPedido(),
         ];
+    }
+
+    /**
+     * La etiqueta del viaje del mensaje, o nulo (RN-MD-50): el folio con "ENV-" en lugar de "PED-"
+     * ("PED-000123" → "ENV-000123"). Decisión del dueño del 2026-12-26: solo en el chat; el folio del
+     * envío sigue siendo "PED-…" en el resto del sistema y en WhatsApp.
+     */
+    public function numeroPedido(): ?string
+    {
+        if ($this->id_pedido === null) {
+            return null;
+        }
+
+        $numero = $this->pedido?->numero_pedido;
+
+        return $numero !== null ? (string) preg_replace('/^PED-/', 'ENV-', (string) $numero) : null;
     }
 }

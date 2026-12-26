@@ -1,10 +1,12 @@
 <?php
 
+use App\Events\Tenant\ConductorMensajeAgregado;
 use App\Events\Tenant\NotaPedidoAgregada;
 use App\Listeners\EnviarPushSiEsCritico;
 use App\Models\Tenant;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorDispositivo;
+use App\Models\Tenant\ConductorMensaje;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoNota;
 use App\Models\Tenant\PedidoOferta;
@@ -164,51 +166,26 @@ it('solo cuenta como disponible al repartidor en línea y sin viaje (RN-139)', f
 });
 
 /*
-| spec 047 v1.1, sección 14, y spec 020, versión 2026-12-18 (b): el despachador le escribe al
-| repartidor por la app y el repartidor contesta.
+| spec 047 v1.12 (D-67, D-72, RN-MD-51, RN-MD-55 y RN-MD-56): el chat del envío entre despacho y el
+| repartidor ya no existe; todo va por el chat único (`conductor_mensajes`).
 */
 
-it('el despachador le escribe al repartidor del envío y queda con su nombre (RN-MD-01 a RN-MD-04)', function () {
-    Event::fake([NotaPedidoAgregada::class]);
+it('el Panel ya no le escribe al repartidor desde el envío (RN-MD-51)', function () {
     tenancy()->initialize($this->tenant);
     $this->pedido->update(['estado' => 'EN_CAMINO', 'id_conductor' => $this->conductor->id_conductor]);
     tenancy()->end();
 
     $this->actingAs($this->admin, 'usuario')
         ->postJson("/api/v1/t/moto-uno/pedidos/{$this->pedido->id_pedido}/notas", ['texto' => 'Pasa primero por el sobre'])
-        ->assertCreated()
-        ->assertJsonPath('origen', PedidoNota::DESPACHADOR)
-        ->assertJsonPath('nombre_usuario', 'Laura Torres');
+        ->assertStatus(410);
 
-    Event::assertDispatched(NotaPedidoAgregada::class, fn (NotaPedidoAgregada $e) => $e->origen === PedidoNota::DESPACHADOR
-        && $e->idConductor === $this->conductor->id_conductor
-        && $e->nombreUsuario === 'Laura Torres'
-        && $e->idNota !== null);
-});
-
-it('no se le puede escribir al repartidor de un envío terminado (RN-MD-02)', function () {
     tenancy()->initialize($this->tenant);
-    $this->pedido->update(['estado' => 'ENTREGADO']);
-    tenancy()->end();
-
-    $this->actingAs($this->admin, 'usuario')
-        ->postJson("/api/v1/t/moto-uno/pedidos/{$this->pedido->id_pedido}/notas", ['texto' => '¿Ya?'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('texto');
+    expect(PedidoNota::count())->toBe(0)
+        ->and(ConductorMensaje::count())->toBe(0);
 });
 
-it('el mensaje de despacho llega con push "Mensaje de despacho" y la respuesta del repartidor no le manda push a él (RN-MD-03)', function () {
-    tenancy()->initialize($this->tenant);
-    ConductorDispositivo::create(['id_conductor' => $this->conductor->id_conductor, 'fcm_token' => 'token-de-beto']);
-    $this->mock(FcmSender::class)->shouldReceive('enviar')->once()
-        ->withArgs(fn (string $token, string $titulo) => $titulo === 'Mensaje de despacho');
-
-    $listener = app(EnviarPushSiEsCritico::class);
-    $listener->handle(new NotaPedidoAgregada($this->pedido->id_pedido, 'moto-uno', $this->conductor->id_conductor, 'PED-000047', 'Pasa por el sobre', PedidoNota::DESPACHADOR));
-    $listener->handle(new NotaPedidoAgregada($this->pedido->id_pedido, 'moto-uno', $this->conductor->id_conductor, 'PED-000047', 'Enterado 👍', PedidoNota::REPARTIDOR));
-});
-
-it('el repartidor contesta en su viaje y el Panel marca el viaje hasta abrir la ficha (RN-MD-05 y RN-MD-12)', function () {
+it('la respuesta de una app 1.8.1 en su viaje va al chat único con el folio y no marca el viaje (RN-MD-55 y RN-MD-56)', function () {
+    Event::fake([ConductorMensajeAgregado::class, NotaPedidoAgregada::class]);
     tenancy()->initialize($this->tenant);
     $this->pedido->update(['estado' => 'EN_CAMINO', 'id_conductor' => $this->conductor->id_conductor]);
     tenancy()->end();
@@ -216,17 +193,22 @@ it('el repartidor contesta en su viaje y el Panel marca el viaje hasta abrir la 
     $this->withToken(notasToken())
         ->postJson("/api/v1/t/moto-uno/conductor/pedidos/{$this->pedido->id_pedido}/notas", ['texto' => 'Voy para allá'])
         ->assertCreated()
-        ->assertJsonPath('notas.0.origen', PedidoNota::REPARTIDOR)
+        ->assertJsonCount(0, 'notas')
         ->assertJsonPath('respuestas_rapidas.0', 'Enterado 👍');
 
+    Event::assertDispatched(ConductorMensajeAgregado::class, fn (ConductorMensajeAgregado $e) => $e->mensaje['texto'] === 'Voy para allá'
+        && $e->mensaje['origen'] === ConductorMensaje::REPARTIDOR
+        && $e->mensaje['numero_pedido'] === 'ENV-000047');
+    Event::assertNotDispatched(NotaPedidoAgregada::class);
+
+    tenancy()->initialize($this->tenant);
+    expect(PedidoNota::count())->toBe(0)
+        ->and(ConductorMensaje::sole()->id_pedido)->toBe($this->pedido->id_pedido);
+    tenancy()->end();
+
     $this->actingAs($this->admin, 'usuario')->getJson('/api/v1/t/moto-uno/pedidos/en-turno')
-        ->assertJsonPath('data.0.notas_sin_ver', 1)
-        ->assertJsonPath('data.0.notas.0.texto', 'Voy para allá');
-
-    $this->actingAs($this->admin, 'usuario')->postJson("/api/v1/t/moto-uno/pedidos/{$this->pedido->id_pedido}/notas/vistas")->assertOk();
-
-    $this->actingAs($this->admin, 'usuario')->getJson("/api/v1/t/moto-uno/pedidos/{$this->pedido->id_pedido}")
-        ->assertJsonPath('notas_sin_ver', 0);
+        ->assertJsonPath('data.0.notas_sin_ver', 0)
+        ->assertJsonCount(0, 'data.0.notas');
 });
 
 it('el repartidor no escribe en un envío ajeno ni pasa de 300 caracteres (RN-MD-11 y RN-MD-12)', function () {
@@ -246,16 +228,28 @@ it('el repartidor no escribe en un envío ajeno ni pasa de 300 caracteres (RN-MD
         ->assertJsonValidationErrors('texto');
 });
 
-it('a la app 1.7.1 el mensaje de despacho le llega con prefijo y a la 1.7.2 sin él (RN-MD-13)', function () {
+it('los mensajes viejos del chat del envío siguen guardados pero ninguna pantalla ni app los enseña (D-72)', function () {
     tenancy()->initialize($this->tenant);
     $this->pedido->update(['estado' => 'TOMADO', 'id_conductor' => $this->conductor->id_conductor]);
-    PedidoNota::create(['id_pedido' => $this->pedido->id_pedido, 'texto' => 'Pasa por el sobre', 'origen' => PedidoNota::DESPACHADOR]);
+    PedidoNota::create(['id_pedido' => $this->pedido->id_pedido, 'texto' => 'Pasa por el sobre', 'origen' => PedidoNota::DESPACHADOR, 'id_usuario' => $this->admin->id_usuario]);
+    PedidoNota::create(['id_pedido' => $this->pedido->id_pedido, 'texto' => 'Enterado 👍', 'origen' => PedidoNota::REPARTIDOR]);
+    PedidoNota::create(['id_pedido' => $this->pedido->id_pedido, 'texto' => 'Que toque fuerte', 'origen' => PedidoNota::CLIENTE]);
     tenancy()->end();
     $token = notasToken();
 
-    $this->withToken($token)->withHeader('X-App-Version', '12')->getJson('/api/v1/t/moto-uno/conductor/pedidos/activo')
-        ->assertJsonPath('notas.0.texto', 'Despacho: Pasa por el sobre');
+    foreach (['12', '16', '17'] as $version) {
+        $this->withToken($token)->withHeader('X-App-Version', $version)->getJson('/api/v1/t/moto-uno/conductor/pedidos/activo')
+            ->assertJsonCount(1, 'notas')
+            ->assertJsonPath('notas.0.texto', 'Que toque fuerte');
+    }
 
-    $this->withToken($token)->withHeader('X-App-Version', '13')->getJson('/api/v1/t/moto-uno/conductor/pedidos/activo')
-        ->assertJsonPath('notas.0.texto', 'Pasa por el sobre');
+    $this->actingAs($this->admin, 'usuario')->getJson('/api/v1/t/moto-uno/pedidos/en-turno')
+        ->assertJsonCount(1, 'data.0.notas')
+        ->assertJsonPath('data.0.notas_sin_ver', 1);
+    $this->actingAs($this->admin, 'usuario')->getJson("/api/v1/t/moto-uno/pedidos/{$this->pedido->id_pedido}")
+        ->assertJsonCount(1, 'notas')
+        ->assertJsonPath('notas.0.origen', PedidoNota::CLIENTE);
+
+    tenancy()->initialize($this->tenant);
+    expect(PedidoNota::count())->toBe(3);
 });

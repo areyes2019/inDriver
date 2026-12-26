@@ -12,19 +12,24 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * La conversación general con despacho en la app (spec tenant/020, versión 2026-12-23, RN-MD-30 a
- * RN-MD-36). Solo la del repartidor de la sesión.
+ * El chat único con despacho en la app (spec tenant/020, versiones 2026-12-23 y 2026-12-26; spec 047
+ * v1.12). Solo el del repartidor de la sesión.
  */
 class MensajeController extends Controller
 {
-    /** RN-MD-33: los mensajes de hoy y las respuestas de un toque. */
+    public function __construct(private readonly ConductorMensajeService $mensajes) {}
+
+    /** RN-MD-33 y RN-MD-61: los mensajes de hoy y las respuestas de un toque según el viaje. */
     public function index(Request $request): JsonResponse
     {
         return response()->json($this->conversacion($this->conductorActual($request)));
     }
 
-    /** RN-MD-34: contesta a despacho; el servidor devuelve la conversación ya con la respuesta. */
-    public function store(Request $request, ConductorMensajeService $mensajes): JsonResponse
+    /**
+     * D-69: escribe primero o contesta, en todo momento. El servidor devuelve la conversación ya con
+     * el mensaje; 429 al pasar el freno (RN-MD-57).
+     */
+    public function store(Request $request): JsonResponse
     {
         $datos = $request->validate([
             'texto' => ['required', 'string', 'max:'.ConductorMensaje::MAX_TEXTO_REPARTIDOR],
@@ -34,17 +39,17 @@ class MensajeController extends Controller
         ]);
 
         $conductor = $this->conductorActual($request);
-        $mensajes->responder($conductor, $datos['texto']);
+        $this->mensajes->escribirDelRepartidor($conductor, $datos['texto']);
 
         return response()->json($this->conversacion($conductor), 201);
     }
 
     /** RN-MD-35: lo vio en pantalla. */
-    public function vistos(Request $request, ConductorMensajeService $mensajes): JsonResponse
+    public function vistos(Request $request): JsonResponse
     {
         $datos = $request->validate(['hasta_id' => ['required', 'integer', 'min:1']]);
 
-        $mensajes->marcarVistos($this->conductorActual($request), (int) $datos['hasta_id']);
+        $this->mensajes->marcarVistos($this->conductorActual($request), (int) $datos['hasta_id']);
 
         return response()->json(status: 204);
     }
@@ -56,13 +61,16 @@ class MensajeController extends Controller
     {
         return [
             'mensajes' => ConductorMensaje::query()
+                ->with('pedido')
                 ->where('id_conductor', $conductor->id_conductor)
                 ->deHoy()
                 ->orderBy('id_mensaje')
                 ->get()
                 ->map(fn (ConductorMensaje $mensaje) => $mensaje->paraApp())
                 ->values(),
-            'respuestas_rapidas' => ConductorMensaje::RESPUESTAS_RAPIDAS,
+            'respuestas_rapidas' => $this->mensajes->viajeActivo($conductor) !== null
+                ? ConductorMensaje::RESPUESTAS_RAPIDAS_CON_VIAJE
+                : ConductorMensaje::RESPUESTAS_RAPIDAS,
         ];
     }
 

@@ -17,7 +17,6 @@ use App\Services\CotizacionPedidoService;
 use App\Services\CreacionPedidoService;
 use App\Services\ModificacionRuta\ModificacionRechazada;
 use App\Services\PedidoEstadoService;
-use App\Services\PedidoNotaService;
 use App\Services\RutaService;
 use App\Services\SelloCalculoPanel;
 use App\Services\TarifaService;
@@ -161,8 +160,8 @@ class PedidoController extends Controller
     }
 
     /**
-     * spec tenant/047 por la 031 v1.9 y v1.1 (RN-MD-05): al abrir la ficha, las notas del cliente y
-     * las respuestas del repartidor quedan vistas y el pedido deja de marcarse en la lista.
+     * spec tenant/047 por la 031 v1.9 y v1.1 (RN-MD-05): al abrir la ficha, las notas del cliente
+     * quedan vistas y el pedido deja de marcarse en la lista (v1.12, RN-MD-55: solo las del cliente).
      */
     public function verNotas(Pedido $pedido): JsonResponse
     {
@@ -175,25 +174,12 @@ class PedidoController extends Controller
     }
 
     /**
-     * spec tenant/047 v1.1, RN-MD-01 a RN-MD-03: el despachador le escribe al repartidor del envío.
-     * Solo con el envío vivo; sin repartidor todavía, lo ve quien lo tome.
+     * spec tenant/047 v1.12, RN-MD-51: el chat del envío entre despacho y el repartidor ya no existe
+     * (D-67). Se rechaza para que un Panel viejo abierto no escriba donde nadie lo leerá.
      */
-    public function escribirNota(Request $request, Pedido $pedido, PedidoNotaService $notas): JsonResponse
+    public function escribirNota(): JsonResponse
     {
-        $datos = $request->validate([
-            'texto' => ['required', 'string', 'max:'.PedidoNota::MAX_TEXTO],
-        ], [
-            'texto.required' => 'Escribe el mensaje.',
-            'texto.max' => 'El mensaje no puede pasar de '.PedidoNota::MAX_TEXTO.' caracteres.',
-        ]);
-
-        if (in_array($pedido->estado, PedidoEstadoService::ESTADOS_FINALES, true)) {
-            throw ValidationException::withMessages(['texto' => 'El envío ya terminó; ya no se le puede escribir al repartidor.']);
-        }
-
-        $nota = $notas->agregar($pedido, $datos['texto'], PedidoNota::DESPACHADOR, $request->user('usuario')->id_usuario);
-
-        return response()->json(PedidoResource::nota($nota->load('usuario')), 201);
+        abort(410, 'Ya no se escribe al repartidor desde el envío. Usa el chat de su globo o el botón de mensajes.');
     }
 
     public function store(Request $request): JsonResponse

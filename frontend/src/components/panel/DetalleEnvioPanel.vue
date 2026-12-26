@@ -339,7 +339,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           </div>
         </section>
 
-        <!-- spec tenant/047 por la 031 v1.9 y v1.1: indicaciones, notas y mensajes al repartidor. -->
+        <!-- spec tenant/047 por la 031 v1.9; v1.12 (D-68): indicaciones, quién entrega y notas del cliente. -->
         <section class="border-t border-default px-5 py-4 empty:hidden">
           <IndicacionesViaje :viaje="viaje" />
         </section>

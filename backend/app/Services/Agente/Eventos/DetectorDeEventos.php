@@ -6,10 +6,10 @@ namespace App\Services\Agente\Eventos;
 
 use App\Models\Tenant\AgenteAviso;
 use App\Models\Tenant\ConductorEstado;
+use App\Models\Tenant\ConductorMensaje;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoModificacion;
-use App\Models\Tenant\PedidoNota;
 use App\Services\PedidoEstadoService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -190,25 +190,29 @@ class DetectorDeEventos
         return $nuevos;
     }
 
-    /** Evento 6: el repartidor avisa que no contestan o no encuentra la dirección. */
+    /**
+     * Evento 6: el repartidor avisa que no contestan o no encuentra la dirección. Desde la spec 047
+     * v1.12 (§5.8 de la 050) lo escribe en el chat único, ligado a su viaje (RN-MD-50).
+     */
     private function problemasDeEntrega(): int
     {
         $nuevos = 0;
 
-        PedidoNota::query()
-            ->where('origen', PedidoNota::REPARTIDOR)
+        ConductorMensaje::query()
+            ->where('origen', ConductorMensaje::REPARTIDOR)
+            ->whereNotNull('id_pedido')
             ->whereIn('texto', self::NOTAS_DE_ENTREGA)
             ->where('created_at', '>=', $this->desde())
             ->get()
-            ->each(function (PedidoNota $nota) use (&$nuevos): void {
-                $pedido = Pedido::find($nota->id_pedido);
+            ->each(function (ConductorMensaje $mensaje) use (&$nuevos): void {
+                $pedido = Pedido::find($mensaje->id_pedido);
 
                 if ($pedido === null || in_array($pedido->estado, PedidoEstadoService::ESTADOS_FINALES, true)) {
                     return;
                 }
 
-                $nuevos += (int) ($this->avisos->registrar(AgenteAviso::DESTINATARIO_AUSENTE, $pedido, $pedido->id_conductor, 'nota'.$nota->id_nota, [
-                    'detalle' => "El repartidor avisó: \"{$nota->texto}\".",
+                $nuevos += (int) ($this->avisos->registrar(AgenteAviso::DESTINATARIO_AUSENTE, $pedido, $pedido->id_conductor, 'mensaje'.$mensaje->id_mensaje, [
+                    'detalle' => "El repartidor avisó: \"{$mensaje->texto}\".",
                 ]) !== null);
             });
 

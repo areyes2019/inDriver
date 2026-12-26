@@ -2,9 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import CajaMensajeRepartidor from '@/components/panel/CajaMensajeRepartidor.vue'
 import MensajesGeneralesLista from '@/components/panel/MensajesGeneralesLista.vue'
 import { useMensajesRepartidoresStore } from '@/stores/mensajesRepartidores'
 import { usePanelStore } from '@/stores/panel'
+import { useTenantAuthStore } from '@/stores/tenantAuth'
+import { activarSonido, sonidoBloqueado } from '@/lib/tonoMensaje'
 import type { ConversacionRepartidor } from '@/lib/mensajesRepartidores'
 
 /**
@@ -12,12 +15,22 @@ import type { ConversacionRepartidor } from '@/lib/mensajesRepartidores'
  * de repartidores nadie ha abierto y, al tocarlo, la lista de quién escribió hoy.
  *
  * Un repartidor conectado se abre en su tarjeta del mapa (en el Panel; desde otra pantalla, lleva al
- * Panel). Uno sin globo se lee aquí mismo, sin la caja para escribirle (RN-MD-43). Sin sonido (D-65).
+ * Panel). Uno sin globo se lee aquí mismo y, desde la v1.12, también se le escribe (RN-MD-54). Las
+ * respuestas siguen sin sonido (D-65); solo suena cuando el repartidor escribe primero (D-70), y si
+ * el navegador lo bloquea se enseña "Toca para activar el sonido" (RN-MD-53).
  */
 const store = useMensajesRepartidoresStore()
 const panel = usePanelStore()
+const auth = useTenantAuthStore()
 const route = useRoute()
 const router = useRouter()
+
+/** RN-MD-23: el espectador mira sin escribir. */
+const puedeEscribir = computed(() => !auth.esEspectador)
+
+function enviarAAbierta(texto: string): Promise<void> {
+  return store.abierta === null ? Promise.resolve() : store.escribir(store.abierta, texto)
+}
 
 const abierto = ref(false)
 const raiz = ref<HTMLElement>()
@@ -117,6 +130,18 @@ onBeforeUnmount(() => {
       >
     </button>
 
+    <!-- v1.12, RN-MD-53: el navegador no dejó sonar el tono -->
+    <button
+      v-if="sonidoBloqueado"
+      type="button"
+      class="absolute right-0 top-full z-[54] mt-1 whitespace-nowrap rounded-full bg-white px-2.5 py-1 text-xs font-medium text-heading shadow-md hover:bg-slate-50"
+      data-testid="activar-sonido"
+      @click="activarSonido(true)"
+    >
+      <Icon icon="tabler:volume" width="14" height="14" class="inline align-[-2px]" aria-hidden="true" />
+      Toca para activar el sonido
+    </button>
+
     <div
       v-if="abierto"
       role="dialog"
@@ -144,9 +169,13 @@ onBeforeUnmount(() => {
         </div>
         <div class="px-1 pt-1">
           <MensajesGeneralesLista :mensajes="store.mensajesAbierta" />
-          <p class="mt-2 text-xs text-body">
-            Está desconectado: no se le puede escribir hasta que vuelva a conectarse.
-          </p>
+          <!-- v1.12, RN-MD-54 y D-71: también a quien está desconectado; le llega por push -->
+          <template v-if="puedeEscribir">
+            <CajaMensajeRepartidor :id-conductor="store.abierta" :enviar="enviarAAbierta" />
+            <p class="mt-1 text-xs text-body">
+              Está desconectado: le llega como notificación y verás ✓✓ cuando abra la app.
+            </p>
+          </template>
         </div>
       </template>
 
@@ -178,9 +207,12 @@ onBeforeUnmount(() => {
                   <span v-if="!tieneGlobo(conversacion)" class="shrink-0 text-xs text-body"
                     >desconectado</span
                   >
-                  <span class="ml-auto shrink-0 text-xs text-body">{{
-                    hora(conversacion.ultimo.created_at)
-                  }}</span>
+                  <span class="ml-auto shrink-0 text-xs text-body"
+                    >{{ hora(conversacion.ultimo.created_at)
+                    }}<template v-if="conversacion.ultimo.numero_pedido">
+                      · {{ conversacion.ultimo.numero_pedido }}</template
+                    ></span
+                  >
                 </span>
                 <span class="block truncate text-xs text-body">
                   {{ conversacion.ultimo.origen === 'DESPACHADOR' ? 'Despacho: ' : ''

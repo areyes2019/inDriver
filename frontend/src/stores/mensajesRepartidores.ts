@@ -4,12 +4,14 @@ import http from '@/lib/http'
 import realtimeService from '@/services/realtime'
 import {
   aplicarMensaje,
+  debeSonar,
   marcarLeidas,
   tituloConContador,
   totalSinLeer,
   type ConversacionRepartidor,
   type MensajeEntrante,
 } from '@/lib/mensajesRepartidores'
+import { tocarTono } from '@/lib/tonoMensaje'
 import type { MensajeGeneral } from '@/stores/panel'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 
@@ -19,7 +21,8 @@ import { useTenantAuthStore } from '@/stores/tenantAuth'
  * se ve en la barra y en el título de la pestaña, en todas las pantallas del tenant.
  *
  * Además guarda la conversación que se abre dentro del menú cuando el repartidor ya no tiene globo
- * en el mapa (RN-MD-43), que se lee sin poder escribirle.
+ * en el mapa (RN-MD-43); desde la v1.12 también se le escribe (RN-MD-54). Cuando un repartidor
+ * escribe primero, hace el tono corto (D-70, RN-MD-53).
  *
  * `iniciar`/`detener` llevan la cuenta de quién lo usa, como la bandeja de WhatsApp: al cambiar de
  * pantalla, el `TenantLayout` nuevo se monta antes de que se desmonte el anterior.
@@ -53,8 +56,16 @@ export const useMensajesRepartidoresStore = defineStore('mensajesRepartidores', 
     }
   }
 
-  /** RN-MD-41: llegó un mensaje (de despacho o del repartidor) a una conversación general. */
+  /** v1.12, RN-MD-53: los mensajes que ya sonaron en esta pestaña (el aviso puede repetirse). */
+  const yaSonaron = new Set<number>()
+
+  /** RN-MD-41: llegó un mensaje (de despacho o del repartidor) al chat de un repartidor. */
   function onMensaje(mensaje: MensajeEntrante & Partial<MensajeGeneral>) {
+    if (debeSonar(mensaje, useTenantAuthStore().esEspectador, yaSonaron)) {
+      yaSonaron.add(mensaje.id_mensaje)
+      void tocarTono()
+    }
+
     const nueva = aplicarMensaje(conversaciones.value, mensaje)
     if (nueva === null) {
       void cargar()
@@ -63,27 +74,62 @@ export const useMensajesRepartidoresStore = defineStore('mensajesRepartidores', 
     }
 
     if (abierta.value === mensaje.id_conductor && mensajesAbierta.value !== null) {
-      if (!mensajesAbierta.value.some((m) => m.id_mensaje === mensaje.id_mensaje)) {
-        mensajesAbierta.value = [
-          ...mensajesAbierta.value,
-          {
-            id_mensaje: mensaje.id_mensaje,
-            id_conductor: mensaje.id_conductor,
-            texto: mensaje.texto,
-            origen: mensaje.origen,
-            nombre_usuario: mensaje.nombre_usuario ?? null,
-            visto_en: mensaje.visto_en ?? null,
-            created_at: mensaje.created_at,
-          },
-        ]
-      }
+      agregarAAbierta({
+        id_mensaje: mensaje.id_mensaje,
+        id_conductor: mensaje.id_conductor,
+        texto: mensaje.texto,
+        origen: mensaje.origen,
+        nombre_usuario: mensaje.nombre_usuario ?? null,
+        visto_en: mensaje.visto_en ?? null,
+        created_at: mensaje.created_at,
+        numero_pedido: mensaje.numero_pedido ?? null,
+      })
       if (mensaje.origen === 'REPARTIDOR') void avisarLeidas(mensaje.id_conductor)
     }
   }
 
+  function agregarAAbierta(mensaje: MensajeGeneral) {
+    if (mensajesAbierta.value === null) return
+    if (mensajesAbierta.value.some((m) => m.id_mensaje === mensaje.id_mensaje)) return
+    mensajesAbierta.value = [...mensajesAbierta.value, mensaje]
+  }
+
+  /**
+   * v1.12, RN-MD-54 y D-71: desde aquí se le escribe también a quien está desconectado; le llega
+   * por push. El mensaje se agrega con la respuesta del servidor.
+   */
+  async function escribir(idConductor: number, texto: string): Promise<void> {
+    if (slug === null) return
+    const { data } = await http.post<MensajeGeneral>(`/t/${slug}/conductores/${idConductor}/mensajes`, {
+      texto,
+    })
+    if (abierta.value === idConductor) agregarAAbierta(data)
+    const nueva = aplicarMensaje(conversaciones.value, data)
+    if (nueva !== null) conversaciones.value = nueva
+  }
+
+  /** v1.12, RN-MD-53: los VISTOS (✓✓) también llegan a la conversación abierta en el menú. */
+  function marcarVistosEnAbierta(idConductor: number, hastaId: number | null, en: string | null) {
+    if (abierta.value !== idConductor || mensajesAbierta.value === null || hastaId === null) return
+    mensajesAbierta.value = mensajesAbierta.value.map((m) =>
+      m.origen === 'DESPACHADOR' && m.visto_en === null && m.id_mensaje <= hastaId
+        ? { ...m, visto_en: en }
+        : m,
+    )
+  }
+
   /** RN-MD-25: alguien, en esta pantalla o en otra, abrió la conversación. */
-  function onActualizados(datos: { id_conductor: number; tipo: 'VISTOS' | 'LEIDOS' }) {
-    if (datos.tipo === 'LEIDOS') marcarLeidasLocal(datos.id_conductor)
+  function onActualizados(datos: {
+    id_conductor: number
+    tipo: 'VISTOS' | 'LEIDOS'
+    hasta_id?: number | null
+    en?: string | null
+  }) {
+    if (datos.tipo === 'LEIDOS') {
+      marcarLeidasLocal(datos.id_conductor)
+      return
+    }
+    marcarVistosEnAbierta(datos.id_conductor, datos.hasta_id ?? null, datos.en ?? null)
   }
 
   function marcarLeidasLocal(idConductor: number) {
@@ -183,6 +229,7 @@ export const useMensajesRepartidoresStore = defineStore('mensajesRepartidores', 
     cargar,
     abrir,
     cerrar,
+    escribir,
     marcarLeidasLocal,
     iniciar,
     detener,

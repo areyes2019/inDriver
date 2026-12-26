@@ -188,3 +188,31 @@ Por la spec 047 versión 1.10. Despacho puede escribirle al repartidor en todo m
 3. Un repartidor en viaje recibe un mensaje general: la franja lo muestra y **Responder** abre la conversación general, no la del viaje.
 4. Sin mensaje general de despacho hoy, la app no muestra caja para escribirle a despacho y una petición directa al servidor se rechaza.
 5. Un texto de más de 300 caracteres se rechaza.
+
+# Versión 2026-12-26: un solo chat en la app (1.8.2, versionCode 17)
+
+Por la spec 047 versión 1.12 (D-67 a D-72). Entre despacho y el repartidor hay un solo chat en todo momento: la conversación general. El viaje ya no tiene su propio chat con despacho. Requiere versión nueva de la app en Google Play: 1.8.2 (versionCode 17). El servidor se implementó el 2026-12-26 en la misión M5; la app la programa otra sesión contra el contrato de abajo.
+
+- **RN-MD-60.** Botón 💬 **siempre visible** (en la pantalla principal y en la cabeza del panel con viaje) que abre el chat único. Reemplaza RN-MD-34: el repartidor puede escribir primero, sin esperar un mensaje de despacho (spec 047, D-69).
+- **RN-MD-61.** Las respuestas de un toque se ven **siempre**, según el viaje, y las manda el servidor en `respuestas_rapidas`. Con viaje: "Enterado 👍", "Voy para allá", "Ya llegué", "No contesta el cliente", "No encuentro la dirección" y "Voy tarde por tráfico". Sin viaje: "Todo bien 👍", "Estoy en descanso", "Problema con la moto", "Sin señal / GPS", "Ya me conecto" y "Llámame".
+- **RN-MD-62.** El viaje ya no tiene la sección "Despacho", solo las notas del cliente. Reemplaza RN-MD-10 a RN-MD-12. El servidor manda en `notas` del viaje solo las del cliente, a todas las versiones (spec 047, D-72).
+- **RN-MD-63.** La franja "💬 Despacho" sale con un mensaje sin contestar del chat único y **Responder** abre el chat único. Reemplaza el cálculo de RN-MD-14 y RN-MD-32.
+- **RN-MD-64.** El push siempre abre el chat único; los mensajes con viaje muestran "ENV-…" (`numero_pedido`: el folio del envío con "ENV-" en lugar de "PED-", solo en el chat; spec 047, RN-MD-50). Visto igual que RN-MD-35.
+- **RN-MD-65.** Al pasar el freno (10 por minuto, spec 047 RN-MD-57) la app muestra "Espera un momento antes de escribir otra vez" (el `message` del 429).
+- **RN-MD-66.** La 1.8.1 ve el chat único pero no puede iniciarlo; sus respuestas del viaje van al chat único (spec 047, RN-MD-56). Las anteriores a la 1.8.1 solo reciben el push.
+
+## Contrato con el servidor (app 1.8.2)
+
+- `GET /conductor/mensajes` → `{ mensajes: [{ id_mensaje, texto, origen, created_at, numero_pedido }], respuestas_rapidas: [...] }`. `numero_pedido` es texto o `null`.
+- `POST /conductor/mensajes { texto }` (máx. 300) → 201 con la misma forma. Ya no exige un mensaje previo de despacho. 429 con `message` al pasar el freno.
+- `POST /conductor/mensajes/vistos { hasta_id }` sin cambios.
+- El viaje activo (`Conductor\PedidoResource`, campo `notas`) trae solo notas del cliente; `respuestas_rapidas` del viaje se queda por compatibilidad.
+- El aviso por socket y el push "Mensaje de despacho" son los de la conversación general (RN-MD-30; sin texto en el socket de la app). Un mensaje de despacho ya no genera push de "nota del envío".
+
+## Criterios de aceptación (versión 2026-12-26)
+
+1. Sin mensaje de despacho, el repartidor toca 💬, elige "Problema con la moto" y el Panel lo recibe con tono.
+2. Con viaje, los mensajes del chat muestran "ENV-…" y las respuestas de un toque son las del viaje.
+3. El viaje muestra solo las notas del cliente; los mensajes viejos de despacho del envío no aparecen.
+4. Con la 1.8.1, "Voy para allá" desde el viaje aparece en el chat único con el folio.
+5. El mensaje 11 del mismo minuto muestra "Espera un momento antes de escribir otra vez".

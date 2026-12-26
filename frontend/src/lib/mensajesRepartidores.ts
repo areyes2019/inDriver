@@ -1,6 +1,6 @@
 /**
  * La lista del botón 💬 de la barra (spec tenant/047 v1.11, RN-MD-40 a RN-MD-47): un renglón por
- * repartidor con mensajes de hoy en su conversación general, el más reciente arriba.
+ * repartidor con mensajes de hoy en su chat (el único desde la v1.12), el más reciente arriba.
  *
  * Funciones puras para que el store solo tenga que guardar lo que devuelven.
  */
@@ -11,6 +11,8 @@ export interface UltimoMensajeRepartidor {
   texto: string
   origen: 'DESPACHADOR' | 'REPARTIDOR'
   created_at: string | null
+  /** spec 047 v1.12, RN-MD-50: "ENV-000123" junto a la hora si llevaba ese viaje. */
+  numero_pedido?: string | null
 }
 
 /** Un renglón, tal como lo da `GET /conductores/conversaciones`. */
@@ -27,6 +29,25 @@ export interface ConversacionRepartidor {
 /** Lo que trae el aviso `conductor.mensaje` del canal del Panel. */
 export interface MensajeEntrante extends UltimoMensajeRepartidor {
   id_conductor: number
+  /** spec 047 v1.12, RN-MD-52: el repartidor escribió primero. */
+  escribe_primero?: boolean
+}
+
+/**
+ * spec 047 v1.12, RN-MD-53 y D-70: suena cuando el repartidor escribe primero, una vez por mensaje,
+ * en las pestañas del dueño y los despachadores; nunca para el espectador ni por sus respuestas.
+ */
+export function debeSonar(
+  mensaje: MensajeEntrante,
+  esEspectador: boolean,
+  yaSonaron: ReadonlySet<number>,
+): boolean {
+  return (
+    !esEspectador &&
+    mensaje.origen === 'REPARTIDOR' &&
+    mensaje.escribe_primero === true &&
+    !yaSonaron.has(mensaje.id_mensaje)
+  )
 }
 
 /**
@@ -51,6 +72,7 @@ export function aplicarMensaje(
       texto: mensaje.texto,
       origen: mensaje.origen,
       created_at: mensaje.created_at,
+      numero_pedido: mensaje.numero_pedido ?? null,
     },
   }
 

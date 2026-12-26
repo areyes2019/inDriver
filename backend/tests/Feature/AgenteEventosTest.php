@@ -8,6 +8,7 @@ use App\Models\Tenant\AgenteAviso;
 use App\Models\Tenant\AgenteEjecucion;
 use App\Models\Tenant\Conductor;
 use App\Models\Tenant\ConductorEstado;
+use App\Models\Tenant\ConductorMensaje;
 use App\Models\Tenant\ConfiguracionTenant;
 use App\Models\Tenant\Pedido;
 use App\Models\Tenant\PedidoNota;
@@ -16,6 +17,8 @@ use App\Services\Agente\ContextoAgente;
 use App\Services\Agente\Eventos\AvisosAgente;
 use App\Services\Agente\Eventos\DetectorDeEventos;
 use App\Services\Agente\Eventos\InvestigadorDeAvisos;
+use App\Services\Agente\Herramientas\Eventos\VerEnvioOperativo;
+use App\Services\ConductorMensajeService;
 use App\Services\Agente\ModeloAgente;
 use App\Services\Agente\PoliticaAutonomia;
 use App\Services\Agente\RegistroHerramientas;
@@ -168,16 +171,39 @@ it('GPS perdido solo si la app sigue dando señal pero no manda ubicación (even
         ->and($gps->first()->id_conductor)->toBe($sinPosicion->id_conductor);
 });
 
-it('la respuesta rápida "No contesta el cliente" abre un aviso de entrega (evento 6) y una nota cualquiera no', function () {
+it('"No contesta el cliente" en el chat único durante el viaje abre un aviso de entrega (evento 6); sin viaje o en pedido_notas no', function () {
     Queue::fake();
     $conductor = repartidorDelAviso();
     $pedido = envioDelAgente($this->cliente, 'PED-000090', ['estado' => 'ARRIBADO_A_ENTREGA', 'id_conductor' => $conductor->id_conductor, 'estado_cambiado_en' => now()]);
-    PedidoNota::create(['id_pedido' => $pedido->id_pedido, 'texto' => 'Enterado 👍', 'origen' => PedidoNota::REPARTIDOR]);
-    PedidoNota::create(['id_pedido' => $pedido->id_pedido, 'texto' => 'No contesta el cliente', 'origen' => PedidoNota::REPARTIDOR]);
+    // spec 047 v1.12, §5.8 de la 050: lo viejo de pedido_notas ya no se lee; sin viaje no hay envío.
+    PedidoNota::create(['id_pedido' => $pedido->id_pedido, 'texto' => 'No encuentro la dirección', 'origen' => PedidoNota::REPARTIDOR]);
+    ConductorMensaje::create(['id_conductor' => $conductor->id_conductor, 'texto' => 'No contesta el cliente', 'origen' => ConductorMensaje::REPARTIDOR]);
+    ConductorMensaje::create(['id_conductor' => $conductor->id_conductor, 'id_pedido' => $pedido->id_pedido, 'texto' => 'Enterado 👍', 'origen' => ConductorMensaje::REPARTIDOR]);
 
     app(DetectorDeEventos::class)->detectar();
+    expect(AgenteAviso::count())->toBe(0);
 
-    expect(AgenteAviso::sole()->tipo)->toBe(AgenteAviso::DESTINATARIO_AUSENTE);
+    app(ConductorMensajeService::class)->escribirDelRepartidor($conductor, 'No contesta el cliente');
+    app(DetectorDeEventos::class)->detectar();
+    app(DetectorDeEventos::class)->detectar();
+
+    expect(AgenteAviso::sole()->tipo)->toBe(AgenteAviso::DESTINATARIO_AUSENTE)
+        ->and(AgenteAviso::sole()->id_pedido)->toBe($pedido->id_pedido);
+});
+
+it('ver_envio_operativo enseña las notas del cliente y los mensajes del chat único de ese envío (§5.8)', function () {
+    $conductor = repartidorDelAviso();
+    $pedido = envioDelAgente($this->cliente, 'PED-000091', ['estado' => 'ARRIBADO_A_ENTREGA', 'id_conductor' => $conductor->id_conductor, 'estado_cambiado_en' => now()]);
+    PedidoNota::create(['id_pedido' => $pedido->id_pedido, 'texto' => 'Que toque fuerte', 'origen' => PedidoNota::CLIENTE]);
+    PedidoNota::create(['id_pedido' => $pedido->id_pedido, 'texto' => 'Viejo del chat del envío', 'origen' => PedidoNota::DESPACHADOR]);
+    ConductorMensaje::create(['id_conductor' => $conductor->id_conductor, 'texto' => 'Sin viaje', 'origen' => ConductorMensaje::REPARTIDOR]);
+    ConductorMensaje::create(['id_conductor' => $conductor->id_conductor, 'id_pedido' => $pedido->id_pedido, 'texto' => 'No contesta el cliente', 'origen' => ConductorMensaje::REPARTIDOR]);
+    $aviso = AgenteAviso::create(['tipo' => AgenteAviso::DESTINATARIO_AUSENTE, 'id_pedido' => $pedido->id_pedido, 'id_conductor' => $conductor->id_conductor, 'llave' => 'prueba', 'correlacion' => 'prueba', 'estado' => AgenteAviso::ABIERTO, 'prioridad' => AgenteAviso::ALTA, 'detectado_en' => now()]);
+
+    $notas = app(VerEnvioOperativo::class)->ejecutar([], ContextoAgente::paraAviso($aviso))->datos['notas_recientes'];
+
+    expect(array_column($notas, 'texto'))->toBe(['Que toque fuerte', 'No contesta el cliente'])
+        ->and(array_column($notas, 'de'))->toBe(['cliente', 'repartidor']);
 });
 
 it('el envío cerrado por incidencia deja un resumen sin seguimiento (evento 9)', function () {
@@ -311,7 +337,7 @@ it('incidencias simultáneas: cada envío su aviso y su correlación; dos del mi
     expect(AgenteAviso::count())->toBe(3)
         ->and(AgenteAviso::distinct()->count('correlacion'))->toBe(3);
 
-    PedidoNota::create(['id_pedido' => $tercero->id_pedido, 'texto' => 'No encuentro la dirección', 'origen' => PedidoNota::REPARTIDOR]);
+    ConductorMensaje::create(['id_conductor' => $conductor->id_conductor, 'id_pedido' => $tercero->id_pedido, 'texto' => 'No encuentro la dirección', 'origen' => ConductorMensaje::REPARTIDOR]);
     app(DetectorDeEventos::class)->detectar();
     $delTercero = AgenteAviso::where('id_pedido', $tercero->id_pedido)->get();
     expect($delTercero)->toHaveCount(2)
