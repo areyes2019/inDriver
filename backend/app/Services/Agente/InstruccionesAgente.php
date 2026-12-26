@@ -91,6 +91,15 @@ class InstruccionesAgente
             self::CLIENTE => ['identidad.v1', 'cliente.v9'],
             self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
         ],
+        // 2026-12-25, etapa 07 ciclo 3 (§5.10, E7-03, E7-07): v11 sin generalizar el paso directo a
+        // una persona. Solo pasan directo los tres casos de v11; agrupar varias entregas no es uno de
+        // ellos: cada envío sale por separado y se ofrece armarlos uno por uno (W9). Lo que el cliente
+        // ya dio, incluido quien recibe, se anota en la hoja en el mismo turno aunque falte confirmar
+        // un lugar con botones. En evaluación, sin activar.
+        'v12' => [
+            self::CLIENTE => ['identidad.v1', 'cliente.v10'],
+            self::DESPACHADOR => ['identidad.v1', 'despachador.v2'],
+        ],
     ];
 
     /** Lo que se agrega cuando un aviso pasa a una persona (§5.8). */
