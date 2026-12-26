@@ -18,3 +18,6 @@ backend/resources/img/
 
 # Llaves de API locales (no se versionan)
 /apikeys/
+
+# Plantillas y borradores de encargos de misión (no se versionan)
+/specs/plantillas/
