@@ -5,7 +5,9 @@ import ModoAutomaticoControl from '@/components/tenant/ModoAutomaticoControl.vue
 import SaldoViajesTenant from '@/components/panel/SaldoViajesTenant.vue'
 import UiBarraSuperior, { type UsuarioBarra } from '@/components/ui/UiBarraSuperior.vue'
 import UiSidebar, { type ItemSidebar } from '@/components/ui/UiSidebar.vue'
+import MensajesRepartidoresBoton from '@/components/panel/MensajesRepartidoresBoton.vue'
 import { useBandejaWhatsappStore, type EstadoChat } from '@/stores/bandejaWhatsapp'
+import { useMensajesRepartidoresStore } from '@/stores/mensajesRepartidores'
 import ChatWhatsappIA from '@/components/whatsapp/ChatWhatsappIA.vue'
 import { useModoAutomaticoStore } from '@/stores/modoAutomatico'
 import { useSolicitudesRegistroStore } from '@/stores/solicitudesRegistro'
@@ -98,6 +100,26 @@ watch(
   { immediate: true },
 )
 
+// spec tenant/047 v1.11, RN-MD-40 y RN-MD-44: las respuestas de repartidores que nadie ha abierto,
+// en el botón 💬 de la barra y en la pestaña. Las ven AdminCliente y Despachador (también el
+// espectador, que no marca nada como leído).
+const mensajesRepartidores = useMensajesRepartidoresStore()
+let usaMensajesRepartidores = false
+
+watch(
+  [slug, puedeVerBandeja],
+  ([slugActual, puede]) => {
+    if (usaMensajesRepartidores) {
+      mensajesRepartidores.detener()
+      usaMensajesRepartidores = false
+    }
+    if (!slugActual || !puede) return
+    mensajesRepartidores.iniciar(slugActual)
+    usaMensajesRepartidores = true
+  },
+  { immediate: true },
+)
+
 // spec tenant/037, RN-13: cuántas solicitudes de registro de repartidores esperan respuesta. Las
 // ven AdminCliente y Despachador; solo AdminCliente las atiende.
 const solicitudes = useSolicitudesRegistroStore()
@@ -163,6 +185,7 @@ watch(
 
 onUnmounted(() => {
   if (usaBandeja) bandeja.detener()
+  if (usaMensajesRepartidores) mensajesRepartidores.detener()
   if (usaSolicitudes) solicitudes.detener()
   if (usaPendientesCambioRuta) pendientesCambioRuta.detener()
   if (usaAvisosAgente) avisosAgente.detener()
@@ -376,6 +399,10 @@ function onClickConfiguracion() {
         <!-- El saldo solo lo trae el store del Panel (spec 047, D-05). -->
         <!-- En el teléfono la barra no lleva textos (spec 047, sección 9). -->
         <div v-if="enPanel" class="hidden md:block"><SaldoViajesTenant /></div>
+      </template>
+      <template #mensajes>
+        <!-- Mensajes de repartidores: tenant/047 v1.11 (RN-MD-40 a RN-MD-45) -->
+        <MensajesRepartidoresBoton v-if="puedeVerBandeja" />
       </template>
     </UiBarraSuperior>
     <!-- Menú lateral de solo íconos: tenant/032-menu-lateral.md (v1.3), tenant/047 (parte 2) -->

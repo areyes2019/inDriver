@@ -4,8 +4,9 @@ import { Icon } from '@iconify/vue'
 
 /**
  * Barra superior morada del tenant (spec tenant/047, D-01 a D-09). De izquierda a derecha: logo,
- * "Panel de Despacho", el control de la flotilla y el saldo (slot `flotilla`), el ícono de WhatsApp
- * con su globo y el usuario con su menú. No hay campana (D-07).
+ * "Panel de Despacho", el control de la flotilla y el saldo (slot `flotilla`), los mensajes de
+ * repartidores (slot `mensajes`, v1.11), el ícono de WhatsApp con su globo y el usuario con su menú.
+ * No hay campana (D-07).
  *
  * Su alto sale de `--alto-barra`, que define `TenantLayout`.
  */
@@ -87,6 +88,9 @@ function etiquetaWhatsapp(): string {
     <div class="ml-auto flex items-center gap-2">
       <!-- Control de la flotilla y saldo de viajes (D-03 a D-05). -->
       <slot name="flotilla" />
+
+      <!-- Botón 💬 de mensajes de repartidores (spec 047 v1.11, RN-MD-40). -->
+      <slot name="mensajes" />
 
       <button
         v-if="mostrarWhatsapp"

@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import http from '@/lib/http'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
+import { useMensajesRepartidoresStore } from '@/stores/mensajesRepartidores'
 import realtimeService, { type EstadoConexion } from '@/services/realtime'
 import type { EstiloRuta, LatLngLike } from '@/services/maps/types'
 
@@ -210,6 +211,8 @@ const OCULTA_PARA_RECONCILIAR_MS = 60_000
 const RESALTADO_MS = 600
 /** RN-06: cuántos `event_id` se recuerdan para descartar repetidos. */
 const EVENTOS_RECORDADOS = 200
+/** spec 047 v1.11, RN-MD-47: los avisos de la conversación general, que van al canal del Panel. */
+const EVENTOS_DEL_CANAL_PANEL = new Set(['conductor.mensaje', 'conductor.mensajes-actualizados'])
 /** §7: espera creciente entre reintentos cuando la reconciliación falla. */
 const REINTENTOS_MS = [2_000, 4_000, 8_000, 16_000, 30_000]
 
@@ -306,6 +309,17 @@ export const usePanelStore = defineStore('panel', () => {
   // Ciclo de vida
   // ---------------------------------------------------------------------------------------------
 
+  /**
+   * spec 047 v1.11, RN-MD-47: la conversación general llega por `tenant.{slug}.panel`, que solo
+   * escuchan el dueño y los despachadores (el aviso lleva el texto). Hasta la v1.10 se escuchaba en el
+   * de conductores y la respuesta, el 📝 y el ✓✓ solo aparecían al reconciliar.
+   */
+  function canalDe(evento: string) {
+    return EVENTOS_DEL_CANAL_PANEL.has(evento)
+      ? realtimeService.subscribePanel(slug)
+      : realtimeService.subscribe(slug)
+  }
+
   function iniciar(nuevoSlug: string) {
     if (iniciado && slug === nuevoSlug) return
     if (iniciado) detener()
@@ -327,9 +341,8 @@ export const usePanelStore = defineStore('panel', () => {
     slug = nuevoSlug
     iniciado = true
 
-    const canal = realtimeService.subscribe(slug)
     for (const [evento, manejador] of Object.entries(REDUCTORES)) {
-      canal?.bind(evento, manejador)
+      canalDe(evento)?.bind(evento, manejador)
     }
 
     dejarDeObservarConexion = realtimeService.alCambiarEstado(onCambioDeConexion)
@@ -341,9 +354,8 @@ export const usePanelStore = defineStore('panel', () => {
   function detener() {
     if (!iniciado) return
 
-    const canal = realtimeService.subscribe(slug)
     for (const [evento, manejador] of Object.entries(REDUCTORES)) {
-      canal?.unbind(evento, manejador)
+      canalDe(evento)?.unbind(evento, manejador)
     }
 
     dejarDeObservarConexion?.()
@@ -969,7 +981,8 @@ export const usePanelStore = defineStore('panel', () => {
 
       if (payload.origen !== 'REPARTIDOR') return
       if (tarjetaAbierta.value === payload.id_conductor) {
-        void marcarMensajesLeidos(payload.id_conductor)
+        // v1.11: el globo no llegó a sumarla, pero en el servidor sí está sin leer.
+        void marcarMensajesLeidos(payload.id_conductor, true)
         return
       }
       const conductor = conductores.value.get(payload.id_conductor)
@@ -1099,17 +1112,27 @@ export const usePanelStore = defineStore('panel', () => {
     tarjetaAbierta.value = null
   }
 
-  /** RN-MD-25: el 📝 se quita aquí primero, sin esperar al servidor. El espectador no marca nada. */
-  async function marcarMensajesLeidos(idConductor: number) {
+  /**
+   * RN-MD-25: el 📝 se quita aquí primero, sin esperar al servidor. El espectador no marca nada.
+   * `forzar` avisa al servidor aunque el globo no tenga 📝: la respuesta que llega con la tarjeta
+   * abierta no se suma al globo, pero en el servidor está sin leer (spec 047 v1.11, RN-MD-47).
+   */
+  async function marcarMensajesLeidos(idConductor: number, forzar = false) {
     // RN-MD-23: el espectador mira sin cambiar nada; su 403 sacaría el aviso de solo lectura.
     if (useTenantAuthStore().esEspectador) return
     const conductor = conductores.value.get(idConductor)
     if (conductor?.mensajes_sin_leer) {
       conductores.value.set(idConductor, { ...conductor, mensajes_sin_leer: 0 })
     }
-    if (!conductor?.mensajes_sin_leer) return
+    const botonMensajes = useMensajesRepartidoresStore()
+    const sinLeerEnBoton =
+      botonMensajes.conversaciones.find((c) => c.id_conductor === idConductor)?.sin_leer ?? 0
+    if (!forzar && !conductor?.mensajes_sin_leer && sinLeerEnBoton === 0) return
+    botonMensajes.marcarLeidasLocal(idConductor)
     try {
       await http.post(`/t/${slug}/conductores/${idConductor}/mensajes/leidos`)
+      // El botón 💬 pudo sumarla mientras tanto; el aviso LEIDOS también la quita.
+      botonMensajes.marcarLeidasLocal(idConductor)
     } catch {
       // Si falla (o es espectador), la siguiente sincronización vuelve a traer la marca.
     }

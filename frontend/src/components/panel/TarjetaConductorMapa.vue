@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import axios from 'axios'
+import MensajesGeneralesLista from '@/components/panel/MensajesGeneralesLista.vue'
 import { usePanelStore, type ConductorActivo, type MensajeGeneral } from '@/stores/panel'
 import { useTenantAuthStore } from '@/stores/tenantAuth'
 
@@ -25,12 +26,11 @@ const panel = usePanelStore()
 const auth = useTenantAuthStore()
 
 const raiz = ref<HTMLElement | null>(null)
-const lista = ref<HTMLElement | null>(null)
 
-const mensajes = computed<MensajeGeneral[]>(
-  () => panel.mensajesGenerales.get(props.conductor.id_conductor) ?? [],
+/** `null` mientras llegan. */
+const mensajes = computed<MensajeGeneral[] | null>(
+  () => panel.mensajesGenerales.get(props.conductor.id_conductor) ?? null,
 )
-const cargando = computed(() => !panel.mensajesGenerales.has(props.conductor.id_conductor))
 
 /** RN-MD-20: "Libre" o "En viaje · PED-000123". */
 const estado = computed(() =>
@@ -41,16 +41,6 @@ const estado = computed(() =>
 
 /** RN-MD-23: el espectador mira sin escribir. */
 const puedeEscribir = computed(() => !auth.esEspectador)
-
-function autor(mensaje: MensajeGeneral): string {
-  if (mensaje.origen === 'REPARTIDOR') return 'Repartidor'
-  return mensaje.nombre_usuario ? `Despacho · ${mensaje.nombre_usuario}` : 'Despacho'
-}
-
-function hora(fecha: string | null): string {
-  if (!fecha) return ''
-  return new Date(fecha).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })
-}
 
 const texto = ref('')
 const enviando = ref(false)
@@ -82,16 +72,6 @@ async function enviar() {
     enviando.value = false
   }
 }
-
-/** Lo último a la vista cuando llega algo nuevo. */
-watch(
-  () => mensajes.value.length,
-  async () => {
-    await nextTick()
-    if (lista.value) lista.value.scrollTop = lista.value.scrollHeight
-  },
-  { immediate: true },
-)
 
 /** RN-MD-21: Esc y clic fuera cierran. El clic en otro globo abre su tarjeta enseguida. */
 function alTeclear(evento: KeyboardEvent) {
@@ -147,33 +127,7 @@ onBeforeUnmount(() => {
 
     <div class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
       <p class="text-xs font-semibold text-amber-800">Mensajes de hoy</p>
-      <p v-if="cargando" class="mt-1 text-xs text-body">Cargando…</p>
-      <p v-else-if="mensajes.length === 0" class="mt-1 text-xs text-body">Sin mensajes hoy.</p>
-      <ul
-        v-else
-        ref="lista"
-        class="mt-1 flex max-h-48 flex-col gap-1 overflow-y-auto"
-        aria-live="polite"
-      >
-        <li
-          v-for="mensaje in mensajes"
-          :key="mensaje.id_mensaje"
-          class="text-heading"
-          :class="mensaje.origen === 'DESPACHADOR' ? 'pl-4' : ''"
-        >
-          <span class="text-xs text-body">
-            {{ hora(mensaje.created_at) }} · {{ autor(mensaje) }}
-            <span
-              v-if="mensaje.origen === 'DESPACHADOR' && mensaje.visto_en"
-              class="font-semibold text-sky-600"
-              :title="`Visto a las ${hora(mensaje.visto_en)}`"
-              aria-label="Visto"
-              >✓✓</span
-            >
-          </span>
-          <span class="block whitespace-pre-line">{{ mensaje.texto }}</span>
-        </li>
-      </ul>
+      <MensajesGeneralesLista :mensajes="mensajes" />
 
       <form v-if="puedeEscribir" class="mt-2 flex items-end gap-2" @submit.prevent="enviar">
         <textarea

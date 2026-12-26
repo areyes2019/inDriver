@@ -171,8 +171,9 @@ class Conductor extends Model
             ->withSum('ventasViajes as viajes_vendidos', 'cantidad_viajes')
             ->withCount([
                 'pedidosParaSaldo as viajes_consumidos' => fn ($q) => $q->where('prepago_descontado', true),
-                // spec tenant/047 v1.10, RN-MD-25: el 📝 del globo.
-                'mensajes as mensajes_sin_leer' => fn ($q) => $q->where('origen', ConductorMensaje::REPARTIDOR)->whereNull('leido_panel_en'),
+                // spec tenant/047 v1.10, RN-MD-25: el 📝 del globo; desde la v1.11 (RN-MD-46) solo
+                // cuenta los de hoy, los mismos que la tarjeta puede enseñar (D-60).
+                'mensajes as mensajes_sin_leer' => fn ($q) => $q->deHoy()->sinLeerEnPanel(),
             ]);
     }
 }

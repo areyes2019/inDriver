@@ -176,6 +176,107 @@ it('lo que la app ve en pantalla queda como visto (✓✓) y avisa al Panel (RN-
         ->assertJsonPath('data.0.visto_en', fn ($valor) => $valor !== null);
 });
 
+/** Otro repartidor de la flotilla, con su estado. */
+function mensajesOtroRepartidor(string $nombre, string $estado): Conductor
+{
+    $usuario = Usuario::create([
+        'nombre' => $nombre, 'apellido_paterno' => 'Díaz', 'email' => strtolower($nombre).'@motouno.com',
+        'password' => bcrypt('Password123!'), 'rol' => 'Conductor', 'estado' => 'Activo',
+    ]);
+    $conductor = Conductor::create([
+        'id_usuario' => $usuario->id_usuario, 'numero_licencia' => 'LIC-'.$nombre, 'estado' => 'ACTIVO', 'disponibilidad' => 'DISPONIBLE',
+    ]);
+    ConductorEstado::create(['id_conductor' => $conductor->id_conductor, 'estado' => $estado, 'ultima_latitud' => 20.52, 'ultima_longitud' => -100.81]);
+
+    return $conductor;
+}
+
+function mensajesCrear(Conductor $conductor, string $texto, string $origen, ?\Carbon\CarbonInterface $creado = null, bool $leido = false): ConductorMensaje
+{
+    $mensaje = ConductorMensaje::create([
+        'id_conductor' => $conductor->id_conductor, 'texto' => $texto, 'origen' => $origen,
+        'leido_panel_en' => $leido ? now() : null,
+    ]);
+    if ($creado !== null) {
+        $mensaje->forceFill(['created_at' => $creado])->save();
+    }
+
+    return $mensaje;
+}
+
+it('el botón 💬 lista a quien tiene mensajes de hoy, conectado o no, el más reciente primero y con sus respuestas sin abrir (RN-MD-40 a RN-MD-42)', function () {
+    tenancy()->initialize($this->tenant);
+    $desconectado = mensajesOtroRepartidor('Ana', 'OFFLINE');
+    $soloAyer = mensajesOtroRepartidor('Ciro', 'ONLINE');
+    mensajesOtroRepartidor('Dora', 'ONLINE'); // sin mensajes
+
+    mensajesCrear($soloAyer, 'Ayer', ConductorMensaje::REPARTIDOR, ConductorMensaje::inicioDeHoy()->subMinute());
+    mensajesCrear($this->conductor, '¿Todo bien?', ConductorMensaje::DESPACHADOR);
+    mensajesCrear($this->conductor, 'Todo bien 👍', ConductorMensaje::REPARTIDOR, leido: true);
+    mensajesCrear($desconectado, '¿Vienes?', ConductorMensaje::DESPACHADOR);
+    mensajesCrear($desconectado, 'Problema con la moto', ConductorMensaje::REPARTIDOR);
+    mensajesCrear($desconectado, 'Llámame', ConductorMensaje::REPARTIDOR);
+    tenancy()->end();
+
+    $this->actingAs($this->admin, 'usuario')->getJson('/api/v1/t/moto-uno/conductores/conversaciones')
+        ->assertOk()
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.0.id_conductor', $desconectado->id_conductor)
+        ->assertJsonPath('data.0.nombre', 'Ana Díaz')
+        ->assertJsonPath('data.0.conectado', false)
+        ->assertJsonPath('data.0.sin_leer', 2)
+        ->assertJsonPath('data.0.ultimo.texto', 'Llámame')
+        ->assertJsonPath('data.0.ultimo.origen', ConductorMensaje::REPARTIDOR)
+        ->assertJsonPath('data.0.color', fn ($color) => is_string($color) && $color !== '')
+        ->assertJsonPath('data.1.id_conductor', $this->conductor->id_conductor)
+        ->assertJsonPath('data.1.conectado', true)
+        ->assertJsonPath('data.1.sin_leer', 0)
+        ->assertJsonPath('data.1.ultimo.texto', 'Todo bien 👍');
+});
+
+it('lo de ayer no cuenta ni en el botón 💬 ni en el 📝 del globo (RN-MD-46)', function () {
+    tenancy()->initialize($this->tenant);
+    mensajesCrear($this->conductor, 'Ayer sin abrir', ConductorMensaje::REPARTIDOR, ConductorMensaje::inicioDeHoy()->subMinute());
+    tenancy()->end();
+
+    $this->actingAs($this->admin, 'usuario')->getJson('/api/v1/t/moto-uno/conductores/conversaciones')
+        ->assertOk()
+        ->assertJsonCount(0, 'data');
+    $this->actingAs($this->admin, 'usuario')->getJson('/api/v1/t/moto-uno/conductores/activos')
+        ->assertJsonPath('data.0.mensajes_sin_leer', 0);
+});
+
+it('la conversación de un repartidor desconectado se puede leer y marcar leída, pero no escribirle (RN-MD-43)', function () {
+    tenancy()->initialize($this->tenant);
+    $desconectado = mensajesOtroRepartidor('Ana', 'OFFLINE');
+    mensajesCrear($desconectado, '¿Vienes?', ConductorMensaje::DESPACHADOR);
+    mensajesCrear($desconectado, 'Problema con la moto', ConductorMensaje::REPARTIDOR);
+    tenancy()->end();
+    $url = '/api/v1/t/moto-uno/conductores/'.$desconectado->id_conductor.'/mensajes';
+
+    $this->actingAs($this->admin, 'usuario')->getJson($url)
+        ->assertOk()
+        ->assertJsonCount(2, 'data');
+    $this->actingAs($this->admin, 'usuario')->postJson($url.'/leidos')->assertOk();
+    $this->actingAs($this->admin, 'usuario')->getJson('/api/v1/t/moto-uno/conductores/conversaciones')
+        ->assertJsonPath('data.0.sin_leer', 0);
+    $this->actingAs($this->admin, 'usuario')->postJson($url, ['texto' => 'Hola'])
+        ->assertUnprocessable();
+});
+
+it('la lista del botón 💬 es solo para el dueño y los despachadores (RN-MD-44)', function () {
+    tenancy()->initialize($this->tenant);
+    $despachador = Usuario::create([
+        'nombre' => 'Mario', 'apellido_paterno' => 'Luna', 'email' => 'mario@motouno.com',
+        'password' => bcrypt('Password123!'), 'rol' => 'Despachador', 'estado' => 'Activo',
+    ]);
+    $repartidor = Usuario::where('email', 'beto@motouno.com')->first();
+    tenancy()->end();
+
+    $this->actingAs($despachador, 'usuario')->getJson('/api/v1/t/moto-uno/conductores/conversaciones')->assertOk();
+    $this->actingAs($repartidor, 'usuario')->getJson('/api/v1/t/moto-uno/conductores/conversaciones')->assertForbidden();
+});
+
 it('la tarjeta solo trae los mensajes de hoy, aunque los de ayer siguen guardados (D-60)', function () {
     tenancy()->initialize($this->tenant);
     $ayer = ConductorMensaje::create(['id_conductor' => $this->conductor->id_conductor, 'texto' => 'Ayer', 'origen' => ConductorMensaje::DESPACHADOR]);
