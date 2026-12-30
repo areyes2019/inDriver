@@ -45,6 +45,8 @@ class FrasesBot
             '¡Va! Cuando quieras mandar algo, aquí estamos 🙂',
             '¡Gracias por escribir! Aquí andamos cuando lo ocupes 🏍️',
         ],
+        // v1.21, RN-186: a la respuesta automática de un negocio, sin preguntas.
+        'despedida_automatica' => ['¡Gracias! Aquí estamos cuando lo necesites 🏍️'],
         // RN-62: para no mandar dos veces seguidas el mismo texto.
         'retomar' => ['Sin prisa 🙂', 'Aquí sigo.', 'Cuando puedas.'],
 

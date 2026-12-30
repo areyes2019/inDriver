@@ -7,10 +7,11 @@ namespace App\Models\Tenant;
 use App\Observers\WhatsappBandejaObserver;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['id_conversacion', 'wamid', 'direccion', 'tipo', 'texto', 'latitud', 'longitud', 'boton', 'id_usuario', 'estado_envio', 'enviado_en', 'respondido_en', 'archivo_ruta', 'archivo_nombre', 'archivo_mime', 'archivo_bytes', 'archivo_id_meta', 'audio_estado', 'audio_segundos'])]
+#[Fillable(['id_conversacion', 'wamid', 'direccion', 'tipo', 'texto', 'latitud', 'longitud', 'boton', 'id_usuario', 'estado_envio', 'enviado_en', 'respondido_en', 'archivo_ruta', 'archivo_nombre', 'archivo_mime', 'archivo_bytes', 'archivo_id_meta', 'audio_estado', 'audio_segundos', 'automatico'])]
 #[ObservedBy([WhatsappBandejaObserver::class])]
 class WhatsappMensaje extends Model
 {
@@ -57,6 +58,7 @@ class WhatsappMensaje extends Model
             'longitud' => 'float',
             'archivo_bytes' => 'integer',
             'audio_segundos' => 'integer',
+            'automatico' => 'boolean',
         ];
     }
 
@@ -64,6 +66,15 @@ class WhatsappMensaje extends Model
     public function audioSinTexto(): bool
     {
         return in_array($this->audio_estado, [self::AUDIO_LARGO, self::AUDIO_VACIO, self::AUDIO_FALLO], true);
+    }
+
+    /**
+     * spec tenant/031 v1.21, D44: sin las respuestas automáticas de un negocio ni la despedida que
+     * reciben, que no son parte de la plática (RN-191).
+     */
+    public function scopeSinAutomaticos(Builder $consulta): void
+    {
+        $consulta->where(fn (Builder $q) => $q->whereNull('automatico')->orWhere('automatico', false));
     }
 
     public function conversacion(): BelongsTo

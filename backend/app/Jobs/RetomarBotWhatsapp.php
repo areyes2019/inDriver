@@ -61,6 +61,8 @@ class RetomarBotWhatsapp implements ShouldQueue
             $conversacion->update(['bot_pausado_hasta' => null]);
             $ultimo = (int) WhatsappMensaje::where('id_conversacion', $conversacion->id_conversacion)
                 ->where('direccion', WhatsappMensaje::ENTRANTE)
+                // spec 031 v1.21, RN-193: retoma por lo que escribió una persona.
+                ->sinAutomaticos()
                 ->max('id_mensaje');
 
             ProcesarMensajeWhatsapp::dispatch($this->tenant, $this->idNumero, $ultimo, true);

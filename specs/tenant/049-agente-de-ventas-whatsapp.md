@@ -115,6 +115,7 @@ recoger en Tacos El Güero.
   persona", "llamada" y compras por encargo funcionan igual que hoy, también dentro de una prueba o
   una cotización. En una prueba, un código de promoción se activa como hoy (es del cliente), pero no
   se aplica en el resumen ni se aparta (A-08).
+- *(2026-12-30)* Las respuestas automáticas de un negocio no llegan al agente de ventas (031 v1.21, RN-192).
 
 ## 6. Bienvenida y "¿Cómo funciona?"
 

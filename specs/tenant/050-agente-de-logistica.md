@@ -1187,6 +1187,7 @@ Meta ──webhook──▶ ReceptorWebhook ──▶ whatsapp_mensajes ──�
   interruptor esté encendido.
 - Los botones siempre van a los manejadores del servidor (031 RN-32), con o sin agente.
 - Todo lo que hoy ocurre antes de la IA en `responder()` sigue igual y en el mismo orden.
+- Las respuestas automáticas de un negocio no llegan al agente (2026-12-30, spec 031 v1.21 RN-192).
 
 ### 7.2 Tope de gasto
 
