@@ -365,6 +365,8 @@ class WhatsappBandejaController extends Controller
         $pendiente = (int) $conversacion->mensajes()
             ->where('direccion', WhatsappMensaje::ENTRANTE)
             ->where('id_mensaje', '>', $ultimaRespuesta)
+            // spec 031 v1.21, RN-193: una respuesta automática no espera contestación.
+            ->sinAutomaticos()
             ->max('id_mensaje');
         $numero = WhatsappNumero::where('id_tenant', tenant()?->getTenantKey())->where('estado', 'Activo')->oldest('id_numero')->first();
 

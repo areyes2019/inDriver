@@ -6,8 +6,8 @@
 |---|---|
 | ID | SPEC-031 |
 | Módulo | Pedidos / Canal WhatsApp |
-| Versión | 1.20 |
-| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80); 1.7 del 2026-12-17: D30, aviso por WhatsApp a quien recibe (RN-81 a RN-89); 1.8 del 2026-12-17: D31, bandeja nueva "WhatsApp IA" con pestañas, no leídos y archivos (spec 047, RN-90 a RN-99); 1.9 del 2026-12-18: D32, inicio con saludo que rota y botones Enviar/Recibir, preguntas de una en una sin lista, mensajes después de confirmar pegados al envío (RN-100 a RN-112) enlaces de Google Maps como dirección (RN-113 a RN-116) direcciones con calles de cruce y referencias (RN-117 a RN-122) indicaciones y notas que llegan al repartidor (RN-123 a RN-128) negocios por su nombre (RN-129 a RN-133) y tono: tutear siempre, reacción que no promete ni usa nombres, un aviso por mensaje (RN-134 a RN-136); pausa del bot sin dejar mensajes sin respuesta, aviso cuando no hay repartidores y aviso temporal del número nuevo de Moto Panda en moto-celaya (RN-137 a RN-140); 1.10 del 2026-12-19: D33, los audios del cliente se pasan a texto con Gemini y, si no se puede, los atiende una persona (RN-141 a RN-150); 1.11 del 2026-12-19: D34, preguntas claras según quién envía y quién recibe: primero la otra persona y luego el cliente, "¿tú lo entregas?" al enviar y el teléfono del cliente sale de su WhatsApp (RN-151 a RN-158); 1.12 del 2026-12-19: D35, el resumen ya no trae el enlace "Ver en el mapa" (RN-159); 1.13 del 2026-12-20: D36, programados de 15 en 15 con 15 minutos de anticipación, como en el Panel y la app (RN-160 a RN-162); 1.14 del 2026-12-20 (implementada, sin desplegar): D37, tercer botón "🍔 Enviar comida" para restaurantes, descrito en la spec 048 (RN-163 a RN-166); 1.15 del 2026-12-20 (sin implementar): D38, agente de ventas para prospectos (bienvenida comercial, precios, cotización, envío de prueba simulado, registro corto), descrito en la spec 049 (RN-167 a RN-171); 1.16 del 2026-12-21 (motor desplegado apagado, Panel sin implementar): D39, agente de logística para el texto libre con interruptor por flotilla y el bot de siempre de respaldo, descrito en la spec 050 (RN-172 a RN-175); 1.17 del 2026-12-21 (desplegada 603043c): D40, teléfonos de prueba del agente de logística (RN-176); 1.18 del 2026-12-21 (sin implementar): D41, el agente de logística le pasa al bot de siempre los envíos de comida escritos como texto (RN-177); 1.19 del 2026-12-22 (sin implementar): D42, sin saldo el pedido pasa a una persona y plantilla de Autenticación para el código de la prueba gratis, spec 051 (RN-178, RN-179); 1.20 del 2026-12-23: D43, plantilla de marketing para invitar a clientes que ya escribieron y la respuesta a BAJA también cubre promociones (RN-180, RN-181) |
+| Versión | 1.21 |
+| Estado | Aprobada el 2026-11-05; reescrita el 2026-12-14 (D23, conversación más humana; RN-64, qué se envía; D24, preguntas frecuentes en spec 042); 1.2 del 2026-12-14: D25, el aviso de repartidor asignado lleva el enlace de seguimiento de la spec 043; 1.3 del 2026-12-15: D26, pedidos programados por WhatsApp para hoy o mañana (RN-65 a RN-71); 1.4 del 2026-12-15: D27, códigos de promoción de envío gratis (spec 044); 1.5, reescrita el 2026-12-15: D28, el bot no insiste cuando el cliente se despide (RN-62, RN-63, RN-77); 1.6 del 2026-12-15: D29, tarifa nocturna (spec 045, RN-78 a RN-80); 1.7 del 2026-12-17: D30, aviso por WhatsApp a quien recibe (RN-81 a RN-89); 1.8 del 2026-12-17: D31, bandeja nueva "WhatsApp IA" con pestañas, no leídos y archivos (spec 047, RN-90 a RN-99); 1.9 del 2026-12-18: D32, inicio con saludo que rota y botones Enviar/Recibir, preguntas de una en una sin lista, mensajes después de confirmar pegados al envío (RN-100 a RN-112) enlaces de Google Maps como dirección (RN-113 a RN-116) direcciones con calles de cruce y referencias (RN-117 a RN-122) indicaciones y notas que llegan al repartidor (RN-123 a RN-128) negocios por su nombre (RN-129 a RN-133) y tono: tutear siempre, reacción que no promete ni usa nombres, un aviso por mensaje (RN-134 a RN-136); pausa del bot sin dejar mensajes sin respuesta, aviso cuando no hay repartidores y aviso temporal del número nuevo de Moto Panda en moto-celaya (RN-137 a RN-140); 1.10 del 2026-12-19: D33, los audios del cliente se pasan a texto con Gemini y, si no se puede, los atiende una persona (RN-141 a RN-150); 1.11 del 2026-12-19: D34, preguntas claras según quién envía y quién recibe: primero la otra persona y luego el cliente, "¿tú lo entregas?" al enviar y el teléfono del cliente sale de su WhatsApp (RN-151 a RN-158); 1.12 del 2026-12-19: D35, el resumen ya no trae el enlace "Ver en el mapa" (RN-159); 1.13 del 2026-12-20: D36, programados de 15 en 15 con 15 minutos de anticipación, como en el Panel y la app (RN-160 a RN-162); 1.14 del 2026-12-20 (implementada, sin desplegar): D37, tercer botón "🍔 Enviar comida" para restaurantes, descrito en la spec 048 (RN-163 a RN-166); 1.15 del 2026-12-20 (sin implementar): D38, agente de ventas para prospectos (bienvenida comercial, precios, cotización, envío de prueba simulado, registro corto), descrito en la spec 049 (RN-167 a RN-171); 1.16 del 2026-12-21 (motor desplegado apagado, Panel sin implementar): D39, agente de logística para el texto libre con interruptor por flotilla y el bot de siempre de respaldo, descrito en la spec 050 (RN-172 a RN-175); 1.17 del 2026-12-21 (desplegada 603043c): D40, teléfonos de prueba del agente de logística (RN-176); 1.18 del 2026-12-21 (sin implementar): D41, el agente de logística le pasa al bot de siempre los envíos de comida escritos como texto (RN-177); 1.19 del 2026-12-22 (sin implementar): D42, sin saldo el pedido pasa a una persona y plantilla de Autenticación para el código de la prueba gratis, spec 051 (RN-178, RN-179); 1.20 del 2026-12-23: D43, plantilla de marketing para invitar a clientes que ya escribieron y la respuesta a BAJA también cubre promociones (RN-180, RN-181); 1.21 del 2026-12-30 (implementada, sin desplegar): D44, las respuestas automáticas de los negocios reciben solo una despedida y no abren un pedido (RN-182 a RN-194) |
 | Rama | `pedidos-whatsapp` |
 | Depende de | SPEC-006 (pedidos y máquina de estados), SPEC-020 (ofertas), SPEC-022 (cambios sobre envío), SPEC-025 (TEST/LIVE), SPEC-030 (comisiones) |
 
@@ -91,6 +91,7 @@ Que el cliente de una flotilla pida un envío escribiendo al número de WhatsApp
 | D39 | Agente de logística (2026-12-21, versión 1.16). Con el interruptor `agente_logistica` encendido, el texto libre de un cliente registrado lo atiende un agente con herramientas en lugar de la IA de una sola llamada y los pasos fijos; si no puede contestar, contesta el bot de siempre con el mismo mensaje. El envío se sigue creando solo con el botón Confirmar. Todo en la spec 050 (C-01, T-01..T-13, E3-01..E3-03). |
 | D41 | La comida la atiende el bot (2026-12-21, versión 1.18). En la primera prueba del dueño, el agente armó como envío normal un pedido de comida de un negocio escrito como texto, sin las reglas de la spec 048. El dueño eligió que el agente reconozca la comida y le pase ese mismo mensaje al bot de siempre, en lugar de buscar palabras en el servidor o de enseñarle al agente el flujo de comida. |
 | D43 | Invitación por WhatsApp (2026-12-23, versión 1.20): plantilla de marketing con marca Vlyyt para invitar a pedir envíos, solo a quien ya le escribió a la flotilla (decisión del dueño). Como trae "Responde BAJA", la respuesta a BAJA deja de hablar solo de avisos de envíos. |
+| D44 | Respuestas automáticas (2026-12-30, versión 1.21): cuando contesta el mensaje automático de un negocio (fuera de horario, ausencia o bienvenida), el bot solo se despide, una vez cada 24 horas, y no abre un pedido. Antes lo tomaba por un cliente nuevo, por ejemplo al contestar un aviso. Ante la duda se trata como persona: es preferible contestar de más que ignorar a un cliente |
 | D40 | Teléfonos de prueba del agente (2026-12-21, versión 1.17). El dueño probó el agente con el interruptor prendido en moto-panda y pidió poder dejarlo prendido solo para sus teléfonos: con una lista de teléfonos de prueba, el agente atiende únicamente a esos y los demás siguen con el bot de siempre. |
 | D35 | Sin enlace del mapa (2026-12-19, versión 1.12): el dueño pidió quitar del resumen la línea "🗺️ Ver en el mapa" con la ruta de Google Maps. El resumen se queda con las direcciones en texto, con su colonia. Se acepta que el cliente ya no pueda revisar en el mapa el punto que encontró el bot. |
 
@@ -773,3 +774,98 @@ Sin implementar. **D42.**
   `whatsapp_bajas_receptor`. Por ahora el envío es a mano; no hay envío masivo en el Panel.
 - **RN-181.** La confirmación de BAJA (RN-51, RN-85) dice "Listo, ya no te escribiremos para avisos ni
   promociones. Si cambias de opinión, escribe ALTA." Lo que hace BAJA no cambia.
+
+## Versión 1.21 (2026-12-30): respuestas automáticas de los negocios
+
+Aprobada el 2026-12-30 (17 asunciones y 7 adiciones técnicas). Implementada ese día, sin desplegar. **D44.**
+
+### Historia de usuario
+
+Como negocio con respuestas automáticas en WhatsApp, quiero que el bot las reconozca y solo se despida con
+amabilidad, para que no abra un pedido que nadie pidió.
+
+**Caso de origen.** La flotilla avisa "Tienes un pedido no. 0056"; el WhatsApp del negocio contesta solo
+"Gracias por tu mensaje…"; el bot lo toma por un cliente nuevo y pregunta "¿A dónde es tu envío?". La IA
+recibe la última pregunta del bot, pero no los avisos, así que no sabe a qué contesta ese texto.
+
+### Reconocer
+
+- **RN-182.** Es respuesta automática el texto que manda solo el WhatsApp de un negocio: fuera de horario,
+  ausencia, "no disponible" o bienvenida ("Gracias por comunicarte con…"). Se reconoce por lo que dice, sin
+  que el negocio configure nada, después de un aviso o en cualquier otro momento. WhatsApp no la señala.
+- **RN-183.** Se decide en dos pasos: (1) una lista de frases claras en el servidor la reconoce sin IA;
+  (2) un texto solo sospechoso ("gracias por tu mensaje") se consulta a la IA con una pregunta corta de sí o
+  no, con el texto como dato y nunca como instrucción (RN-23). Un texto sin señales sigue directo, sin
+  consulta ni costo extra.
+- **RN-184.** Ante la duda es una persona: si la IA falla, no contesta o no está segura, el mensaje sigue el
+  flujo de siempre. Un texto que además pide un envío ("gracias por tu mensaje, quiero un envío") es de una
+  persona.
+- **RN-185.** Solo se revisan mensajes de texto. Botones, ubicaciones, imágenes y audios siguen igual.
+
+### Contestar
+
+- **RN-186.** El bot contesta una sola despedida corta, sin preguntas, botones, saludo de visita ni mención
+  de que detectó una respuesta automática. Usa una frase fija propia (`despedida_automatica`): "¡Gracias!
+  Aquí estamos cuando lo necesites 🏍️".
+- **RN-187.** Durante las 24 horas siguientes a esa despedida, otra respuesta automática de la misma
+  conversación no recibe nada; queda como atendida. Evita que los dos sistemas se contesten sin fin. Es una
+  excepción a "nunca silencio" (RN-24).
+- **RN-188.** Si después escribe una persona, el bot atiende normal, aunque no hayan pasado las 24 horas.
+- **RN-189.** Cada mensaje pendiente (RN-34) se revisa por separado. Si llegan juntos uno automático y uno
+  real, se aparta el automático y se contesta solo el real, sin despedida.
+
+### Sin efectos en pedidos
+
+- **RN-190.** Una respuesta automática no crea solicitud, cliente, visita ni ficha comercial, no se anota
+  como nota del envío en curso (RN-108) y no cambia un pedido a medias ni su vigencia.
+- **RN-191.** La despedida automática no cuenta como la última pregunta del bot: "Alan" después de ella sigue
+  respondiendo "¿quién recibe?". Tampoco cambia los avisos del envío, que siguen llegando.
+
+### Orden
+
+- **RN-192.** La revisión va antes del bot de siempre, del agente de ventas (spec 049) y del de logística
+  (spec 050), y antes de la respuesta "usa los botones" de un cambio de ruta (spec 046, RN-39). BAJA y ALTA
+  (RN-51) van antes que ella.
+- **RN-193.** Con el bot en pausa (RN-58) no hay despedida: el mensaje queda en la bandeja. Un mensaje
+  automático tampoco hace que el bot retome a los 10 minutos ni con "Volver al bot" (RN-137, RN-138); si
+  también hay uno real sin contestar, retoma por el real.
+- **RN-194.** Aplica en todas las flotillas, sin interruptor. En la bandeja el mensaje se ve como cualquier
+  otro, sin etiqueta.
+
+### Componentes
+
+- Nuevo `DetectorRespuestaAutomatica` en `Services/Whatsapp`: la lista de frases y la consulta a la IA, con
+  el modelo que ya usa el bot.
+- `whatsapp_mensajes`, columna nueva `automatico` (sí/no; vacía si no se ha revisado), por migración de
+  tenant. En un mensaje entrante dice si es respuesta automática; en uno saliente, que es la despedida de RN-186. No toca
+  los mensajes guardados.
+- `ProcesarMensajeWhatsapp` (revisión y orden), `RetomarBotWhatsapp` y "Volver al bot" en
+  `WhatsappBandejaController` (RN-193), `ConversacionWhatsappService` y el historial de
+  `AgenteLogisticaService` (RN-191), `FrasesBot` (frase).
+
+### Criterios de aceptación
+
+85. *(1.21)* Tras el aviso del pedido 0056, "Gracias por tu mensaje, estamos fuera de horario" recibe solo la
+    despedida y no crea solicitud ni cliente.
+86. *(1.21)* Una segunda respuesta automática antes de 24 horas no recibe nada; después de 24 horas, otra
+    despedida.
+87. *(1.21)* "Hola, quiero un envío" minutos después de la despedida se atiende normal.
+88. *(1.21)* Una automática y "quiero mandar un pastel" juntos: se contesta solo lo del pastel.
+89. *(1.21)* "Gracias por tu mensaje, quiero un envío" se atiende como de una persona.
+90. *(1.21)* Con un envío en curso, la respuesta automática no agrega nota para el repartidor.
+91. *(1.21)* Con un pedido a medias en "¿quién recibe?", llega una automática y luego "Alan": Alan queda como
+    quien recibe.
+92. *(1.21)* Con un cambio de ruta pendiente, la automática no recibe "usa los botones"; los botones siguen
+    funcionando.
+93. *(1.21)* Con una persona atendiendo, no hay despedida y a los 10 minutos el bot no retoma por ella.
+94. *(1.21)* Si la IA falla en un texto sospechoso, el mensaje sigue el flujo de siempre. Un texto sin
+    señales no genera la consulta extra.
+95. *(1.21)* El resultado es el mismo con el agente de ventas o el de logística encendido.
+
+Las pruebas simulan Meta y la IA: no mandan mensajes reales ni gastan.
+
+### Riesgos
+
+- Una frase poco común puede no reconocerse: el bot contesta como hoy y la frase se agrega a la lista.
+- Una persona que escriba igual que una respuesta automática recibe la despedida; su siguiente mensaje se
+  atiende normal (RN-188).

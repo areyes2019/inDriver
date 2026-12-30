@@ -182,6 +182,7 @@ class ConversacionWhatsappService
         $this->recientesDelBot = $conversacion->mensajes()
             ->where('direccion', WhatsappMensaje::SALIENTE)
             ->where('tipo', '!=', WhatsappMensaje::TIPO_AVISO)
+            ->sinAutomaticos()
             ->latest('id_mensaje')
             ->limit(2)
             ->pluck('texto')
@@ -3440,6 +3441,8 @@ class ConversacionWhatsappService
         return $conversacion->mensajes()
             ->where('direccion', WhatsappMensaje::SALIENTE)
             ->where('tipo', '!=', WhatsappMensaje::TIPO_AVISO)
+            // v1.21, RN-191: la despedida a una respuesta automática no preguntó nada.
+            ->sinAutomaticos()
             ->latest('id_mensaje')
             ->value('texto');
     }

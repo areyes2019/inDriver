@@ -11,6 +11,8 @@ use App\Models\WhatsappNumero;
 use App\Services\ModificacionRuta\ModificacionRutaService;
 use App\Services\Whatsapp\AudiosWhatsapp;
 use App\Services\Whatsapp\ConversacionWhatsappService;
+use App\Services\Whatsapp\DetectorRespuestaAutomatica;
+use App\Services\Whatsapp\FrasesBot;
 use App\Services\Whatsapp\RespuestaBot;
 use App\Services\Whatsapp\WhatsappClient;
 use Illuminate\Bus\Queueable;
@@ -36,6 +38,9 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
 
     /** Fuera de esta ventana, Meta solo admite plantillas (RN-27). */
     private const VENTANA_HORAS = 24;
+
+    /** spec tenant/031 v1.21, RN-187: una sola despedida a las respuestas automáticas en este tiempo. */
+    private const HORAS_ENTRE_DESPEDIDAS = 24;
 
     public int $tries = 3;
 
@@ -133,9 +138,13 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
             return;
         }
 
+        // spec tenant/031 v1.21, RN-192: la respuesta automática de un negocio se aparta antes que todo.
+        $detector = app(DetectorRespuestaAutomatica::class);
+        $esAutomatico = $detector->revisar($mensaje);
+
         // spec tenant/046, RN-38 y RN-39: los botones de un cambio de ruta no pasan por el bot, y con
         // una solicitud esperando a este teléfono el texto libre no cuenta como respuesta.
-        if ($this->atenderCambioDeRuta($cliente, $numero, $mensaje)) {
+        if (! $esAutomatico && $this->atenderCambioDeRuta($cliente, $numero, $mensaje)) {
             return;
         }
 
@@ -143,6 +152,19 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
         // junto con la conversación completa. Este no envía nada ni marca su mensaje: lo marca el
         // job que de verdad lo lee, para que no quede fuera de `pendientes()`.
         if ($this->hayMensajeMasNuevoSinResponder($mensaje)) {
+            return;
+        }
+
+        // RN-189: cada mensaje se revisa por separado; si hay uno de una persona, se contesta solo ese.
+        $leidos = $this->pendientes($mensaje);
+
+        $leidos->each(function (WhatsappMensaje $m) use ($detector): void {
+            $detector->revisar($m);
+        });
+
+        if ($this->sinAutomaticos($leidos)->isEmpty()) {
+            $this->atenderRespuestaAutomatica($cliente, $numero, $mensaje, $leidos);
+
             return;
         }
 
@@ -154,9 +176,9 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
 
         // spec tenant/031 v1.10, D33: los audios se pasan a texto antes de que el bot lea la
         // conversación; también con una persona atendiendo, para que lo lea en el Panel (RN-147).
-        app(AudiosWhatsapp::class)->preparar($this->pendientes($mensaje), $numero);
+        app(AudiosWhatsapp::class)->preparar($this->sinAutomaticos($leidos), $numero);
 
-        $pendientes = $this->pendientes($mensaje);
+        $pendientes = $this->sinAutomaticos($this->pendientes($mensaje));
         $respuesta = $conversacion->atender($mensaje->conversacion, $pendientes, $this->tenant->telefono);
 
         // RN-58: una persona atiende; el mensaje queda en la bandeja y el bot no contesta.
@@ -194,7 +216,7 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
         };
 
         // Todo lo que se leyó queda contestado, no solo el mensaje de este job.
-        WhatsappMensaje::whereIn('id_mensaje', $pendientes->pluck('id_mensaje')->push($mensaje->id_mensaje))
+        WhatsappMensaje::whereIn('id_mensaje', $leidos->pluck('id_mensaje'))
             ->update(['respondido_en' => now()]);
 
         WhatsappMensaje::create([
@@ -205,6 +227,52 @@ class ProcesarMensajeWhatsapp implements ShouldQueue
             'texto' => $respuesta->texto,
             'enviado_en' => now(),
         ]);
+    }
+
+    /**
+     * spec tenant/031 v1.21, RN-186, RN-187 y RN-193: solo una despedida, una vez cada 24 horas, para
+     * que los dos sistemas no se contesten sin fin. Con una persona atendiendo, o al retomar después de
+     * una pausa, ni eso. No toca la hoja, el cliente ni el envío (RN-190).
+     *
+     * @param  Collection<int, WhatsappMensaje>  $leidos
+     */
+    private function atenderRespuestaAutomatica(WhatsappClient $cliente, WhatsappNumero $numero, WhatsappMensaje $mensaje, Collection $leidos): void
+    {
+        $yaSeDespidio = WhatsappMensaje::where('id_conversacion', $mensaje->id_conversacion)
+            ->where('direccion', WhatsappMensaje::SALIENTE)
+            ->where('automatico', true)
+            ->where('enviado_en', '>=', now()->subHours(self::HORAS_ENTRE_DESPEDIDAS))
+            ->exists();
+        $wamid = null;
+        $texto = '';
+
+        if (! $yaSeDespidio && ! $this->retomar && ! $mensaje->conversacion->botPausado()) {
+            $texto = app(FrasesBot::class)->decir('despedida_automatica');
+            $wamid = $cliente->enviarTexto($numero, $mensaje->conversacion, $texto);
+        }
+
+        WhatsappMensaje::whereIn('id_mensaje', $leidos->pluck('id_mensaje'))->update(['respondido_en' => now()]);
+
+        if ($wamid !== null) {
+            WhatsappMensaje::create([
+                'id_conversacion' => $mensaje->id_conversacion,
+                'wamid' => $wamid,
+                'direccion' => WhatsappMensaje::SALIENTE,
+                'tipo' => 'text',
+                'texto' => $texto,
+                'automatico' => true,
+                'enviado_en' => now(),
+            ]);
+        }
+    }
+
+    /**
+     * @param  Collection<int, WhatsappMensaje>  $mensajes
+     * @return Collection<int, WhatsappMensaje>
+     */
+    private function sinAutomaticos(Collection $mensajes): Collection
+    {
+        return $mensajes->reject(fn (WhatsappMensaje $m) => $m->automatico === true)->values();
     }
 
     /**

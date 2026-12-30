@@ -255,6 +255,8 @@ class AgenteLogisticaService
             ->whereNotIn('id_mensaje', $pendientes->pluck('id_mensaje'))
             ->when($ultimo !== null, fn ($q) => $q->where(fn ($q) => $q->where('id_mensaje', '<', $ultimo)->orWhere('direccion', WhatsappMensaje::SALIENTE)))
             ->whereNotNull('texto')
+            // spec 031 v1.21, RN-191.
+            ->sinAutomaticos()
             ->latest('id_mensaje')
             ->limit(self::MENSAJES_DE_HISTORIAL)
             ->get()

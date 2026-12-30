@@ -281,7 +281,8 @@ No se agregan estados a la máquina del envío (spec 006). La solicitud tiene su
   acción corresponde al paso en que está la solicitud, está vigente y `version_ruta` no cambió.
 - **RN-39:** Solo cuentan los botones. Con una solicitud pendiente, si el cliente o el receptor escriben
   texto, el bot contesta "Para responder al cambio de ruta, usa los botones del mensaje". La IA del bot
-  nunca autoriza, rechaza ni acepta pagos.
+  nunca autoriza, rechaza ni acepta pagos. *(2026-12-30: la respuesta automática de un negocio no recibe
+  ese texto; spec 031 v1.21, RN-192.)*
 - **RN-40:** Una respuesta tardía, repetida (mismo `wamid`) o de una solicitud vieja no cambia nada.
   Quien la mandó recibe "Esta solicitud ya no está vigente; el envío sigue como estaba". Una solicitud
   ya aplicada nunca se aplica dos veces.
